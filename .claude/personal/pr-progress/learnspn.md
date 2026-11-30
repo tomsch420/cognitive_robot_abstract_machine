@@ -1,13 +1,11 @@
 ## Plan
-- Fold the learnspn-memory reruns (msnbc, miniboone, gas) into the PR results when asked
-- Memory cap per share starves LearnSPN on large datasets: decide fewer shares or a lower most_rows_clustered
+- Rerun LearnSPN on the large datasets with the faster clustering (0da01f5256) and fewer shares
+- JPT gives training rows probability 0 on allstate, diamonds, nyc_green_taxi: investigate (leaf supports)
 
 ## Done
-- LearnSPN + benchmark method, review renames, EQL grid, integer leaves
-- Shared TopDownStructureLearning + DiscreteLeafFitting used by LearnSPN and JPT (f71c207b05); JPT kw_only, c45 -> expand (api-break on cram2#1100)
-- Tests on neem-4: krrood_probabilistic_models_test 2119 passed, krrood_test causal + feature extraction 275 passed, benchmark method tests 5 passed
-- Results tables in #59 and #1100
+- LearnSPN, shared TopDownStructureLearning + DiscreteLeafFitting with JPT (api-break on cram2#1100)
+- All 8 /code-review high findings fixed (0da01f5256); tests on neem-4 pass (107 + 19 krrood, 35 benchmark)
+- PR tables: JPT -inf test-row percentages and LL of the supported rows
 
 ## Next
 - api-break: discuss with code owners before review
-- Skipped review nits: restarts<1 validation, duplicated level offsets with BinnedMutualInformation
