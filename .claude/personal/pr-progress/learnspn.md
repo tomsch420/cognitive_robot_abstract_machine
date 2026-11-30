@@ -1,12 +1,11 @@
 ## Plan
-- Tests first: LearnSPN factorizes independent variables, clusters a mixture, normalizes, smooths leaves, rejects unsupported variables
-- Port LearnSPN into learning/structure/learn_spn with paper-faithful hard incremental EM clustering and G-test
-- Split BinnedMutualInformation into discretize + estimate-from-levels for reuse
-- Benchmark method with validation grid search over lambda and p
-- Benchmark on neem-4 against RAT-SPN and JPT; report in PR
+- Benchmark LearnSPN vs RAT-SPN EM and JPT on all 14 datasets (neem-4, /root/circuit-learning-results/learnspn); report the standing rule's metrics in the PR
+- Code review pass, push fixes
 
 ## Done
-- Draft PR #59, prototype located (fork branch circuit-learning-methods), paper read
+- LearnSPN with paper's hard incremental EM clustering, G-test, validation grid; tests pass locally and on neem-4 (185)
+- New-cluster scoring = row alone (plants test LL -12.77 vs paper -12.98); clustering ~8x faster via cached logs
+- PR description lists deviations
 
 ## Next
-- Write tests and the learner
+- When the run finishes: summarize results.sqlite into the PR description
