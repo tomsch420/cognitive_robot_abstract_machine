@@ -1,13 +1,11 @@
 ## Plan
-- Results by 14:00: learnspn-fast on neem-4 (LearnSPN, JPT, RAT-SPN EM; 14 datasets; 32 shares, 1500 s training)
-- Rerun of the 5 LearnSPN runs that hit the per-share memory cap: learnspn-memory (5 shares)
-- Summarize both results.sqlite into fork PR #59 and upstream cram2#1100
+- Fold the learnspn-memory reruns (msnbc, miniboone, gas) into the PR results when they end
+- Memory cap per share starves LearnSPN on large datasets: decide fewer shares or a lower most_rows_clustered
 
 ## Done
-- LearnSPN: hard incremental EM, G-test, sampled clustering; review fixes
-- Upstream draft PR cram2#1100 (label new-feature)
-- learnspn-fast: 34/42 trainings ended; many RAT-SPN and 5 LearnSPN runs out of memory under the share cap
+- LearnSPN + benchmark method; review renames (LearnSumProductNetwork, logarithmic_*, SubcircuitToLearn) and EQL grid (8495e8767a, 16 + 3 tests pass on neem-4)
+- Upstream draft cram2#1100 (new-feature); 4 review threads answered and resolved
+- Results tables in #59 and #1100: LearnSPN best on nltcs, plants, diamonds, allstate, nyc_green_taxi
 
 ## Next
-- Post results tables in both PR descriptions before 14:00
 - Skipped review nits: restarts<1 validation, duplicated level offsets with BinnedMutualInformation
