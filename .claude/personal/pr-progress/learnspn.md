@@ -4,8 +4,8 @@
 
 ## Done
 - LearnSPN, shared TopDownStructureLearning + DiscreteLeafFitting with JPT (api-break on cram2#1100)
-- All 8 /code-review high findings fixed (0da01f5256); tests on neem-4 pass (107 + 19 krrood, 35 benchmark)
-- PR tables: JPT -inf test-row percentages and LL of the supported rows
+- All 8 /code-review high findings fixed (0da01f5256)
+- Review threads on cram2#1100 (JPT raises UnsupportedStructureVariableError, no LearnSPN abbreviation in tests) fixed in c3577c6c0a, replied and resolved; 145 krrood tests pass on neem-4
 
 ## Next
 - api-break: discuss with code owners before review
