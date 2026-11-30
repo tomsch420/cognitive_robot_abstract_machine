@@ -1,11 +1,12 @@
 ## Plan
-- Benchmark LearnSPN vs RAT-SPN EM and JPT on all 14 datasets (neem-4, /root/circuit-learning-results/learnspn); report the standing rule's metrics in the PR
-- Code review pass, push fixes
+- Results by 14:00 (user deadline): run learnspn-fast on neem-4 (LearnSPN, JPT, RAT-SPN EM; 14 datasets; 28 CPU / 4 GPU shares; 1500 s training)
+- Summarize with /root/circuit-learning-results/summarize_learnspn.py learnspn-fast/results.sqlite into the PR
 
 ## Done
-- LearnSPN with paper's hard incremental EM clustering, G-test, validation grid; tests pass locally and on neem-4 (185)
-- New-cluster scoring = row alone (plants test LL -12.77 vs paper -12.98); clustering ~8x faster via cached logs
-- PR description lists deviations
+- LearnSPN: hard incremental EM (row-alone new cluster, penalty per free parameter), G-test, sampled clustering (most_rows_clustered)
+- Review fixes: level renumbering, leaf hash keys, docstrings
+- Benchmark grid reduced to {0.2,0.4}x{0.0015}, sequential (circuits do not pickle)
 
 ## Next
-- When the run finishes: summarize results.sqlite into the PR description
+- Post results table in PR description at ~13:40
+- Skipped review nits: restarts<1 validation, duplicated level offsets with BinnedMutualInformation
