@@ -47,8 +47,11 @@ items:
 - id: learnspn
   title: LearnSPN structure learning
   track: structure-learning
+  branch: learnspn
+  pull_request_number: 59
+  session: local Claude Code session b33319f7-7adb-4259-99c4-fe09a9e1abe6
   depends_on: []
-  status: not started
+  status: in progress
   notes: 'Gens and Domingos 2013: recursive clustering of rows into sums and independence
     splits of variables into products. Check overlap with the existing JPT and Nyga induction
     first.
