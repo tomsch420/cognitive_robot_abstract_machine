@@ -1,12 +1,13 @@
 ## Plan
-- Results by 14:00 (user deadline): run learnspn-fast on neem-4 (LearnSPN, JPT, RAT-SPN EM; 14 datasets; 28 CPU / 4 GPU shares; 1500 s training)
-- Summarize with /root/circuit-learning-results/summarize_learnspn.py learnspn-fast/results.sqlite into the PR
+- Results by 14:00: learnspn-fast on neem-4 (LearnSPN, JPT, RAT-SPN EM; 14 datasets; 32 shares, 1500 s training)
+- Rerun of the 5 LearnSPN runs that hit the per-share memory cap: learnspn-memory (5 shares)
+- Summarize both results.sqlite into fork PR #59 and upstream cram2#1100
 
 ## Done
-- LearnSPN: hard incremental EM (row-alone new cluster, penalty per free parameter), G-test, sampled clustering (most_rows_clustered)
-- Review fixes: level renumbering, leaf hash keys, docstrings
-- Benchmark grid reduced to {0.2,0.4}x{0.0015}, sequential (circuits do not pickle)
+- LearnSPN: hard incremental EM, G-test, sampled clustering; review fixes
+- Upstream draft PR cram2#1100 (label new-feature)
+- learnspn-fast: 34/42 trainings ended; many RAT-SPN and 5 LearnSPN runs out of memory under the share cap
 
 ## Next
-- Post results table in PR description at ~13:40
+- Post results tables in both PR descriptions before 14:00
 - Skipped review nits: restarts<1 validation, duplicated level offsets with BinnedMutualInformation
