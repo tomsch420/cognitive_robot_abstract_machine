@@ -47,8 +47,11 @@ items:
 - id: prune-and-grow
   title: Sparse circuits by pruning and growing
   track: structure-learning
+  branch: prune-and-grow
+  pull_request_number: 1118
+  session: Claude Code session a58243ad-eaf3-41ba-9ed3-782f5e0e9b5c (local)
   depends_on: []
-  status: not started
+  status: in progress
   notes: 'Dang et al. 2022: alternately prune low-flow edges and grow the circuit by copying
     and perturbing nodes, starting from a hidden Chow-Liu tree circuit.
 
