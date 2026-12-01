@@ -44,19 +44,6 @@ items:
     section 3.3) for gradient training of layered circuits.
 
     '
-- id: learnspn
-  title: LearnSPN structure learning
-  track: structure-learning
-  branch: learnspn
-  pull_request_number: 59
-  session: local Claude Code session b33319f7-7adb-4259-99c4-fe09a9e1abe6
-  depends_on: []
-  status: in progress
-  notes: 'Gens and Domingos 2013: recursive clustering of rows into sums and independence
-    splits of variables into products. Check overlap with the existing JPT and Nyga induction
-    first.
-
-    '
 - id: prune-and-grow
   title: Sparse circuits by pruning and growing
   track: structure-learning
@@ -98,4 +85,4 @@ items:
     torch so those cells of the benchmark fill. Added by the developer at the benchmark kickoff.
 
     '
-landed_item_count: 1
+landed_item_count: 2
