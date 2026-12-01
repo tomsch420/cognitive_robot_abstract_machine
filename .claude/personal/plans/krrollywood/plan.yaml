@@ -116,8 +116,10 @@ items:
   title: krrood.units (Quantity, DataSize, BitRate) and the exceptions it raises land in krrood
   branch: claude/krrood-units
   track: krrood
-  status: not started
+  status: in progress
   recommended_model: sonnet
+  pull_request_number: 62
+  session: https://claude.ai/code/session_01LzY41HjKnnoq5bWoPVmeBV
   depends_on: []
   notes: 'krrollywood imports krrood.units, which exists only on #472 (462730291 moved it there:
     krrood/src/krrood/units.py and its exceptions in krrood/exceptions.py). Land it on main with
