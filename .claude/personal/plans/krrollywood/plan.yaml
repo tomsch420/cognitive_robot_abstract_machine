@@ -31,18 +31,6 @@ tracks:
   name: Explainer animation
   wave: animation
 items:
-- id: krrood-units
-  title: krrood.units (Quantity, DataSize, BitRate) and the exceptions it raises land in krrood
-  branch: claude/krrood-units
-  track: krrood
-  status: not started
-  recommended_model: sonnet
-  depends_on: []
-  notes: 'krrollywood imports krrood.units, which exists only on #472 (462730291 moved it
-    there: krrood/src/krrood/units.py and its exceptions in krrood/exceptions.py). Land it
-    on main with its tests and promote it to cram2, so the standalone repository depends on
-    a released krrood instead of a branch.'
-  repository: AbdelrhmanBassiouny/cognitive_robot_abstract_machine
 - id: krrimage
   title: domain_models/krrood_image (images, colours, pixels) with Color moved out of SemDT
   pull_request_number: 61
@@ -86,8 +74,7 @@ items:
   track: repository
   status: not started
   recommended_model: sonnet
-  depends_on:
-  - krrood-units
+  depends_on: []
   notes: 'Start from #472''s head (claude/pensive-albattani-2j50zr, ecdf83325): crollywood/
     and test/crollywood_test become the new repository''s package and tests, renamed krrollywood
     (module, CROLLYWOOD_CACHE), with the narrator extra and a CI running the tests. Still
@@ -124,3 +111,4 @@ items:
     beats-used check becomes an exception), no sound or captions of its own, rendered to PNG
     frames or a lossless clip and read back so the picture is compressed once.'
   branch: claude/video-manim-scenes
+landed_item_count: 1
