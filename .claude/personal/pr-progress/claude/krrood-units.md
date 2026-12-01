@@ -1,10 +1,10 @@
 ## Plan
-- krrood.units from #472's ecdf83325 into krrood-core, DifferentQuantities in krrood/exceptions.py, adapted to AGENTS.md
+- krrood.units in krrood-core, stacked on cram2#1019 (head d34e00be), draft cram2#1112 against cram2 main
 
 ## Done
-- a2dee73f4a: units module, exception, 13 tests green; exceptions.py docstring + Protocol→ABC mixin for krrood check
-- Plan item restored after the handover import wrongly dropped it as landed
+- ecd8bc9f2e on 1019's head: units, DifferentQuantities, 13 tests; 228 tests green there
+- Fork branch force-pushed onto 1019; cram2#1112 opened as draft, label new-feature
 
 ## Next
-- /code-review high --fix 62, then read CI
-- Promote to cram2 once ready (label new-feature there)
+- Apply /code-review high findings onto the rebased branch (review ran on the pre-rebase a2dee73f4a)
+- Read CI on cram2#1112; merge after cram2#1019
