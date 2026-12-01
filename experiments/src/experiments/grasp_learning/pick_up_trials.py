@@ -61,8 +61,8 @@ from krrood.parametrization.model_registries import (
     UniformPriorRegistry,
 )
 from krrood.parametrization.parameterizer import ModelQueryParameters
-from probabilistic_model.distributions.gaussian import GaussianDistribution
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     ProductUnit,
     SumUnit,

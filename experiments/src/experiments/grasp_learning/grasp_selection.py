@@ -28,7 +28,7 @@ from experiments.grasp_learning.grasp_variables import SurfaceGraspVariables
 from experiments.grasp_learning.models import GraspModel, GraspModelLearner
 from experiments.grasp_learning.records import GraspAttempt, GraspLearningTask
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
 )
 from semantic_digital_twin.grasping.object_relative_grasp import (

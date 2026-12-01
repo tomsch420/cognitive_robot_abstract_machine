@@ -9,10 +9,10 @@ from enum import StrEnum
 
 import numpy as np
 from numpy.typing import NDArray
-from random_events.variable import Variable
+from krrood.random_events.variable import Variable
 from typing_extensions import List
 
-from probabilistic_model.probabilistic_circuit.rx.probabilistic_circuit import (
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
 )
 from semantic_digital_twin.grasping.surface_grasp import SurfaceGrasp

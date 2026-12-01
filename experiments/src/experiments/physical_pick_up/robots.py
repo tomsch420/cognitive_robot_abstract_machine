@@ -25,7 +25,7 @@ from semantic_digital_twin.datastructures.definitions import (
     TorsoState,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from random_events.interval import SimpleInterval, closed
+from krrood.random_events.interval import SimpleInterval, closed
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
 from semantic_digital_twin.robots.tracy import Tracy
