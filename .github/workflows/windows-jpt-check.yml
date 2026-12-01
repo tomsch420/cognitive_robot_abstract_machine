@@ -1,0 +1,89 @@
+name: Windows check of the joint probability tree impurity
+
+# Throwaway check for cram2#1109 on the fork; not part of the pull request.
+on:
+  push:
+    branches:
+      - windows-jpt-check
+
+jobs:
+  test:
+    name: JPT tests on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Allow long paths on Windows
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the workspace's wheels
+        run: |
+          pip install build
+          for directory in krrood/krrood-*/ domain_models/*/; do
+            python -m build --wheel "$directory" --outdir wheels/
+          done
+          python - > constraints.txt <<'PY'
+          import pathlib
+          for wheel in sorted(pathlib.Path("wheels").glob("*.whl")):
+              print(f"{wheel.name.split('-')[0]} @ {wheel.resolve().as_uri()}")
+          PY
+      - name: Install krrood-probabilistic-models with its dev extra
+        run: |
+          pip install --constraint constraints.txt "krrood-probabilistic-models[dev]" pytest
+          pip list | grep -iE "krrood|numpy|pandas|cython"
+      - name: Fingerprint fixed-seed trees
+        run: python .github/windows-jpt-check/fingerprint.py
+      - name: Run the joint probability tree tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          CRAM_ORM_BUILD: never
+        run: python -m pytest -q -p no:cacheprovider -p no:pytest-qt --confcutdir=test/krrood_probabilistic_models_test test/krrood_probabilistic_models_test/test_jpts
+
+  release-build:
+    name: Release build of krrood-probabilistic-models on windows-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: krrood/krrood-probabilistic-models
+    steps:
+      - name: Allow long paths on Windows
+        working-directory: ${{ github.workspace }}
+        run: git config --system core.longpaths true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check version against PyPI, as the publish workflow does
+        working-directory: ${{ github.workspace }}
+        run: |
+          LOCAL_VERSION=$(cat VERSION)
+          echo "Local version: $LOCAL_VERSION"
+          PYPI_VERSION=$(pip index versions krrood-probabilistic-models 2>/dev/null \
+            | sed -n 's/^Available versions: \([^,]*\).*/\1/p' \
+            | tr -d ' \r')
+          PYPI_VERSION=${PYPI_VERSION:-0.0.0}
+          echo "PyPI version: $PYPI_VERSION"
+          python -c "
+          import sys
+          def parse(v):
+              return tuple(int(x) for x in v.split('.'))
+          sys.exit(0 if parse('$LOCAL_VERSION') > parse('$PYPI_VERSION') else 1)
+          " && echo "should_publish=true" || echo "should_publish=false"
+      - name: Build wheels, as the publish workflow does
+        env:
+          CIBW_BUILD: cp312-win_amd64
+        run: |
+          pip install cibuildwheel
+          python -m cibuildwheel --output-dir wheelhouse
+          ls -la wheelhouse
+          python -c "import zipfile,glob; print([n for n in zipfile.ZipFile(glob.glob('wheelhouse/*.whl')[0]).namelist() if 'jpt/' in n])"
