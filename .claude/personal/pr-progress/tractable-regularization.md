@@ -5,8 +5,9 @@
 ## Done
 - 19d66031d9 library (510 tests green), 10eb54372b benchmark method (47 green); krrood check clean
 - Benchmark running in tom-probabilistic-experiments-ros: /root/circuit-learning-results/tractable-regularization (REGULARIZED_HCLT + HCLT, 14 datasets, first settings)
+- f88cae5167 review fixes (softening per variable, unreached mixtures, validation); 42 + 47 tests green
 - Decided by the developer: Loss.evaluate override stays positional (called_positionally)
 
 ## Next
-- Apply the /code-review medium --fix 64 findings, push
+- Torch speed of the solver in the mini-batch phase (open in PR)
 - Add the benchmark table to the PR when the run finishes; check the β/τ grids against the paper's appendix
