@@ -38,7 +38,9 @@ items:
   status: in progress
   recommended_model: sonnet
   blockers:
-    - ""
+    - >-
+      Not checked at d262747cd4: CI (a draft runs none) and the ROS dependent SemDT, robokudo and
+      giskardpy tests; run them before opening to cram2.
   depends_on: []
   notes: >
     krrood_image: ImagePlane (EuclideanSpace), ImageCoordinateSystem (AffineFrame, axes x and y),
