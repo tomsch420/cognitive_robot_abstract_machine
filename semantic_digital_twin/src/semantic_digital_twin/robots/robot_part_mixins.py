@@ -261,11 +261,15 @@ class Fingertips:
             point.
         """
         furthest = max(
-            self._reach_along(body, self.approach_axis)[1]
+            self._reach_along(tip=body, axis=self.approach_axis)[1]
             for body in (*self.both, *other_bodies)
         )
         return max(
-            furthest - self._coordinate_along(tool_P_point, self.approach_axis), 0.0
+            furthest
+            - self._coordinate_along(
+                tool_P_point=tool_P_point, axis=self.approach_axis
+            ),
+            0.0,
         )
 
     @property

@@ -105,7 +105,8 @@ class SurfaceGrasp(ObjectRelativeGrasp):
             raise GraspNotOnObjectError(grasp=self, graspable=graspable)
         outward = root_V_outward.to_np()[:3]
         closing = self._closing_direction(
-            self._approach_direction(root_V_outward), root_V_outward
+            root_V_approach=self._approach_direction(root_V_outward=root_V_outward),
+            root_V_outward=root_V_outward,
         ).to_np()[:3]
         surface_point = root_P_surface.to_np()[:3]
         shallower_per_meter_deeper = float(closing @ outward)

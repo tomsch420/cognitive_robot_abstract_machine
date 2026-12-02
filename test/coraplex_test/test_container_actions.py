@@ -234,7 +234,7 @@ def test_back_off_pose_clears_a_handle_below_a_body_without_geometry(
     grasp_pose = Pose3Dimensional(reference_frame=handle.root)
 
     tool_goal = end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp_pose)
-    back_off = action.back_off_pose(grasp_pose, end_effector)
+    back_off = action.back_off_pose(grasp_pose=grasp_pose, end_effector=end_effector)
 
     [handle_box] = handle.root.collision.shapes
     np.testing.assert_allclose(
