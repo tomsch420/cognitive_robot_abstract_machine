@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
+from experiments.robocasa_atomic_tasks.oven_rack import PullTheOvenRackOut
 from experiments.robocasa_atomic_tasks.robocasa_names import FixtureJointRole
 from experiments.robocasa_atomic_tasks.tasks import (
     DoorShareTask,
@@ -64,3 +65,30 @@ class SlideOvenRack(DoorShareTask):
 
     def target_share(self, episode: RoboCasaEpisode) -> float:
         return 1.0 if episode.environment.should_pull else 0.0
+
+    def solve(self, episode: RoboCasaEpisode) -> None:
+        """
+        Differs from :meth:`DoorShareTask.solve` in pulling the rack out by
+        :class:`~experiments.robocasa_atomic_tasks.oven_rack.PullTheOvenRackOut` when
+        the episode is simulated physically and RoboCasa asks for the rack to come out.
+        """
+        if not (episode.physically_simulated and episode.environment.should_pull):
+            super().solve(episode)
+            return
+        self.rack_pull(episode=episode).perform()
+
+    def rack_pull(self, *, episode: RoboCasaEpisode) -> PullTheOvenRackOut:
+        """
+        :param episode: The episode the task is performed in.
+        :return: A new action pulling the oven's rack fully out in the episode.
+        """
+        joint_names = episode.environment.oven._joint_names
+        (rack_joint_name,) = self.joint_names(episode)
+        return PullTheOvenRackOut(
+            episode=episode,
+            rack_joint=episode.joints.connection(rack_joint_name),
+            door=episode.joints.connection(joint_names[FixtureJointRole.DOOR]).child,
+            temperature_knob=episode.joints.connection(
+                joint_names[FixtureJointRole.TEMPERATURE]
+            ).child,
+        )
