@@ -10,6 +10,7 @@ Done
 - Backend tests (test_layered_probabilistic_circuit.py, structural queries on every backend) and the benchmark measuring structural queries in every setting (afc109f4a0), pushed.
 - A vs A2 partial: jax.numpy.asarray compiles per shape (16-20 ms); DLPack placement cuts jax truncation 5-fold (gas: 176 -> 33 ms CPU, 220 -> 56 ms GPU); numpy and torch unchanged.
 - B passes all 1118 tensorized tests.
+- Review comments (device enum, typed float type, name): ArrayPlacement -> ArrayStorage with ArrayLibrary/Device/FloatingPointType, enums moved into the library, ComputationSetting subclasses it (37ecb91cba, pushed, threads replied and resolved). 1129 tensorized + 43 experiments tests pass, krrood check clean.
 
 Next
-- Read the suite, decide, push the winner, update the description; then krrood check and the review step.
+- Read the suite, decide, push the winner (if B: rebase it onto 37ecb91cba, ArrayStorage.stored_copy), update the description; then krrood check and the review step.
