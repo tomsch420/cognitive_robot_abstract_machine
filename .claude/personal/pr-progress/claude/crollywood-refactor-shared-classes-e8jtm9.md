@@ -1,12 +1,13 @@
-PR #61 (draft, fork): krrood_image domain model with Color moved out of SemDT, plan item krrollywood / krrimage.
+PR #61 (draft, fork, base main): krrood_image domain model with Color moved out of SemDT, plan item krrollywood / krrimage.
 
 Plan
-- Merge origin/main (which now holds #527 / cram2#1019) into the branch; keep main's side wherever the branch only carried an older krrspatial state.
-- Port krrood_image onto the merged krrood_spatial_math: Point[vector], frame axes; ImageVector, ImagePoint, ImageBox generic over the coordinate type, test first.
-- Run krrood_image, SemDT colour and robokudo tests; krrood check; push with maintenance push; update the description.
+- Verify at d262747cd4: CI and the ROS dependent SemDT, robokudo and giskardpy tests.
+- Open to cram2 once verified (#527 landed as cram2#1019 on 2026-12-02).
 
 Done
-- Stack pass: #61 retargeted from claude/krrspatial-interfaces (landed in main) to main.
+- Merged main (f39a4d45c1): version files follow main, krrood_image back in the workspace, CI job and dependents, Color imports and calls main added moved.
+- Ported krrood_image onto Point[vector] and frame axes, generic over the coordinate type, tests first with symbolic coordinates (d262747cd4).
+- Merge probe against main 896524d5 clean at d262747cd4; krrood_image 328, version and ORM interface 211 tests pass; pre-commit with krrood check passes.
 
 Next
-- Merge main and resolve the 58 conflicting paths.
+- Mark ready (your call) so CI runs; check the ROS dependent tests in a ROS environment.
