@@ -15,7 +15,7 @@ from experiments.robocasa_atomic_tasks.geometry import (
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
+    HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import (
@@ -67,7 +67,7 @@ def turned_box(*, scale: Scale, middle: np.ndarray, yaw: float) -> Body:
             FixedConnection(
                 parent=root,
                 child=box,
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     *middle, yaw=yaw, reference_frame=root
                 ),
             )
@@ -168,7 +168,7 @@ def test_a_point_between_two_shapes_of_a_body_lies_as_far_as_the_nearer_one():
     body.collision = ShapeCollection(
         [
             Box(
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=centre, reference_frame=body
                 ),
                 scale=Scale(cube_side, cube_side, cube_side),

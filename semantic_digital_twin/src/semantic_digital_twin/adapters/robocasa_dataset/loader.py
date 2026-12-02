@@ -49,7 +49,9 @@ from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
 from semantic_digital_twin.semantic_annotations.natural_language import (
     NaturalLanguageWithTypeDescription,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.utils import camel_case_split
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
@@ -122,7 +124,7 @@ class RoboCasaTask:
     The bodies in :attr:`world` that the task requires the robot to interact with.
     """
 
-    robot_base_pose: HomogeneousTransformationMatrix
+    robot_base_pose: HomogeneousTransformationMatrix3Dimensional
     """
     The pose, relative to the world root, at which RoboCasa intends the robot to start,
     for spawning the ``semantic_digital_twin``-owned robot.
@@ -362,6 +364,7 @@ class RoboCasaDatasetLoader:
         task_name: str,
         layout_id: LayoutType,
         style_id: StyleType,
+        *,
         seed: int | None = None,
         fixture_updates: dict[str, dict[str, Any]] | None = None,
         task_parameters: dict[str, Any] | None = None,
@@ -369,10 +372,8 @@ class RoboCasaDatasetLoader:
         """
         Compose a RoboCasa task scene and return it bound to its parsed World.
 
-        RoboCasa builds the task's scene, places the objects to manipulate, and positions the robot
-        when the task environment is reset. The robot is removed from the resulting world because
-        ``semantic_digital_twin`` owns the robot; its intended start pose is preserved on the
-        returned :class:`RoboCasaTask`.
+        The robot RoboCasa composes the scene with is left out of the world, since
+        ``semantic_digital_twin`` owns the robot; its start pose is kept on the task.
 
         :param task_name: The name of a registered RoboCasa kitchen task environment (for example
             ``"TurnOnMicrowave"``).
@@ -389,7 +390,12 @@ class RoboCasaDatasetLoader:
             task.
         """
         environment = self.build_task_environment(
-            task_name, layout_id, style_id, seed, fixture_updates, task_parameters
+            task_name,
+            layout_id,
+            style_id,
+            seed=seed,
+            fixture_updates=fixture_updates,
+            task_parameters=task_parameters,
         )
         return self.load_task_from_environment(environment)
 
@@ -398,20 +404,15 @@ class RoboCasaDatasetLoader:
         task_name: str,
         layout_id: LayoutType,
         style_id: StyleType,
+        *,
         seed: int | None = None,
         fixture_updates: dict[str, dict[str, Any]] | None = None,
         task_parameters: dict[str, Any] | None = None,
     ) -> Any:
         """
         Build and reset the RoboCasa/robosuite environment a task's scene is composed
-        in, without parsing it into a World yet.
-
-        Exposed on its own, rather than folded into :meth:`load_task`, so a caller that
-        needs ground truth :meth:`load_task` does not read (for example a placement
-        sampler's resolved region, or a success condition's resolved threshold) can read
-        it from the exact same reset environment :meth:`load_task_from_environment`
-        would otherwise have discarded, instead of building a second, independently
-        sampled one.
+        in, without parsing it into a World yet, so that what the task's world does not
+        hold, such as a placement sampler's region, can be read from the same scene.
 
         :param task_name: The name of a registered RoboCasa kitchen task environment
             (for example ``"TurnOnMicrowave"``).
@@ -470,7 +471,9 @@ class RoboCasaDatasetLoader:
         world = _parse_robosuite_mjcf(
             MJCFParser.from_xml_string(ET.tostring(document, encoding="unicode"))
         )
-        self._apply_joint_positions(world, environment, mirrored_joints)
+        self._apply_joint_positions(
+            world=world, environment=environment, mirrored_joints=mirrored_joints
+        )
         self._apply_kitchen_appliance_semantics(world, environment.fixtures)
         self._annotate_mixer_levers(world, mirrored_joints)
         manipulated_objects = self._apply_task_object_semantics(
@@ -482,19 +485,24 @@ class RoboCasaDatasetLoader:
             world=world,
             instruction=episode_metadata["lang"],
             manipulated_objects=manipulated_objects,
-            referenced_fixtures=self._referenced_fixtures(world, environment),
-            robot_base_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+            robot_base_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 *episode_metadata["init_robot_base_pos"],
                 *episode_metadata["init_robot_base_ori"],
             ),
+            referenced_fixtures=self._find_referenced_fixtures(
+                world=world, environment=environment
+            ),
         )
 
-    def _referenced_fixtures(self, world: World, environment: Any) -> dict[str, Body]:
+    def _find_referenced_fixtures(
+        self, *, world: World, environment: Any
+    ) -> dict[str, Body]:
         """
         :param world: The world the task scene was parsed into.
         :param environment: The reset environment the scene was composed in.
         :return: The bodies of the fixtures the task refers to, by the name it refers
-            to them by.
+            to them by. A reference RoboCasa gives with further data holds its fixture
+            first.
         """
         bodies = {}
         for reference, value in environment.fixture_refs.items():
@@ -530,7 +538,7 @@ class RoboCasaDatasetLoader:
 
     @staticmethod
     def _apply_joint_positions(
-        world: World, environment: Any, mirrored_joints: set[str]
+        *, world: World, environment: Any, mirrored_joints: set[str]
     ) -> None:
         """
         Set every joint of ``world`` that the environment's simulation also has to the

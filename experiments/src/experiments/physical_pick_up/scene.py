@@ -38,7 +38,10 @@ from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
     HasParts,
 )
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.geometry import Box, Color, Mesh, Scale
@@ -140,11 +143,11 @@ class PickUpScene:
 
         :param placement: Where the object is to stand.
         """
-        middle = HomogeneousTransformationMatrix.from_xyz_rpy(
+        middle = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=-self._footprint_middle[0], y=-self._footprint_middle[1]
         ).to_np()
         world_T_object = (
-            HomogeneousTransformationMatrix.from_xyz_rpy(
+            HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 x=placement.x,
                 y=placement.y,
                 z=self.pick_up_area.height - self._lowest_point + self.drop_height,
@@ -153,7 +156,7 @@ class PickUpScene:
             @ middle
         )
         connection = self.graspable.root.parent_connection
-        connection.origin = HomogeneousTransformationMatrix(
+        connection.origin = HomogeneousTransformationMatrix3Dimensional(
             world_T_object, reference_frame=self.world.root
         )
 
@@ -164,7 +167,7 @@ class PickUpScene:
         """
         body = Body(name=PrefixedName("floor"))
         slab = Box(
-            origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 z=-self.floor_scale.z / 2, reference_frame=body
             ),
             scale=self.floor_scale,
@@ -246,8 +249,8 @@ class PickUpScene:
         material.density = mass / material.volume
         return Inertial(
             mass=mass,
-            center_of_mass=Point3.from_iterable(
-                material.center_mass, reference_frame=body
+            center_of_mass=Point3Dimensional.from_iterable(
+                data=material.center_mass, reference_frame=body
             ),
             inertia=InertiaTensor(data=material.moment_inertia),
         )
@@ -260,7 +263,8 @@ class PickUpScene:
         :return: The mesh as a shape of ``body``.
         """
         return Mesh.from_trimesh(
-            mesh=mesh, origin=HomogeneousTransformationMatrix(reference_frame=body)
+            mesh=mesh,
+            origin=HomogeneousTransformationMatrix3Dimensional(reference_frame=body),
         )
 
 

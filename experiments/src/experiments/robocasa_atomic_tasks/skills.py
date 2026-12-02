@@ -82,11 +82,11 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     KnobWithHandle,
 )
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Pose,
-    Pose2D,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Pose3Dimensional,
 )
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
@@ -128,7 +128,7 @@ class GraspsClosestTo(SymbolicFunction):
     The grasps, best first.
     """
 
-    standing_position: Pose2D
+    standing_position: Pose2Dimensional
     """
     Where the robot stands while taking one of the grasps, read when the grasps are
     chosen.
@@ -181,7 +181,7 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
     the goal where the straight way is free.
     """
 
-    goal: Pose | None
+    goal: Pose3Dimensional | None
     """
     The pose the tool frame is led to; ``None`` where :meth:`tool_goal` finds it
     only once the reach begins.
@@ -214,7 +214,7 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
     before the reach counts as colliding, in metres.
     """
 
-    def tool_goal(self) -> Pose:
+    def tool_goal(self) -> Pose3Dimensional:
         """
         :return: The pose the tool frame is led to.
         """
@@ -248,7 +248,7 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
         world = self.world
         goal = self.tool_goal()
         world_T_start = self.arm.end_effector.tool_frame.global_pose.to_np()
-        world_T_goal = world.transform(goal, world.root).homogeneous_matrix.to_np()
+        world_T_goal = world.transform(goal, world.root).to_coordinate_change().to_np()
         path = FreeSpacePathPlanner(
             world=world, robot=self.robot, clearance=self.clearance
         ).path(world_T_start[:3, 3], world_T_goal[:3, 3])
@@ -266,7 +266,7 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
             world_T_waypoint[:3, :3] = turning(length / lengths[-1]).as_matrix()
             world_T_waypoint[:3, 3] = point
             waypoints.append(
-                HomogeneousTransformationMatrix(
+                HomogeneousTransformationMatrix3Dimensional(
                     world_T_waypoint, reference_frame=world.root
                 ).pose
             )
@@ -287,14 +287,14 @@ class ReachAboveThePlacementAction(ReachThroughFreeSpaceAction):
     puts the object down, where the place's own motions begin.
     """
 
-    goal: Pose | None = None
+    goal: Pose3Dimensional | None = None
 
     place: PlaceAction
     """
     The place whose start is reached.
     """
 
-    def tool_goal(self) -> Pose:
+    def tool_goal(self) -> Pose3Dimensional:
         return self.place.release_of_the_current_grasp().retreat
 
 
@@ -458,7 +458,7 @@ class DriveJoint(EndedByOwner, CompositeNode):
                     kinematic_chain=KinematicChain(
                         root=self.environment_link, tip=self.tip_link
                     ),
-                    goal_pose=Pose(reference_frame=self.tip_link),
+                    goal_pose=Pose3Dimensional(reference_frame=self.tip_link),
                     weight=self.grasp_weight,
                 ),
             ]
@@ -580,7 +580,9 @@ class OperateMechanismAction(DrivesAJointByAPart, MovesContainerByItsHandle):
             return self.joint
         return super().mechanism
 
-    def back_off_pose(self, *, grasp_pose: Pose, end_effector: EndEffector) -> Pose:
+    def back_off_pose(
+        self, *, grasp_pose: Pose3Dimensional, end_effector: EndEffector
+    ) -> Pose3Dimensional:
         """
         Differs from :meth:`MovesContainerByItsHandle.back_off_pose` in clearing the
         part where it stands once the joint is at :attr:`goal_position`, stated relative
@@ -653,7 +655,7 @@ class StandAndOperateMechanismAction(MayReachThroughFreeSpace, SequentialAction)
         cls,
         handle: Handle,
         arm: Arm,
-        stands: list[Pose],
+        stands: list[Pose3Dimensional],
         joint: ActiveConnection1DOF,
         goal_position: float,
         grasps: list[GraspCandidate],
@@ -682,7 +684,10 @@ class StandAndOperateMechanismAction(MayReachThroughFreeSpace, SequentialAction)
         :param settling_time: See :attr:`OperateMechanismAction.settling_time`.
         :return: The step, with the stand and the grasp left open.
         """
-        stand = variable(Pose2D, domain=[Pose2D.from_pose(pose) for pose in stands])
+        stand = variable(
+            Pose2Dimensional,
+            domain=[Pose2Dimensional.from_pose(pose=pose) for pose in stands],
+        )
         return a(cls)(
             navigate=a(StandAction)(planar_goal_pose=stand),
             operate=a(OperateMechanismAction)(
@@ -738,7 +743,7 @@ class TurnTheKnobByItsBarAction(StandAndOperateMechanismAction):
         *,
         knob: KnobWithHandle,
         arm: Arm,
-        stands: list[Pose],
+        stands: list[Pose3Dimensional],
         goal_position: float,
         approach_direction: np.ndarray | None = None,
         threshold: float = 0.01,
@@ -818,7 +823,8 @@ class LetGoOfTheHandleAction(
                 configuration=end_effector.default_configuration(GripperState.OPEN)
             ),
             self.tool_center_point_goal(
-                target=end_effector.tool_frame_goal_for_grasp(grasp_pose), arm=self.arm
+                target=end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp_pose),
+                arm=self.arm,
             ),
             self.tool_center_point_goal(
                 target=HasGraspApproach.pre_grasp_pose(
@@ -840,8 +846,8 @@ class LetGoOfTheHandleAction(
         handle = self.grasp_candidate.graspable.root
         return (
             HasGraspApproach.distance_out_of(
-                bounding_box=handle.collision.as_bounding_box_collection_in_frame(
-                    handle
+                bounding_box=handle.collision.bounding_box_collection_in_frame(
+                    reference_frame=handle
                 ).bounding_box(),
                 reference_T_grasp=self.grasp_candidate.grasp_pose,
             )
@@ -959,14 +965,14 @@ class PlacesFingertips:
             return [
                 box.to_array_bounds()
                 for finger in end_effector.fingers
-                for box in finger.tip.collision.as_bounding_box_collection_in_frame(
-                    end_effector.tool_frame
+                for box in finger.tip.collision.bounding_box_collection_in_frame(
+                    reference_frame=end_effector.tool_frame
                 ).bounding_boxes
             ]
 
     def fingertips_goal(
         self, distance_before_the_point: float, degenerate_closing: float = 1e-6
-    ) -> Pose:
+    ) -> Pose3Dimensional:
         """
         :param distance_before_the_point: How far back along the approach the
             fingertips stay from the point, in metres.
@@ -985,7 +991,9 @@ class PlacesFingertips:
             approach=approach,
             closing=closing,
         ).in_reference_frame(self.arm._world.root)
-        return self.arm.end_effector.tool_frame_goal_for_grasp(world_T_press.pose)
+        return self.arm.end_effector.tool_frame_goal_for_grasp(
+            grasp_pose=world_T_press.pose
+        )
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -1147,7 +1155,7 @@ class StandAndPressAction(MayReachThroughFreeSpace, OperatesGripper, SequentialA
         point: np.ndarray,
         approach: np.ndarray,
         arm: Arm,
-        stands: list[Pose],
+        stands: list[Pose3Dimensional],
         pushed_joint: ActiveConnection1DOF | None = None,
         goal_position: float = 0.0,
         threshold: float = 0.0005,
@@ -1170,7 +1178,8 @@ class StandAndPressAction(MayReachThroughFreeSpace, OperatesGripper, SequentialA
         return a(cls)(
             navigate=a(StandAction)(
                 planar_goal_pose=variable(
-                    Pose2D, domain=[Pose2D.from_pose(pose) for pose in stands]
+                    Pose2Dimensional,
+                    domain=[Pose2Dimensional.from_pose(pose=pose) for pose in stands],
                 )
             ),
             press=(
@@ -1268,7 +1277,7 @@ class PlacesOneFingertip(PlacesFingertips):
 
     def fingertips_goal(
         self, distance_before_the_point: float, degenerate_closing: float = 1e-6
-    ) -> Pose:
+    ) -> Pose3Dimensional:
         """
         Differs from :meth:`PlacesFingertips.fingertips_goal` in closing the fingers
         along :attr:`closing` and putting the inner face of the fingertip that trails it
@@ -1283,10 +1292,10 @@ class PlacesOneFingertip(PlacesFingertips):
         ).in_reference_frame(self.arm._world.root)
         end_effector = self.arm.end_effector
         return end_effector.tool_frame_goal_for_point(
-            self.trailing_fingertip_face(), world_T_press.pose
+            tool_P_point=self.trailing_fingertip_face(), grasp_pose=world_T_press.pose
         )
 
-    def trailing_fingertip_face(self) -> Point3:
+    def trailing_fingertip_face(self) -> Point3Dimensional:
         """
         :return: The middle of the inner face of the fingertip that lies against the
             closing axis while the gripper is open, in the tool frame.
@@ -1300,7 +1309,7 @@ class PlacesOneFingertip(PlacesFingertips):
         center = (trailing.lower + trailing.upper) / 2.0
         half_extent = (trailing.upper - trailing.lower) / 2.0
         face = center + closing * (np.abs(closing) @ half_extent)
-        return Point3(*face, reference_frame=end_effector.tool_frame)
+        return Point3Dimensional(*face, reference_frame=end_effector.tool_frame)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -1337,14 +1346,16 @@ class FingerWithdrawAction(PlacesOneFingertip, WithdrawAction):
         drawn back.
         """
         world = self.world
-        world_T_risen = world.transform(
-            self.fingertips_goal(self.distance), world.root
-        ).homogeneous_matrix.to_np()
+        world_T_risen = (
+            world.transform(self.fingertips_goal(self.distance), world.root)
+            .to_coordinate_change()
+            .to_np()
+        )
         world_T_risen[2, 3] += self.rise
         return [
             *super().create_steps(),
             self.tool_center_point_goal(
-                target=HomogeneousTransformationMatrix(
+                target=HomogeneousTransformationMatrix3Dimensional(
                     world_T_risen, reference_frame=world.root
                 ).pose,
                 arm=self.arm,
@@ -1367,7 +1378,7 @@ class StandAndPushWithAFingerAction(StandAndPressAction):
         point: np.ndarray,
         finger_approach: FingerApproach,
         arm: Arm,
-        stands: list[Pose],
+        stands: list[Pose3Dimensional],
         pushed_joint: ActiveConnection1DOF,
         goal_position: float,
         threshold: float,
@@ -1389,7 +1400,8 @@ class StandAndPushWithAFingerAction(StandAndPressAction):
         return a(cls)(
             navigate=a(StandAction)(
                 planar_goal_pose=variable(
-                    Pose2D, domain=[Pose2D.from_pose(pose) for pose in stands]
+                    Pose2Dimensional,
+                    domain=[Pose2Dimensional.from_pose(pose=pose) for pose in stands],
                 )
             ),
             press=a(PushAction)(
@@ -1432,7 +1444,7 @@ class StandAndPickUpAction(MayReachThroughFreeSpace, SequentialAction):
         cls,
         graspable: IsGraspable,
         arm: Arm,
-        stands: list[Pose],
+        stands: list[Pose3Dimensional],
         grasps: list[GraspCandidate],
         number_of_grasps: int | None = None,
         through_free_space: bool = False,
@@ -1448,7 +1460,10 @@ class StandAndPickUpAction(MayReachThroughFreeSpace, SequentialAction):
             path through free space.
         :return: The step, with the stand and the grasp left open.
         """
-        stand = variable(Pose2D, domain=[Pose2D.from_pose(pose) for pose in stands])
+        stand = variable(
+            Pose2Dimensional,
+            domain=[Pose2Dimensional.from_pose(pose=pose) for pose in stands],
+        )
         return a(cls)(
             navigate=a(StandAction)(planar_goal_pose=stand),
             pick_up=a(PickUpAction)(
@@ -1506,8 +1521,8 @@ class StandAndPlaceAction(MayReachThroughFreeSpace, SequentialAction):
         cls,
         graspable: IsGraspable,
         arm: Arm,
-        target_poses: list[Pose],
-        stands: list[Pose],
+        target_poses: list[Pose3Dimensional],
+        stands: list[Pose3Dimensional],
         retreat_distance: float = 0.1,
         through_free_space: bool = False,
     ) -> Match:
@@ -1525,13 +1540,14 @@ class StandAndPlaceAction(MayReachThroughFreeSpace, SequentialAction):
         return a(cls)(
             navigate=a(StandAction)(
                 planar_goal_pose=variable(
-                    Pose2D, domain=[Pose2D.from_pose(pose) for pose in stands]
+                    Pose2Dimensional,
+                    domain=[Pose2Dimensional.from_pose(pose=pose) for pose in stands],
                 )
             ),
             place=a(PlaceAction)(
                 arm=arm,
                 graspable=graspable,
-                goal_pose=variable(Pose, domain=target_poses),
+                goal_pose=variable(Pose3Dimensional, domain=target_poses),
                 retreat_distance=retreat_distance,
             ),
             arm=arm,
@@ -1675,7 +1691,7 @@ class MovesTheToolVertically(HoldsBase, ABC):
         world_T_tool = self.arm.end_effector.tool_frame.global_pose.to_np().copy()
         world_T_tool[2, 3] += height
         return self.tool_center_point_goal(
-            target=HomogeneousTransformationMatrix(
+            target=HomogeneousTransformationMatrix3Dimensional(
                 world_T_tool, reference_frame=self.world.root
             ).pose,
             arm=self.arm,
@@ -1711,7 +1727,7 @@ class MoveTheToolInAStraightLineAction(HoldsBase, GoalAction):
     The arm whose tool frame moves.
     """
 
-    target_pose: Pose
+    target_pose: Pose3Dimensional
     """
     Where the tool frame ends up.
     """
@@ -1821,7 +1837,7 @@ class CarryThroughFreeSpaceAction(HoldsBase, SequentialAction):
     The object the gripper holds, which is no obstacle to its own path.
     """
 
-    goal: Point3
+    goal: Point3Dimensional
     """
     Where the middle of the box bounding the object is led.
     """
@@ -1868,7 +1884,7 @@ class CarryThroughFreeSpaceAction(HoldsBase, SequentialAction):
             world_T_waypoint = world_T_tool.copy()
             world_T_waypoint[:3, 3] = point + world_T_tool[:3, 3] - middle
             tool_poses.append(
-                HomogeneousTransformationMatrix(
+                HomogeneousTransformationMatrix3Dimensional(
                     world_T_waypoint, reference_frame=world.root
                 ).pose
             )

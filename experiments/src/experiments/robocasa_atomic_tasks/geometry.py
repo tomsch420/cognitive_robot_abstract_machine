@@ -11,7 +11,7 @@ import numpy as np
 import trimesh
 
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
+    HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
@@ -48,7 +48,7 @@ class ApproachFrame:
 
     def in_reference_frame(
         self, reference_frame: KinematicStructureEntity
-    ) -> HomogeneousTransformationMatrix:
+    ) -> HomogeneousTransformationMatrix3Dimensional:
         """
         :param reference_frame: The frame :attr:`position`, :attr:`approach` and
             :attr:`closing` are given in.
@@ -63,7 +63,9 @@ class ApproachFrame:
         matrix[:3, 1] = y_axis
         matrix[:3, 2] = np.cross(x_axis, y_axis)
         matrix[:3, 3] = self.position
-        return HomogeneousTransformationMatrix(matrix, reference_frame=reference_frame)
+        return HomogeneousTransformationMatrix3Dimensional(
+            matrix, reference_frame=reference_frame
+        )
 
 
 # %% rays
@@ -202,7 +204,9 @@ class BodyBounds:
         :return: The box bounding its own collision geometry.
         """
         return (
-            body.collision.as_bounding_box_collection_in_frame(self.world.root)
+            body.collision.bounding_box_collection_in_frame(
+                reference_frame=self.world.root
+            )
             .bounding_box()
             .to_array_bounds()
         )
@@ -248,8 +252,8 @@ class BodyBounds:
             float(np.linalg.norm(point - np.clip(point, bounds.lower, bounds.upper)))
             for bounds in (
                 box.to_array_bounds()
-                for box in body.collision.as_bounding_box_collection_in_frame(
-                    self.world.root
+                for box in body.collision.bounding_box_collection_in_frame(
+                    reference_frame=self.world.root
                 ).bounding_boxes
             )
         )

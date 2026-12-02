@@ -8,7 +8,10 @@ from dataclasses import dataclass
 
 import pytest
 
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     KnobWithHandle,
@@ -71,13 +74,13 @@ def knob_on_a_panel() -> KnobOnAPanel:
                 Cylinder(
                     width=knob_width,
                     height=knob_height,
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         reference_frame=body
                     ),
                 ),
                 Box(
                     scale=bar_scale,
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         z=bar_height, reference_frame=body
                     ),
                 ),
@@ -90,7 +93,7 @@ def knob_on_a_panel() -> KnobOnAPanel:
                 parent=panel,
                 child=body,
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3.Z()
+                    axis=Vector3Dimensional.Z()
                 ),
                 dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                     lower_position=0.0, upper_position=5.0, maximum_speed=1.0

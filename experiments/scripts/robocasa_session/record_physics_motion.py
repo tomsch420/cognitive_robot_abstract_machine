@@ -37,9 +37,9 @@ from semantic_digital_twin.datastructures.definitions import (
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.pr2 import PR2
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Pose,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Pose3Dimensional,
 )
 from semantic_digital_twin.specifications.robots import RobotSpecification
 from semantic_digital_twin.world import World
@@ -86,7 +86,7 @@ with world.modify_world():
     floor.visual = ShapeCollection(
         [
             Box(
-                origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     z=-0.005, reference_frame=floor
                 ),
                 scale=Scale(8.0, 8.0, 0.01),
@@ -151,7 +151,7 @@ try:
         CartesianPose(
             root_link=world.root,
             tip_link=robot.root,
-            goal_pose=Pose.from_xyz_rpy(
+            goal_pose=Pose3Dimensional.from_xyz_rpy(
                 x=1.5, y=0.5, yaw=pi / 2, reference_frame=world.root
             ),
         ),
@@ -164,7 +164,7 @@ try:
         CartesianPosition(
             root_link=robot.root,
             tip_link=tool_frame,
-            goal_point=Point3(0.75, -0.1, 1.0, reference_frame=robot.root),
+            goal_point=Point3Dimensional(0.75, -0.1, 1.0, reference_frame=robot.root),
         ),
     )
     perform(

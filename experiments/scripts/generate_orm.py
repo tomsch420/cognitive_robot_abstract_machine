@@ -1,3 +1,9 @@
+"""
+Generate the ORM interface of the experiments package.
+"""
+
+from __future__ import annotations
+
 import logging
 from pathlib import Path
 
@@ -44,6 +50,7 @@ from experiments.robocasa_atomic_tasks.oven_door_trials import (
     OvenDoorScene,
     OvenDoorSetup,
 )
+import experiments.spatial_math_experiments.benchmark
 
 # benchmarking measures a running system instead of describing it
 ignored_classes = set(classes_of_module(experiments.control_loop_experiments.scenarios))
@@ -80,6 +87,9 @@ ignored_classes |= {
     OvenRackTrialsInADatabase,
     StandOnTheFloor,
 }
+ignored_classes |= set(
+    classes_of_module(experiments.spatial_math_experiments.benchmark)
+)
 
 # Create an ORMatic object with the classes to be mapped
 ormatic = ORMatic.from_package(

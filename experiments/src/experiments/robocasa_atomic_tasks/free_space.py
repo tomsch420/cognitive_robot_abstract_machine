@@ -14,7 +14,10 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import (
     CoordinateBounds,
@@ -124,7 +127,7 @@ class FreeSpacePathPlanner:
                 VolumetricBoundingBox(
                     *searched.lower,
                     *searched.upper,
-                    HomogeneousTransformationMatrix(reference_frame=root),
+                    HomogeneousTransformationMatrix3Dimensional(reference_frame=root),
                 )
             ],
             reference_frame=root,
@@ -155,8 +158,8 @@ class FreeSpacePathPlanner:
             )
             return None
         path = graph.path_from_to(
-            Point3(*entry.point, reference_frame=root),
-            Point3(*exit_.point, reference_frame=root),
+            Point3Dimensional(*entry.point, reference_frame=root),
+            Point3Dimensional(*exit_.point, reference_frame=root),
         )
         logger.info(
             "Free space of %d boxes around %d obstacles, path of %s points, in %.1f s",
@@ -201,8 +204,8 @@ class FreeSpacePathPlanner:
         for body in self.world.bodies_with_collision:
             if body in skipped:
                 continue
-            for box in body.collision.as_bounding_box_collection_in_frame(
-                self.world.root
+            for box in body.collision.bounding_box_collection_in_frame(
+                reference_frame=self.world.root
             ):
                 box = box.bloat(self.clearance, self.clearance, self.clearance)
                 corners = box.to_array_bounds()
@@ -215,7 +218,7 @@ class FreeSpacePathPlanner:
                         VolumetricBoundingBox(
                             *lower,
                             *corners.upper,
-                            HomogeneousTransformationMatrix(
+                            HomogeneousTransformationMatrix3Dimensional(
                                 reference_frame=self.world.root
                             ),
                         )

@@ -34,7 +34,7 @@ from experiments.robocasa_atomic_tasks.stored_runs import (
     TaskRunReplay,
 )
 from experiments.robocasa_atomic_tasks.task_run_database import TaskRunDatabase
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.adapters.robocasa_dataset.mujoco_compat import (
     robocasa_version_assertions_relaxed,
 )
@@ -109,7 +109,9 @@ def world_with_a_lever() -> WorldWithALever:
             world=world,
             parent=root,
             child=Body(name=PrefixedName("lever")),
-            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3.X()),
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
         )
         world.add_connection(joint)
     return WorldWithALever(world=world, lever_joint=joint)

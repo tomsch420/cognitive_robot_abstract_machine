@@ -53,15 +53,38 @@ class RecordWorlds(Step):
         return world
 
 
-@pytest.fixture(scope="session")
-def robocasa_loader() -> RoboCasaDatasetLoader:
-    loader = RoboCasaDatasetLoader()
-    if not loader.directory.exists():
-        pytest.skip(
-            "RoboCasa assets not downloaded. Run "
-            "'python -m robocasa.scripts.download_kitchen_assets' first."
-        )
-    return loader
+from robocasa.models.fixtures.others import Floor as RoboCasaFloor
+from robocasa.models.scenes.scene_registry import LayoutType, StyleType
+
+
+@pytest.fixture(scope="module")
+def bread_and_cheese_environment(robocasa_loader):
+    """
+    The environment RoboCasa composes ``BreadAndCheese`` in, sampled from a fixed seed.
+    """
+    return robocasa_loader.build_task_environment(
+        "BreadAndCheese",
+        layout_id=LayoutType.LAYOUT001,
+        style_id=StyleType.STYLE001,
+        seed=6,
+    )
+
+
+@pytest.fixture(scope="module")
+def counter_to_drawer_environment(robocasa_loader):
+    """
+    The environment RoboCasa composes ``PickPlaceCounterToDrawer`` in, which opens the
+    drawer to place into, sampled from a fixed seed.
+    """
+    return robocasa_loader.build_task_environment(
+        "PickPlaceCounterToDrawer",
+        layout_id=LayoutType.LAYOUT001,
+        style_id=StyleType.STYLE001,
+        seed=0,
+    )
+
+
+# %% loading kitchens, appliances and objects
 
 
 def test_load_kitchen(robocasa_loader):
@@ -144,7 +167,9 @@ def extent_of(world: World) -> list[float]:
         of ``world`` that has any, in that body's own frame.
     """
     [body] = world.bodies_with_collision
-    box = body.collision.as_bounding_box_collection_in_frame(body).bounding_box()
+    box = body.collision.bounding_box_collection_in_frame(
+        reference_frame=body
+    ).bounding_box()
     return [box.max_x - box.min_x, box.max_y - box.min_y, box.max_z - box.min_z]
 
 
@@ -166,6 +191,9 @@ def test_the_model_files_of_a_category_are_those_load_object_indexes(robocasa_lo
         for model_file in model_files
     )
     assert len(model_files) > 1
+
+
+# %% loading tasks
 
 
 def test_load_task_binds_instruction_and_world(robocasa_loader):
@@ -281,8 +309,8 @@ def test_load_task_applies_the_fixture_updates_it_is_given(robocasa_loader):
         for body in task.manipulated_objects
         if body.name.name == "obj_container_main"
     ]
-    plate_extent = plate.collision.as_bounding_box_collection_in_frame(
-        task.world.root
+    plate_extent = plate.collision.bounding_box_collection_in_frame(
+        reference_frame=task.world.root
     ).bounding_box()
     assert plate_extent.min_z == pytest.approx(LOWERED_COUNTER_HEIGHT, abs=0.01)
 
@@ -569,3 +597,118 @@ def test_a_loaded_task_is_preprocessed_before_its_objects_are_resolved(
     assert step.worlds == [task.world]
     for manipulated_object in task.manipulated_objects:
         assert manipulated_object in task.world.bodies
+
+
+def _object_positions(task) -> dict[str, list[float]]:
+    """
+    :return: Where each manipulated object of ``task`` stands, by its name.
+    """
+    return {
+        body.name.name: task.world.compute_forward_kinematics_np(task.world.root, body)[
+            :3, 3
+        ].tolist()
+        for body in task.manipulated_objects
+    }
+
+
+def test_a_task_composed_with_the_same_seed_places_its_objects_the_same(
+    robocasa_loader,
+):
+    first, second = (
+        robocasa_loader.load_task(
+            "BreadAndCheese",
+            layout_id=LayoutType.LAYOUT001,
+            style_id=StyleType.STYLE001,
+            seed=6,
+        )
+        for _ in range(2)
+    )
+
+    assert _object_positions(first) == _object_positions(second)
+
+
+# %% what a task's world takes over from RoboCasa's simulation of it
+
+
+def test_a_task_world_weighs_its_objects_as_robocasa_simulates_them(
+    robocasa_loader, bread_and_cheese_environment
+):
+    """
+    Weighed from its geoms alone, an object would also weigh the geoms RoboCasa only
+    draws or marks regions with.
+    """
+    model = bread_and_cheese_environment.sim.model
+
+    task = robocasa_loader.load_task_from_environment(bread_and_cheese_environment)
+
+    assert {
+        body.name.name: body.inertial.mass for body in task.manipulated_objects
+    } == pytest.approx(
+        {
+            body.name.name: float(model.body_mass[model.body_name2id(body.name.name)])
+            for body in task.manipulated_objects
+        }
+    )
+
+
+def test_load_task_keeps_the_joints_where_robocasa_set_them(
+    robocasa_loader, counter_to_drawer_environment
+):
+    """
+    A drawer RoboCasa opens to set a task up stands open in the loaded world, as far as
+    RoboCasa opened it.
+    """
+    environment = counter_to_drawer_environment
+    model, data = environment.sim.model, environment.sim.data
+    [drawer_joint] = [
+        model.joint_id2name(joint)
+        for joint in range(model.njnt)
+        if environment.drawer.name in (model.joint_id2name(joint) or "")
+    ]
+    opened_to = float(data.qpos[model.jnt_qposadr[model.joint_name2id(drawer_joint)]])
+
+    task = robocasa_loader.load_task_from_environment(environment)
+
+    assert opened_to != 0.0
+    assert task.world.get_connection_by_name(drawer_joint).position == pytest.approx(
+        opened_to
+    )
+
+
+# %% the floor and the fixtures a task refers to
+
+
+def test_a_task_world_marks_the_kitchen_floor_as_a_floor(
+    robocasa_loader, bread_and_cheese_environment
+):
+    """
+    A robot drives on the floor rather than around it, so only a floor annotated as one
+    leaves room to stand on.
+    """
+    floor_names = {
+        fixture.root_body
+        for fixture in bread_and_cheese_environment.fixtures.values()
+        if isinstance(fixture, RoboCasaFloor)
+    }
+
+    task = robocasa_loader.load_task_from_environment(bread_and_cheese_environment)
+
+    assert floor_names
+    assert {
+        annotation.root.name.name
+        for annotation in task.world.get_semantic_annotations_by_type(Floor)
+    } == floor_names
+
+
+def test_load_task_names_the_fixtures_the_task_refers_to(
+    robocasa_loader, counter_to_drawer_environment
+):
+    """
+    The fixtures a task refers to, such as the drawer to place into, are given by the
+    name the task refers to them by, as their bodies in the loaded world.
+    """
+    task = robocasa_loader.load_task_from_environment(counter_to_drawer_environment)
+
+    assert task.referenced_fixtures["drawer"].name.name.startswith(
+        counter_to_drawer_environment.drawer.name
+    )

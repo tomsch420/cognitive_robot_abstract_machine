@@ -15,7 +15,9 @@ from experiments.robocasa_atomic_tasks.stands import StandCandidates
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.specifications.robots import RobotSpecification
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import OmniDrive
@@ -37,7 +39,7 @@ class TaskRobot(ABC):
 
     @abstractmethod
     def place_in(
-        self, world: World, start_pose: HomogeneousTransformationMatrix
+        self, world: World, start_pose: HomogeneousTransformationMatrix3Dimensional
     ) -> AbstractRobot:
         """
         Put the robot into a kitchen, its base on a drive that moves it across the
@@ -117,7 +119,7 @@ class PR2Robot(TaskRobot):
     """
 
     def place_in(
-        self, world: World, start_pose: HomogeneousTransformationMatrix
+        self, world: World, start_pose: HomogeneousTransformationMatrix3Dimensional
     ) -> PR2:
         pr2_world = URDFParser.from_file(PR2.get_ros_file_path()).create_world()
         with world.modify_world():
@@ -163,7 +165,7 @@ class PandaOmronRobot(TaskRobot):
     """
 
     def place_in(
-        self, world: World, start_pose: HomogeneousTransformationMatrix
+        self, world: World, start_pose: HomogeneousTransformationMatrix3Dimensional
     ) -> PandaOmron:
         return RobotSpecification(PandaOmron, odometry_T_robot_start=start_pose).spawn(
             world

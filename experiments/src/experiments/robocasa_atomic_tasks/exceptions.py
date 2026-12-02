@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from coraplex.plans.failures import PlanFailure
 from krrood.exceptions import DataclassException
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -430,7 +430,7 @@ class NoClearStandingPoseBehindTheStart(DataclassException):
     pose RoboCasa gives.
     """
 
-    start_pose: Pose
+    start_pose: Pose3Dimensional
     """
     RoboCasa's start pose, which the robot stepped back from.
     """

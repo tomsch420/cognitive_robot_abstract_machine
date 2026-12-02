@@ -10,8 +10,8 @@ import pytest
 from experiments.robocasa_atomic_tasks.joints import FixtureJoints, JointRange
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Vector3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
@@ -66,8 +66,10 @@ def lever() -> ScrewAxisConnection:
             world=world,
             parent=root,
             child=lever,
-            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3.X()),
-            parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 1.0, 2.0, 3.0, yaw=np.pi / 2, reference_frame=root
             ),
             dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(

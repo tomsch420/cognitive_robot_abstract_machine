@@ -68,7 +68,11 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     SumUnit,
     leaf,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Pose, Pose2D
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.adapters.multi_sim import MujocoSimulationSnapshot
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.collision_checking.collision_rules import (
@@ -432,7 +436,9 @@ class PickUpPerformer:
             ),
         )
         episode.executor_extensions.append(recording.plan_recorder)
-        grasp = parameters.grasp.grasp_candidate(graspable=self.graspable.grasped_part())
+        grasp = parameters.grasp.grasp_candidate(
+            graspable=self.graspable.grasped_part()
+        )
         measurement = GraspOutcomeMeasurement(
             episode=episode, graspable=self.graspable, grasp=grasp
         )
@@ -529,7 +535,9 @@ class PickUpPerformer:
         )
         way_in = [
             self.world_pose(pose=pre_grasp),
-            self.world_pose(pose=gripper.tool_frame_goal_for_grasp(grasp.grasp_pose)),
+            self.world_pose(
+                pose=gripper.tool_frame_goal_for_grasp(grasp_pose=grasp.grasp_pose)
+            ),
         ]
         approaching = [
             MoveFingersToWidthAction(
@@ -575,19 +583,19 @@ class PickUpPerformer:
         :return: A new step moving the base there.
         """
         world_T_base = self.episode.robot.root.global_pose.to_np()
-        base_T_stand = HomogeneousTransformationMatrix.from_xyz_rpy(
+        base_T_stand = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=offset.forward, y=offset.sideways, yaw=offset.turn
         ).to_np()
         return StandAction(
-            planar_goal_pose=Pose2D.from_pose(
-                HomogeneousTransformationMatrix(
+            planar_goal_pose=Pose2Dimensional.from_pose(
+                pose=HomogeneousTransformationMatrix3Dimensional(
                     world_T_base @ base_T_stand, reference_frame=self.episode.world.root
                 ).pose
             )
         )
 
     def straight_moves(
-        self, *, poses: list[Pose], velocity: float
+        self, *, poses: list[Pose3Dimensional], velocity: float
     ) -> list[StatechartNode]:
         """
         :param poses: Where the tool frame goes, in turn.
@@ -601,7 +609,7 @@ class PickUpPerformer:
             for pose in poses
         ]
 
-    def world_pose(self, *, pose: Pose) -> Pose:
+    def world_pose(self, *, pose: Pose3Dimensional) -> Pose3Dimensional:
         """
         :param pose: A pose in any frame.
         :return: The same pose in the world's root frame, so it stays where it is when

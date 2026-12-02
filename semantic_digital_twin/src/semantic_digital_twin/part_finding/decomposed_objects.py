@@ -34,7 +34,9 @@ from semantic_digital_twin.semantic_annotations.mixins import (
 from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
     HasParts,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Mesh
@@ -328,7 +330,9 @@ class DecomposedObject:
             mesh.apply_transform(transform @ shape.origin.to_np())
             copy = Mesh.from_trimesh(
                 mesh=mesh,
-                origin=HomogeneousTransformationMatrix(reference_frame=body),
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=body
+                ),
                 finish=shape.finish,
             )
             copy.simulator_additional_properties = list(

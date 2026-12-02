@@ -30,7 +30,9 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Mug,
     Pot,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world_description.geometry import Cylinder, Mesh
 from semantic_digital_twin.world_description.mesh_file_storage import MeshFileStorage
 
@@ -215,7 +217,7 @@ def test_a_mug_holding_liquid_gets_the_stored_handle_and_keeps_its_liquid(store)
     mesh, _ = mug_with_handle()
     mug = annotate(mesh, Mug)
     liquid = Cylinder(
-        origin=HomogeneousTransformationMatrix(reference_frame=mug.root),
+        origin=HomogeneousTransformationMatrix3Dimensional(reference_frame=mug.root),
         width=0.06,
         height=0.002,
     )

@@ -34,7 +34,7 @@ from experiments.robocasa_atomic_tasks.skills import (
     PressAction,
 )
 from coraplex.robot_plans.actions.core.container import CloseAction, OpenAction
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Handle
 from semantic_digital_twin.world import World
@@ -46,7 +46,9 @@ from semantic_digital_twin.world_description.geometry import Box, Scale
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 from giskardpy.motion_statechart.tasks.gripper import MoveGripper
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionForEndEffector,
 )
@@ -92,9 +94,11 @@ def tool_frame_goal_in_the_root(press: PressAction) -> np.ndarray:
         the world's root frame.
     """
     world = press.arm._world
-    return world.transform(
-        press.fingertips_goal(0.1), world.root
-    ).homogeneous_matrix.to_np()
+    return (
+        world.transform(press.fingertips_goal(0.1), world.root)
+        .to_coordinate_change()
+        .to_np()
+    )
 
 
 def test_every_finger_approach_spreads_the_fingers_along_the_push(lever_push):
@@ -154,7 +158,7 @@ def straight_tool_goal_in_the_root(step: StatechartNode) -> np.ndarray:
         else [node for node in step.nodes if isinstance(node, CartesianPoseStraight)]
     )
     world = goal.kinematic_chain.tip._world
-    return world.transform(goal.goal_pose, world.root).homogeneous_matrix.to_np()
+    return world.transform(goal.goal_pose, world.root).to_coordinate_change().to_np()
 
 
 def finger_withdrawal(panda_omron: PandaOmron, hold_base: bool) -> FingerWithdrawAction:
@@ -252,7 +256,7 @@ def letting_go(
     letting_go = LetGoOfTheHandleAction(
         grasp_candidate=GraspCandidate(
             graspable=handle,
-            grasp_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+            grasp_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 reference_frame=handle.root
             ).pose,
         ),
@@ -285,7 +289,7 @@ def test_letting_go_centres_the_tool_frame_on_the_grasp(
     np.testing.assert_allclose(
         tool_goal_in_the_handle_frame(centring, kitchen_of_boxes),
         end_effector.tool_frame_goal_for_grasp(
-            letting_go.grasp_candidate.grasp_pose
+            grasp_pose=letting_go.grasp_candidate.grasp_pose
         ).to_np(),
         atol=1e-12,
     )
@@ -339,7 +343,7 @@ def handle_on_a_door() -> Handle:
                 parent=kitchen,
                 child=door,
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3.Y()
+                    axis=Vector3Dimensional.Y()
                 ),
                 dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                     lower_position=0.0, upper_position=1.05, maximum_speed=1.0
@@ -370,7 +374,7 @@ def closing_by_the_handle(
     closing = action(
         grasp_candidate=GraspCandidate(
             graspable=handle,
-            grasp_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+            grasp_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 reference_frame=handle.root
             ).pose,
         ),
@@ -441,7 +445,7 @@ def grasp_at_the_middle(handle: Handle) -> GraspCandidate:
     """
     return GraspCandidate(
         graspable=handle,
-        grasp_pose=HomogeneousTransformationMatrix.from_xyz_rpy(
+        grasp_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             reference_frame=handle.root
         ).pose,
     )

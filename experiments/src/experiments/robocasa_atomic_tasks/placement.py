@@ -17,8 +17,8 @@ from experiments.robocasa_atomic_tasks.geometry import BodyBounds
 from experiments.robocasa_atomic_tasks.judge import RoboCasaJudge
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Pose,
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
@@ -369,7 +369,7 @@ class PlacementSpots:
 
     def pose_with_underside_at(
         self, body: Body, spot: np.ndarray, clearance: float = 0.01
-    ) -> Pose:
+    ) -> Pose3Dimensional:
         """
         :param body: An object.
         :param spot: Where the middle of its underside is to lie.
@@ -384,7 +384,7 @@ class PlacementSpots:
         offset = world_T_body[:3, 3] - underside_middle
         world_T_target = world_T_body.copy()
         world_T_target[:3, 3] = np.asarray(spot) + offset + np.array([0, 0, clearance])
-        return HomogeneousTransformationMatrix(
+        return HomogeneousTransformationMatrix3Dimensional(
             world_T_target, reference_frame=self.world.root
         ).pose
 
@@ -519,6 +519,6 @@ class KinematicSettling:
         connection = body.parent_connection
         origin = connection.origin.to_np()
         origin[2, 3] -= height
-        connection.origin = HomogeneousTransformationMatrix(
+        connection.origin = HomogeneousTransformationMatrix3Dimensional(
             origin, reference_frame=connection.parent
         )

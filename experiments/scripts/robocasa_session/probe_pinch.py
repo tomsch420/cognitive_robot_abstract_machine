@@ -11,7 +11,9 @@ from semantic_digital_twin.adapters.multi_sim import MujocoSim
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.pr2 import PR2
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.specifications.robots import RobotSpecification
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
@@ -32,7 +34,9 @@ box.collision = ShapeCollection(
     [
         Box(
             scale=Scale(0.03, 0.04, 0.03),
-            origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=box),
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                reference_frame=box
+            ),
         )
     ]
 )
@@ -41,7 +45,7 @@ with world.modify_world():
         FixedConnection(
             parent=world.root,
             child=box,
-            parent_T_connection_expression=HomogeneousTransformationMatrix(
+            parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
                 tool, reference_frame=world.root
             ),
         )

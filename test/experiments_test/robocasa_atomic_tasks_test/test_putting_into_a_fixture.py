@@ -22,7 +22,10 @@ from experiments.robocasa_atomic_tasks.skills import (
     LowerTheToolUntilTouchingAction,
     StandAction,
 )
-from krrood_spatial_math.spatial_types import Point3, Pose2D
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from .test_sink_actions import SinkOfAnEpisode
 
 # %% the sink of a composed episode asking for an object put into it
@@ -62,7 +65,7 @@ def put_into_the_sink(sink: SinkOfAnEpisode) -> PutIntoAFixtureFromAboveAction:
     return PutIntoAFixtureFromAboveAction(
         arm=episode.arm,
         grasp=grasp,
-        spot=Point3(*spot, reference_frame=episode.world.root),
+        spot=Point3Dimensional(*spot, reference_frame=episode.world.root),
         fixture_bodies=episode.fixtures.bodies_of(task.fixture(episode)),
     )
 
@@ -75,7 +78,7 @@ def stand_facing_the_object(sink: SinkOfAnEpisode) -> StandAction:
     episode = sink.episode
     position = episode.object_body(PickPlaceCounterToSink().picked_object)
     [stand, *_] = episode.stands.stands_facing(position.global_pose.to_np()[:3, 3])
-    return StandAction(planar_goal_pose=Pose2D.from_pose(stand))
+    return StandAction(planar_goal_pose=Pose2Dimensional.from_pose(pose=stand))
 
 
 # %% putting the object into the sink

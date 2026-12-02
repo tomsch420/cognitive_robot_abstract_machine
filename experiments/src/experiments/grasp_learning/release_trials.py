@@ -49,7 +49,10 @@ from krrood.parametrization.model_registries import (
     ModelRegistry,
     UniformPriorRegistry,
 )
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
 from semantic_digital_twin.adapters.multi_sim import MujocoSimulationSnapshot
 from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionBetweenGroups,
@@ -292,7 +295,8 @@ class ReleasePerformer:
         contacts = BodyContacts(world=episode.world)
         episode.limit_finger_force(force=parameters.opening_force)
         opening = MoveFingersToWidthAction(
-            two_finger_gripper=gripper, width=parameters.opening * gripper.separation_when_open
+            two_finger_gripper=gripper,
+            width=parameters.opening * gripper.separation_when_open,
         )
         failed_stage = None
         if not episode.run_part(part=ReleaseStage.OPENING, steps=[opening]):
@@ -328,7 +332,7 @@ class ReleasePerformer:
             failed_stage,
         )
 
-    def retreat_pose(self, *, parameters: ReleaseParameters) -> Pose:
+    def retreat_pose(self, *, parameters: ReleaseParameters) -> Pose3Dimensional:
         """
         :param parameters: The way of letting go.
         :return: Where the tool frame goes when the hand moves away, in the world's root
@@ -343,7 +347,7 @@ class ReleasePerformer:
         world_T_tool[:3, 3] += (
             world_T_tool[:3, :3] @ tool_V_retreat * parameters.retreat_distance
         )
-        return HomogeneousTransformationMatrix(
+        return HomogeneousTransformationMatrix3Dimensional(
             world_T_tool, reference_frame=self.episode.world.root
         ).pose
 

@@ -22,10 +22,10 @@ from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Handle
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Pose,
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
     RotationMatrix,
-    Vector3,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
@@ -126,9 +126,9 @@ def test_back_off_pose_clears_the_grasp_by_the_release_clearance(pr2_at_drawer):
         grasp_candidate=GraspCandidate.from_body_origin(graspable=handle),
         arm=left_or_only_arm(robot),
     )
-    grasp_pose = Pose(reference_frame=handle.root)
+    grasp_pose = Pose3Dimensional(reference_frame=handle.root)
 
-    tool_goal = end_effector.tool_frame_goal_for_grasp(grasp_pose)
+    tool_goal = end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp_pose)
     back_off = action.back_off_pose(grasp_pose=grasp_pose, end_effector=end_effector)
 
     np.testing.assert_allclose(
@@ -149,11 +149,13 @@ def test_back_off_pose_clears_the_drawer_of_a_grasp_from_above(pr2_at_drawer):
     """
     world, robot, extensions, handle = pr2_at_drawer
     arm = left_or_only_arm(robot)
-    world_T_handle = world.transform(Pose(reference_frame=handle.root), world.root)
-    downward = Vector3(0, 0, -1, reference_frame=world.root)
-    pull_axis = Vector3(1, 0, 0, reference_frame=world.root)
+    world_T_handle = world.transform(
+        Pose3Dimensional(reference_frame=handle.root), world.root
+    )
+    downward = Vector3Dimensional(0, 0, -1, reference_frame=world.root)
+    pull_axis = Vector3Dimensional(1, 0, 0, reference_frame=world.root)
     grasp_pose = world.transform(
-        Pose(
+        Pose3Dimensional(
             position=world_T_handle.position,
             orientation=RotationMatrix.from_vectors(x=downward, y=pull_axis).quaternion,
             reference_frame=world.root,
@@ -163,7 +165,7 @@ def test_back_off_pose_clears_the_drawer_of_a_grasp_from_above(pr2_at_drawer):
     action = OpenAction(grasp_candidate=GraspCandidate(handle, grasp_pose), arm=arm)
 
     tool_goal = world.transform(
-        arm.end_effector.tool_frame_goal_for_grasp(grasp_pose), world.root
+        arm.end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp_pose), world.root
     )
     back_off = world.transform(
         action.back_off_pose(grasp_pose=grasp_pose, end_effector=arm.end_effector),
@@ -171,7 +173,7 @@ def test_back_off_pose_clears_the_drawer_of_a_grasp_from_above(pr2_at_drawer):
     )
     drawer = world.get_body_by_name(ApartmentBody.DRAWER)
     drawer_top = (
-        drawer.collision.as_bounding_box_collection_in_frame(world.root)
+        drawer.collision.bounding_box_collection_in_frame(reference_frame=world.root)
         .bounding_box()
         .z_interval.upper
     )
@@ -204,9 +206,9 @@ def pr2_at_a_handle_below_an_empty_body(simple_pr2_context):
                 parent=world.root,
                 child=empty,
                 screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
-                    axis=Vector3.X()
+                    axis=Vector3Dimensional.X()
                 ),
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     1, 0, 1, reference_frame=world.root
                 ),
             )
@@ -229,9 +231,9 @@ def test_back_off_pose_clears_a_handle_below_a_body_without_geometry(
         grasp_candidate=GraspCandidate.from_body_origin(graspable=handle),
         arm=left_or_only_arm(robot),
     )
-    grasp_pose = Pose(reference_frame=handle.root)
+    grasp_pose = Pose3Dimensional(reference_frame=handle.root)
 
-    tool_goal = end_effector.tool_frame_goal_for_grasp(grasp_pose)
+    tool_goal = end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp_pose)
     back_off = action.back_off_pose(grasp_pose, end_effector)
 
     [handle_box] = handle.root.collision.shapes

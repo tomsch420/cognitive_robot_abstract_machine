@@ -13,8 +13,8 @@ import numpy as np
 
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Pose,
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
@@ -162,7 +162,7 @@ class StandFinder:
     The robot.
     """
 
-    start_pose: HomogeneousTransformationMatrix
+    start_pose: HomogeneousTransformationMatrix3Dimensional
     """
     Where RoboCasa starts its own robot.
     """
@@ -201,7 +201,7 @@ class StandFinder:
         direction = np.array(point[:2]) - base[:2]
         return np.append(direction / np.linalg.norm(direction), 0.0)
 
-    def stands_facing(self, point: np.ndarray) -> list[Pose]:
+    def stands_facing(self, point: np.ndarray) -> list[Pose3Dimensional]:
         """
         :param point: The point to reach, in the world's root frame.
         :return: The stands among :attr:`candidates` where the robot keeps clear of the
@@ -237,12 +237,14 @@ class StandFinder:
                     + distance * front
                     + offset * left_of_the_robot
                 )
-                world_T_stand = HomogeneousTransformationMatrix.from_xyz_rpy(
-                    position[0],
-                    position[1],
-                    base_height,
-                    yaw=angle + math.pi,
-                    reference_frame=self.world.root,
+                world_T_stand = (
+                    HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                        position[0],
+                        position[1],
+                        base_height,
+                        yaw=angle + math.pi,
+                        reference_frame=self.world.root,
+                    )
                 )
                 drive.origin = world_T_stand
                 if self.clearance.keeps_clear(arm_margin=self.arm_margin):

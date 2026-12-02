@@ -100,9 +100,9 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Lid,
 )
 from krrood_spatial_math.spatial_types import (
-    Pose2D,
-    HomogeneousTransformationMatrix,
+    HomogeneousTransformationMatrix3Dimensional,
 )
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection1DOF,
@@ -550,8 +550,8 @@ class RoboCasaEpisode:
             world_T_stand[:2, 3] += base_step * away
             steps.append(
                 StandAction(
-                    planar_goal_pose=Pose2D.from_pose(
-                        HomogeneousTransformationMatrix(
+                    planar_goal_pose=Pose2Dimensional.from_pose(
+                        pose=HomogeneousTransformationMatrix3Dimensional(
                             world_T_stand, reference_frame=self.world.root
                         ).pose
                     )

@@ -18,7 +18,10 @@ from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from cramph.node import StatechartNode
 from experiments.robocasa_atomic_tasks.skills import OpenByTheHandleAction
 from krrood.patterns.classproperty import classproperty
-from krrood_spatial_math.spatial_types import Point2, Pose2D
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Point2Dimensional,
+    Pose2Dimensional,
+)
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionRule
 from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionBetweenGroups,
@@ -135,7 +138,9 @@ class StandBeforeTheHandle:
         door = handle.root.parent_connection.parent
         into_the_oven = door.global_pose.to_np()[:2, 1]
         handle_box = (
-            handle.root.collision.as_bounding_box_collection_in_frame(world.root)
+            handle.root.collision.bounding_box_collection_in_frame(
+                reference_frame=world.root
+            )
             .bounding_box()
             .to_array_bounds()
         )
@@ -172,13 +177,13 @@ class StandOnTheFloor:
             heading=float(math.atan2(base_pose[1, 0], base_pose[0, 0])),
         )
 
-    def to_pose(self, *, world: World) -> Pose2D:
+    def to_pose(self, *, world: World) -> Pose2Dimensional:
         """
         :param world: The world the base stands in.
         :return: The stand as a pose in the world's root frame.
         """
-        return Pose2D(
-            position=Point2(
+        return Pose2Dimensional(
+            position=Point2Dimensional(
                 x=float(self.position[0]),
                 y=float(self.position[1]),
                 reference_frame=world.root,

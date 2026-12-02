@@ -19,7 +19,10 @@ from semantic_digital_twin.adapters.mujoco_video_recording import (
 from semantic_digital_twin.adapters.multi_sim import MujocoBuilder, MujocoCamera
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.robots.pr2 import PR2
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world_description.connections import FixedConnection
 
 # the PR2 URDF has links whose inertia violates the triangle inequality; let MuJoCo balance them,
@@ -59,7 +62,7 @@ print(
 counter_boxes = [
     box
     for box in _largest_counter_top(world)
-    .as_bounding_box_collection_in_frame(world.root)
+    .bounding_box_collection_in_frame(reference_frame=world.root)
     .bounding_boxes
     if box.max_z < 2.0
 ]
@@ -77,7 +80,7 @@ with world.modify_world():
     placement = FixedConnection(
         parent=world.root,
         child=pr2_world.root,
-        parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+        parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             robot_x, robot_y, 0.0, 0.0, 0.0, math.pi / 2
         ),
     )
@@ -98,7 +101,8 @@ def attach_camera(
     name: str, position: np.ndarray, target: np.ndarray, fovy: float
 ) -> MujocoCamera:
     rotation = MujocoCamera._look_at_rotation(
-        Point3.from_iterable(position), Point3.from_iterable(target)
+        Point3Dimensional.from_iterable(data=position),
+        Point3Dimensional.from_iterable(data=target),
     )
     quaternion_xyzw = rotation.quaternion.to_np().tolist()
     camera = MujocoCamera(

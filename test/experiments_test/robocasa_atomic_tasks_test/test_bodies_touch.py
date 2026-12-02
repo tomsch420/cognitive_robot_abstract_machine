@@ -14,7 +14,9 @@ from cramph.data_types import ObservationStateValue
 from cramph.executor import StatechartExecutor, SteppedSimulationPacer
 from cramph.statechart import Statechart
 from experiments.robocasa_atomic_tasks.skills import BodiesTouch
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.adapters.multi_sim import MujocoSim
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.world import World
@@ -67,7 +69,7 @@ def block_above_a_base(gap: float) -> BlockAboveABase:
         )
         drive = Connection6DoF.create_with_dofs(world=world, parent=root, child=block)
         world.add_connection(drive)
-    drive.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+    drive.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         z=0.05 + gap + 0.02, reference_frame=root
     )
     return BlockAboveABase(world=world, base=base, block=block)

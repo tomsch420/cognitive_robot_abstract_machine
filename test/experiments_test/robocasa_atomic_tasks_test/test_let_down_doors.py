@@ -18,7 +18,10 @@ from experiments.robocasa_atomic_tasks.let_down_doors import (
 )
 from experiments.robocasa_atomic_tasks.panda_omron import PandaOmron, PandaOmronBody
 from .conftest import box_body
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Handle
 from semantic_digital_twin.world import World
@@ -98,9 +101,9 @@ def handle_on_a_let_down_door() -> Handle:
                 parent=oven,
                 child=door,
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3.X()
+                    axis=Vector3Dimensional.X()
                 ),
-                parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     1.0, 2.0, 0.5, reference_frame=oven
                 ),
                 dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(

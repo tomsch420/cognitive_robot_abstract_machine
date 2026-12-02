@@ -9,7 +9,10 @@ from dataclasses import dataclass
 
 import pytest
 
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import NotAMixerLever
 from semantic_digital_twin.semantic_annotations.semantic_annotations import MixerLever
@@ -62,7 +65,9 @@ def mixer_tap() -> MixerTap:
             world=world,
             parent=tap,
             child=swivel_body,
-            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3.X()),
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.X()
+            ),
             dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                 lower_position=-0.785, upper_position=0.785, maximum_speed=1.0
             ),
@@ -72,7 +77,9 @@ def mixer_tap() -> MixerTap:
             world=world,
             parent=swivel_body,
             child=lever_body,
-            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(axis=Vector3.Y()),
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Y()
+            ),
             dof_limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                 lower_position=0.0, upper_position=0.5, maximum_speed=1.0
             ),
@@ -111,7 +118,7 @@ def test_a_lever_fixed_in_place_is_not_a_mixer_lever():
             FixedConnection(
                 parent=tap,
                 child=lever_body,
-                parent_T_connection_expression=HomogeneousTransformationMatrix(
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=tap
                 ),
             )

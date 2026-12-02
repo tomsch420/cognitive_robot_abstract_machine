@@ -22,7 +22,7 @@ from experiments.robocasa_atomic_tasks.skills import (
     RaiseTheToolAction,
     ReachThroughFreeSpaceAction,
 )
-from krrood_spatial_math.spatial_types import Point3
+from krrood_spatial_math.spatial_types import Point3Dimensional
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionRule
 from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionForEndEffector,
@@ -58,7 +58,7 @@ class PutIntoAFixtureFromAboveAction(
     A grasp coming down onto the object from above.
     """
 
-    spot: Point3
+    spot: Point3Dimensional
     """
     Where the middle of the object's underside is to come to lie.
     """
@@ -130,7 +130,9 @@ class PutIntoAFixtureFromAboveAction(
                 name="reach above the object",
                 task=ReachThroughFreeSpaceAction(
                     goal=self.grasp_pose_sequence(
-                        reference_T_grasp=self.grasp.grasp_pose, end_effector=gripper, grasp_candidate=self.grasp
+                        reference_T_grasp=self.grasp.grasp_pose,
+                        end_effector=gripper,
+                        grasp_candidate=self.grasp,
                     ).pre_grasp,
                     arm=self.arm,
                 ),
@@ -195,7 +197,7 @@ class PutIntoAFixtureFromAboveAction(
             ),
         ]
 
-    def middle_of_the_object_above_the_spot(self, height: float) -> Point3:
+    def middle_of_the_object_above_the_spot(self, height: float) -> Point3Dimensional:
         """
         :param height: How far above the spot the object's underside is to be, in
             metres.
@@ -204,7 +206,7 @@ class PutIntoAFixtureFromAboveAction(
         bounds = BodyBounds(world=self.world).of_body(self.grasp.graspable.root)
         half_height = (bounds.upper[2] - bounds.lower[2]) / 2
         spot = self.world.transform(self.spot, self.world.root).to_np()[:3]
-        return Point3(
+        return Point3Dimensional(
             *(spot + np.array([0.0, 0.0, half_height + height])),
             reference_frame=self.world.root,
         )

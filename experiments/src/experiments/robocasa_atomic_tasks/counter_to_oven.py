@@ -31,7 +31,7 @@ from experiments.robocasa_atomic_tasks.skills import (
     ReachThroughFreeSpaceAction,
 )
 from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList, JointState
-from krrood_spatial_math.spatial_types import Point3, Pose
+from krrood_spatial_math.spatial_types import Point3Dimensional, Pose3Dimensional
 from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionBetweenGroups,
     AvoidCollisionBetweenGroups,
@@ -329,7 +329,7 @@ class MoveFromTheCounterOntoTheOvenTray:
                 ]
             )
 
-    def pose_above_the_object(self, footprint: HorizontalFootprint) -> Pose:
+    def pose_above_the_object(self, footprint: HorizontalFootprint) -> Pose3Dimensional:
         """
         :param footprint: The footprint of the object.
         :return: The tool frame goal :attr:`reach_height` above the top of the object,
@@ -346,10 +346,10 @@ class MoveFromTheCounterOntoTheOvenTray:
             closing=footprint.narrow_axis,
         ).in_reference_frame(world.root)
         return self.episode.arm.end_effector.tool_frame_goal_for_grasp(
-            world_T_grasp.pose
+            grasp_pose=world_T_grasp.pose
         )
 
-    def point_above_the_tray(self) -> Point3:
+    def point_above_the_tray(self) -> Point3Dimensional:
         """
         :return: Where the middle of the object is carried to: above the middle of the
             tray, moved horizontally out of the oven until it lies at least
@@ -377,7 +377,7 @@ class MoveFromTheCounterOntoTheOvenTray:
         point[2] = (
             tray.upper[2] + self.carry_height + (held.upper[2] - held.lower[2]) / 2
         )
-        return Point3(*point, reference_frame=self.episode.world.root)
+        return Point3Dimensional(*point, reference_frame=self.episode.world.root)
 
     def direction_out_of_the_oven(self) -> np.ndarray:
         """

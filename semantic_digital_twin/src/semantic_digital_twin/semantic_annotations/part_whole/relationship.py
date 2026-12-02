@@ -78,7 +78,9 @@ class HasParts(HasRootKinematicStructureEntity, HasSemanticRelationships, Mixin)
                 field_name=wrapped_field.field.name,
                 maximum_parts=relationship.maximum_parts,
             )
-        part._mount_strategy(self, relationship)
+        part._mount_strategy(
+            main_has_root_body_annotation=self, relationship=relationship
+        )
         self._store_in_field(entity=part, wrapped_field=wrapped_field)
 
     @property

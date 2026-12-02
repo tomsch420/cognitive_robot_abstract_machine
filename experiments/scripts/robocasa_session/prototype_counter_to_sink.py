@@ -19,7 +19,7 @@ from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.definitions import TorsoState
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Sink
-from krrood_spatial_math.spatial_types import Point3, Pose
+from krrood_spatial_math.spatial_types import Point3Dimensional, Pose3Dimensional
 from semantic_digital_twin.world_description.connections import OmniDrive
 
 logging.basicConfig(level=logging.INFO)
@@ -109,8 +109,8 @@ cup = next(
 )
 print("target object", type(cup).__name__, cup.root.name.name)
 sink = world.get_semantic_annotations_by_type(Sink)[0]
-sink_box = sink.root.collision.as_bounding_box_collection_in_frame(
-    world.root
+sink_box = sink.root.collision.bounding_box_collection_in_frame(
+    reference_frame=world.root
 ).bounding_box()
 cup_position = cup.root.global_pose.to_np()[:3, 3]
 print(
@@ -130,8 +130,8 @@ print(
     ],
 )
 
-target = Pose(
-    position=Point3(
+target = Pose3Dimensional(
+    position=Point3Dimensional(
         (sink_box.min_x + sink_box.max_x) / 2,
         (sink_box.min_y + sink_box.max_y) / 2,
         0.78,

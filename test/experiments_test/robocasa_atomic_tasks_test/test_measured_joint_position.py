@@ -18,7 +18,10 @@ from experiments.robocasa_atomic_tasks.skills import MeasuredJointPosition
 from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.tasks.joint_tasks import JointState
 from giskardpy.qp.qp_controller_config import QPControllerConfig
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Vector3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+)
 from semantic_digital_twin.adapters.multi_sim import MujocoSim
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.world import World
@@ -69,7 +72,7 @@ def door_on_a_hinge() -> DoorOnAHinge:
         door.collision = ShapeCollection(
             [
                 Box(
-                    origin=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         x=0.1, reference_frame=door
                     ),
                     scale=Scale(0.2, 0.02, 0.02),
@@ -89,7 +92,7 @@ def door_on_a_hinge() -> DoorOnAHinge:
             parent=root,
             child=door,
             screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                axis=Vector3.Z(reference_frame=door)
+                axis=Vector3Dimensional.Z(reference_frame=door)
             ),
             raw_dof=degree_of_freedom,
         )

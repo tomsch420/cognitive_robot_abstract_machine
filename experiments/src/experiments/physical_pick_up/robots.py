@@ -30,7 +30,10 @@ from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
 from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Table
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Point3
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Box, Color, Scale
@@ -173,7 +176,9 @@ class PR2Setup(RobotSetup):
     Depth, width and height of the table.
     """
 
-    table_position: Point3 = field(default_factory=lambda: Point3(0.85, 0.0, 0.0))
+    table_position: Point3Dimensional = field(
+        default_factory=lambda: Point3Dimensional(0.85, 0.0, 0.0)
+    )
     """
     Where the middle of the table stands on the floor.
     """
@@ -207,7 +212,9 @@ class PR2Setup(RobotSetup):
     def add_pick_up_area(self, world: World, robot: PR2) -> PickUpArea:
         body = Body(name=PrefixedName("table"))
         box = Box(
-            origin=HomogeneousTransformationMatrix.from_xyz_rpy(reference_frame=body),
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                reference_frame=body
+            ),
             scale=self.table_scale,
             color=Color(0.6, 0.45, 0.3, 1.0),
         )
@@ -219,7 +226,7 @@ class PR2Setup(RobotSetup):
                 FixedConnection(
                     parent=world.root,
                     child=body,
-                    parent_T_connection_expression=HomogeneousTransformationMatrix.from_xyz_rpy(
+                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         x=x,
                         y=y,
                         z=self.table_scale.z / 2,

@@ -31,8 +31,11 @@ from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.grasping.object_relative_grasp import GraspResult
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix, Twist
-from krrood_spatial_math.spatial_types import Pose
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Twist,
+)
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 
 # %% filming
 
@@ -245,9 +248,11 @@ class PhysicalPickUp:
             object_raised=bool(displacement[2, 3] >= self.minimum_rise),
             motion_completed=motion_completed,
             object_displacement=Twist.from_transformation(
-                HomogeneousTransformationMatrix(displacement)
+                HomogeneousTransformationMatrix3Dimensional(displacement)
             ),
-            slip=Twist.from_transformation(HomogeneousTransformationMatrix(slip)),
+            slip=Twist.from_transformation(
+                HomogeneousTransformationMatrix3Dimensional(slip)
+            ),
         )
 
     def _motion_statechart(self) -> MotionStatechart:
@@ -298,13 +303,13 @@ class PhysicalPickUp:
             root_link=self.robot.root,
             tip_link=self.arm.end_effector.tool_frame,
             goal_pose=self.arm.end_effector.tool_frame_goal(
-                self._pose_above_grasp(height_above_grasp)
+                grasp_pose=self._pose_above_grasp(height_above_grasp)
             ),
             reference_linear_velocity=reference_velocity,
             name=step,
         )
 
-    def _pose_above_grasp(self, height: float) -> Pose:
+    def _pose_above_grasp(self, height: float) -> Pose3Dimensional:
         """
         :param height: How far above the grasp the pose is.
         :return: The grasp frame where the object stands now, raised by ``height`` and
@@ -313,7 +318,7 @@ class PhysicalPickUp:
         world = self.robot._world
         world_T_grasp = world.transform(self.grasp.grasp_pose, world.root).to_np()
         world_T_grasp[2, 3] += height
-        return HomogeneousTransformationMatrix(
+        return HomogeneousTransformationMatrix3Dimensional(
             world_T_grasp, reference_frame=world.root
         ).pose
 

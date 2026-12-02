@@ -1,3 +1,8 @@
+"""
+The RoboCasa fixture and object categories this adapter recognises, and the semantic
+annotations they are annotated with.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -264,6 +269,9 @@ class RoboCasaKitchenApplianceResolver(RoboCasaCategoryResolver):
         RoboCasaKitchenApplianceCategory.COFFEE_MACHINE: CoffeeMachine,
         RoboCasaKitchenApplianceCategory.FLOOR: Floor,
     }
+    """
+    The semantic annotation a fixture of each category is annotated with.
+    """
 
 
 @dataclass

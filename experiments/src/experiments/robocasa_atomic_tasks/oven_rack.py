@@ -35,9 +35,9 @@ from giskardpy.motion_statechart.tasks.cartesian_tasks import HoldPose
 from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList, JointState
 from giskardpy.motion_statechart.weights import DefaultWeights
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
-    Pose,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Pose3Dimensional,
 )
 from semantic_digital_twin.adapters.multi_sim import MujocoSynchronizer
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionRule
@@ -138,7 +138,7 @@ class OvenRack:
             ),
         )
 
-    def grasp_point(self, *, corner_inset: float, nearer_to: Body) -> Point3:
+    def grasp_point(self, *, corner_inset: float, nearer_to: Body) -> Point3Dimensional:
         """
         :param corner_inset: How far in from the end of the front bar the point lies, in
             metres.
@@ -163,7 +163,7 @@ class OvenRack:
                 (world_T_rack[:3, :3] @ end + world_T_rack[:3, 3] - near)[:2]
             ),
         )
-        return Point3(*nearest, reference_frame=self.body)
+        return Point3Dimensional(*nearest, reference_frame=self.body)
 
 
 @dataclass(kw_only=True)
@@ -183,7 +183,7 @@ class RackHandling:
     The rack that is pulled out.
     """
 
-    grasp_point: Point3
+    grasp_point: Point3Dimensional
     """
     Where the gripper grips the front bar, in the rack's frame.
     """
@@ -320,7 +320,7 @@ class HandlesTheOvenRack(SequentialAction, ABC):
             tilt
         ) * np.array([0.0, 0.0, 1.0])
 
-    def tool_goal(self, *, position: np.ndarray, tilt: float) -> Pose:
+    def tool_goal(self, *, position: np.ndarray, tilt: float) -> Pose3Dimensional:
         """
         :param position: Where the grasp lies, in the world's root frame.
         :param tilt: How far below the horizontal the gripper comes onto the bar, in
@@ -335,7 +335,7 @@ class HandlesTheOvenRack(SequentialAction, ABC):
             position=position, approach=self.approach(tilt=tilt), closing=closing
         ).in_reference_frame(self.world.root)
         return self.handling.arm.end_effector.tool_frame_goal_for_grasp(
-            world_T_grasp.pose
+            grasp_pose=world_T_grasp.pose
         )
 
     def move_the_tool_by(
@@ -354,7 +354,7 @@ class HandlesTheOvenRack(SequentialAction, ABC):
         world_T_tool[:3, 3] += offset
         return MoveTheToolInAStraightLineAction(
             arm=arm,
-            target_pose=HomogeneousTransformationMatrix(
+            target_pose=HomogeneousTransformationMatrix3Dimensional(
                 world_T_tool, reference_frame=self.world.root
             ).pose,
             cruise_linear_velocity=speed,

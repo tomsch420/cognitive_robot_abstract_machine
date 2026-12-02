@@ -77,10 +77,10 @@ from krrood.entity_query_language.verbalization.vocabulary.parts_of_speech impor
     clause,
 )
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Pose,
-    Pose2D,
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
 )
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.adapters.multi_sim import MujocoSynchronizer
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionRule
 from semantic_digital_twin.collision_checking.collision_rules import (
@@ -162,7 +162,7 @@ class Extent:
         :return: How far the corners of that bounding box reach along the directions.
         """
         bounds = (
-            body.collision.as_bounding_box_collection_in_frame(frame)
+            body.collision.bounding_box_collection_in_frame(reference_frame=frame)
             .bounding_box()
             .to_array_bounds()
         )
@@ -190,7 +190,7 @@ class SpaceInTheWorld:
     The box, about its own middle.
     """
 
-    pose: Pose
+    pose: Pose3Dimensional
     """
     Where the middle of the box stands, turned as the box is.
     """
@@ -215,14 +215,16 @@ class SpaceInTheWorld:
             max_x=half[0],
             max_y=half[1],
             max_z=half[2],
-            origin=HomogeneousTransformationMatrix(reference_frame=world.root),
+            origin=HomogeneousTransformationMatrix3Dimensional(
+                reference_frame=world.root
+            ),
         )
         world_T_middle = np.eye(4)
         world_T_middle[:3, :3] = rotation
         world_T_middle[:3, 3] = middle
         return cls(
             box=box,
-            pose=HomogeneousTransformationMatrix(
+            pose=HomogeneousTransformationMatrix3Dimensional(
                 world_T_middle, reference_frame=world.root
             ).pose,
         )
@@ -603,7 +605,7 @@ class BackOffAction(NavigateAction):
     How far the base backs off, in metres.
     """
 
-    planar_goal_pose: Pose2D = field(init=False, default=None)
+    planar_goal_pose: Pose2Dimensional = field(init=False, default=None)
     """
     Where the base backs off to, set when the action is expanded.
     """
@@ -611,8 +613,8 @@ class BackOffAction(NavigateAction):
     def create_goal(self) -> StatechartNode:
         world_T_base = self.robot.root.global_pose.to_np().copy()
         world_T_base[:3, 3] -= self.distance * world_T_base[:3, 0]
-        self.planar_goal_pose = Pose2D.from_pose(
-            HomogeneousTransformationMatrix(
+        self.planar_goal_pose = Pose2Dimensional.from_pose(
+            pose=HomogeneousTransformationMatrix3Dimensional(
                 world_T_base, reference_frame=self.world.root
             ).pose
         )
@@ -714,7 +716,7 @@ class LeaveTheSinkAction(SequentialAction):
         world_T_exit[:3, 3] = axes.T @ exit_along
         return [
             a(ReachThroughFreeSpaceAction)(
-                goal=HomogeneousTransformationMatrix(
+                goal=HomogeneousTransformationMatrix3Dimensional(
                     world_T_exit, reference_frame=world.root
                 ).pose,
                 arm=self.arm,
@@ -851,7 +853,7 @@ class LiftAnObjectOutOfTheSinkAction(HasASinkBasin, HasGraspApproach, HasPrecond
         )
         world_T_pre_grasp = world.transform(poses.pre_grasp, world.root)
         world_T_grasp = world.transform(poses.grasp, world.root)
-        world_T_exit = world_T_grasp.homogeneous_matrix.to_np().copy()
+        world_T_exit = world_T_grasp.to_coordinate_change().to_np().copy()
         world_T_exit[2, 3] = max(
             world_T_exit[2, 3],
             Extent.from_body(self.basin, world.root, np.eye(3)).upper[2]
@@ -872,7 +874,7 @@ class LiftAnObjectOutOfTheSinkAction(HasASinkBasin, HasGraspApproach, HasPrecond
             CountSimulationTimeSeconds(seconds=self.settling_time),
             MoveTheToolInAStraightLineAction(
                 arm=self.arm,
-                target_pose=HomogeneousTransformationMatrix(
+                target_pose=HomogeneousTransformationMatrix3Dimensional(
                     world_T_exit, reference_frame=world.root
                 ).pose,
                 cruise_linear_velocity=self.lift_velocity,
@@ -895,7 +897,7 @@ class LiftAnObjectOutOfTheSinkAction(HasASinkBasin, HasGraspApproach, HasPrecond
         raise ObjectStillInTheSink(object_name=self.grasp.graspable.root.name.name)
 
     def straight_moves(
-        self, *, poses: list[Pose], velocity: float
+        self, *, poses: list[Pose3Dimensional], velocity: float
     ) -> list[MoveTheToolInAStraightLineAction]:
         """
         :param poses: Where the tool frame goes, in turn.
@@ -936,14 +938,16 @@ class StandingSpot:
     Which way the robot faces, as an angle about the world's z-axis, in radians.
     """
 
-    def standing_pose(self, *, beside: KinematicStructureEntity, world: World) -> Pose:
+    def standing_pose(
+        self, *, beside: KinematicStructureEntity, world: World
+    ) -> Pose3Dimensional:
         """
         :param beside: The thing the robot stands beside.
         :param world: The world the thing is in.
         :return: Where the robot's root stands, on the floor.
         """
         position = beside.global_pose.to_np()[:3, 3]
-        return HomogeneousTransformationMatrix.from_xyz_rpy(
+        return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=position[0] + self.x,
             y=position[1] + self.y,
             yaw=self.yaw,
@@ -968,14 +972,14 @@ class StandAtASpotAction(StandAction):
     The thing the robot stands beside.
     """
 
-    planar_goal_pose: Pose2D = field(init=False, default=None)
+    planar_goal_pose: Pose2Dimensional = field(init=False, default=None)
     """
     Where the robot stands, set when the action is expanded.
     """
 
     def create_goal(self) -> StatechartNode:
-        self.planar_goal_pose = Pose2D.from_pose(
-            self.spot.standing_pose(beside=self.beside, world=self.world)
+        self.planar_goal_pose = Pose2Dimensional.from_pose(
+            pose=self.spot.standing_pose(beside=self.beside, world=self.world)
         )
         return super().create_goal()
 
@@ -1030,7 +1034,7 @@ class HoldTheObjectAboveAction(HoldsBase, GoalAction):
         world_T_tool = self.arm.end_effector.tool_frame.global_pose.to_np().copy()
         world_T_tool[:3, 3] += shift
         return self.tool_center_point_goal(
-            target=HomogeneousTransformationMatrix(
+            target=HomogeneousTransformationMatrix3Dimensional(
                 world_T_tool, reference_frame=self.world.root
             ).pose,
             arm=self.arm,
@@ -1286,7 +1290,7 @@ class TouchesTheFaucetHandle(MovesToolCenterPoint, ABC):
         :return: The goal moving the tool frame there while the base stands still.
         """
         return self.tool_center_point_goal(
-            target=HomogeneousTransformationMatrix(
+            target=HomogeneousTransformationMatrix3Dimensional(
                 world_T_tool, reference_frame=self.world.root
             ).pose,
             arm=self.arm,
@@ -1310,7 +1314,7 @@ class TouchesTheFaucetHandle(MovesToolCenterPoint, ABC):
         :return: The goal moving the tool frame there, the base moving along as needed.
         """
         return self.tool_center_point_goal(
-            target=HomogeneousTransformationMatrix(
+            target=HomogeneousTransformationMatrix3Dimensional(
                 world_T_tool, reference_frame=self.world.root
             ).pose,
             arm=self.arm,
@@ -1324,7 +1328,7 @@ class TouchesTheFaucetHandle(MovesToolCenterPoint, ABC):
             carrying it while the arm keeps its posture.
         """
         return self.tool_center_point_goal(
-            target=HomogeneousTransformationMatrix(
+            target=HomogeneousTransformationMatrix3Dimensional(
                 world_T_tool, reference_frame=self.world.root
             ).pose,
             arm=self.arm,
@@ -1701,7 +1705,7 @@ class PullTheFaucetLeverWithTheBaseAction(WorksCloseToTheFaucetLever, GoalAction
                     kinematic_chain=KinematicChain(
                         root=self.world.root, tip=self.robot.root
                     ),
-                    goal_pose=HomogeneousTransformationMatrix(
+                    goal_pose=HomogeneousTransformationMatrix3Dimensional(
                         world_T_base, reference_frame=self.world.root
                     ).pose,
                     cruise_linear_velocity=self.pull_speed,
@@ -1807,7 +1811,7 @@ class PointTheHandAtTheLeverAction(ReachThroughFreeSpaceAction):
     See :meth:`FingertipInFrontOfTheLeverBar.from_lever`.
     """
 
-    def tool_goal(self) -> Pose:
+    def tool_goal(self) -> Pose3Dimensional:
         """
         Differs from :meth:`ReachThroughFreeSpaceAction.tool_goal` in finding the
         approach from the fingers as they stand when the reach begins.
@@ -1820,7 +1824,7 @@ class PointTheHandAtTheLeverAction(ReachThroughFreeSpaceAction):
             self.fingertip_gap,
             self.approach_distance,
         )
-        return HomogeneousTransformationMatrix(
+        return HomogeneousTransformationMatrix3Dimensional(
             fingertip.world_T_approach, reference_frame=self.world.root
         ).pose
 
@@ -1899,7 +1903,7 @@ class PushTheFaucetLeverWithTheBaseAction(WorksCloseToTheFaucetLever, GoalAction
                     kinematic_chain=KinematicChain(
                         root=self.world.root, tip=self.robot.root
                     ),
-                    goal_pose=HomogeneousTransformationMatrix(
+                    goal_pose=HomogeneousTransformationMatrix3Dimensional(
                         world_T_base, reference_frame=self.world.root
                     ).pose,
                     cruise_linear_velocity=self.push_speed,
@@ -1997,8 +2001,8 @@ class FaucetMovedWithAFingerAction(WorksAtTheSink, ABC):
         """
         handle = FaucetHandle.from_lift_joint(self.lift_joint, self.handle)
         return NavigateAction(
-            planar_goal_pose=Pose2D.from_pose(
-                HomogeneousTransformationMatrix(
+            planar_goal_pose=Pose2Dimensional.from_pose(
+                pose=HomogeneousTransformationMatrix3Dimensional(
                     handle.standing_pose_in_front(
                         self.stand_distance, self.stand_sideways_offset
                     ),
@@ -2744,7 +2748,7 @@ class TouchesTheSpoutBar(MovesToolCenterPoint, ABC):
             world_T_tool[:3, 3] += shift
             goals.append(
                 self.tool_center_point_goal(
-                    target=HomogeneousTransformationMatrix(
+                    target=HomogeneousTransformationMatrix3Dimensional(
                         world_T_tool, reference_frame=self.world.root
                     ).pose,
                     arm=self.arm,
@@ -2915,7 +2919,7 @@ class TurnTheSpoutWithTheGripperAction(WorksAtTheSink):
         bar = SpoutBar.from_spout(self.spout, self.spout_joint)
         return bar.push_direction(self.spout_joint.position, self.goal_position)
 
-    def standing_pose(self) -> Pose:
+    def standing_pose(self) -> Pose3Dimensional:
         """
         :return: Where the robot's root stands, facing along the bar towards the spout's
             post.
@@ -2931,11 +2935,11 @@ class TurnTheSpoutWithTheGripperAction(WorksAtTheSink):
             - self.stand_sideways_offset * self.push_direction()
         )
         world_T_root[2, 3] = 0.0
-        return HomogeneousTransformationMatrix(
+        return HomogeneousTransformationMatrix3Dimensional(
             world_T_root, reference_frame=self.world.root
         ).pose
 
-    def beside_the_bar(self) -> Pose:
+    def beside_the_bar(self) -> Pose3Dimensional:
         """
         :return: The tool frame goal beside the bar near its end, gripper level and
             pointing along the bar towards the post, fingers one above the other,
@@ -2949,22 +2953,29 @@ class TurnTheSpoutWithTheGripperAction(WorksAtTheSink):
             approach=-bar.outward,
             closing=np.array([0.0, 0.0, 1.0]),
         ).in_reference_frame(self.world.root)
-        world_T_tool = self.world.transform(
-            gripper.tool_frame_goal_for_grasp(frame.pose), self.world.root
-        ).homogeneous_matrix.to_np()
+        world_T_tool = (
+            self.world.transform(
+                gripper.tool_frame_goal_for_grasp(grasp_pose=frame.pose),
+                self.world.root,
+            )
+            .to_coordinate_change()
+            .to_np()
+        )
         push_in_the_tool = world_T_tool[:3, :3].T @ push
         side = max(
             Extent.from_body(body, gripper.tool_frame, push_in_the_tool[None]).upper[0]
             for body in gripper.bodies_with_collision
         )
         world_T_tool[:3, 3] -= (bar.radius + side + self.approach_gap) * push
-        return HomogeneousTransformationMatrix(
+        return HomogeneousTransformationMatrix3Dimensional(
             world_T_tool, reference_frame=self.world.root
         ).pose
 
     def create_steps_once_the_preconditions_hold(self) -> list[StatechartNode | Match]:
         return [
-            NavigateAction(planar_goal_pose=Pose2D.from_pose(self.standing_pose())),
+            NavigateAction(
+                planar_goal_pose=Pose2Dimensional.from_pose(pose=self.standing_pose())
+            ),
             Deferred(
                 name="beside the spout's bar",
                 task=ReachThroughFreeSpaceAction(

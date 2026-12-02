@@ -41,3 +41,10 @@ class IsPartWholeRelationship(IsSemanticRelationship):
 
     An object held by its handles, for example, has one on each side at most.
     """
+
+    mounts_part_on_parent_of_whole: bool = False
+    """
+    Whether a part mounted into this field hangs from the entity the whole hangs from
+    instead of from the whole itself, so that it stays in place when the whole moves on
+    its own joint, as the passage a door covers stays when the door swings open.
+    """

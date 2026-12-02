@@ -22,10 +22,12 @@ from experiments.robocasa_atomic_tasks.skills import StandAction
 from experiments.robocasa_atomic_tasks.tasks import RoboCasaAtomicTask
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
 from krrood_spatial_math.spatial_types import (
-    Pose2D,
-    HomogeneousTransformationMatrix,
-    Point2,
-    Pose,
+    HomogeneousTransformationMatrix3Dimensional,
+    Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import (
+    Pose2Dimensional,
+    Point2Dimensional,
 )
 from semantic_digital_twin.world_description.graph_of_convex_sets.boxes import (
     PlanarGraphOfBoundingBoxes,
@@ -53,7 +55,7 @@ class FloorPath:
     Where in the free space it ends.
     """
 
-    waypoints: list[Point2]
+    waypoints: list[Point2Dimensional]
     """
     The points the path runs through, the start first and the end last.
     """
@@ -122,7 +124,13 @@ class NavigateKitchen(RoboCasaAtomicTask):
         path = self.widest_path(episode, base_pose[:2, 3], goal)
         episode.perform(lambda: [episode.create_parking_step()]).raise_if_failed()
         for target in self.stands_along(episode, path, start_yaw, goal, target_yaw):
-            outcome = episode.perform(lambda: [StandAction(planar_goal_pose=Pose2D.from_pose(target))])
+            outcome = episode.perform(
+                lambda: [
+                    StandAction(
+                        planar_goal_pose=Pose2Dimensional.from_pose(pose=target)
+                    )
+                ]
+            )
             if isinstance(outcome.failure, MotionMadeNoProgress):
                 logger.warning(
                     "Driving on after the base stalled: %s",
@@ -138,7 +146,7 @@ class NavigateKitchen(RoboCasaAtomicTask):
         start_yaw: float,
         goal: np.ndarray,
         goal_yaw: float,
-    ) -> list[Pose]:
+    ) -> list[Pose3Dimensional]:
         """
         :param episode: The episode the task is performed in.
         :param path: The path through the free space.
@@ -176,7 +184,9 @@ class NavigateKitchen(RoboCasaAtomicTask):
         """
         world = episode.world
         robot = episode.robot
-        footprint = robot.as_bounding_box_collection_in_frame(robot.root).bounding_box()
+        footprint = robot.bounding_box_collection_in_frame(
+            reference_frame=robot.root
+        ).bounding_box()
         widest = max(
             abs(footprint.min_x), footprint.max_x, abs(footprint.min_y), footprint.max_y
         )
@@ -192,8 +202,8 @@ class NavigateKitchen(RoboCasaAtomicTask):
             if path_start is None or path_end is None:
                 continue
             waypoints = free_space.path_from_to(
-                Point2(*path_start, reference_frame=world.root),
-                Point2(*path_end, reference_frame=world.root),
+                Point2Dimensional(*path_start, reference_frame=world.root),
+                Point2Dimensional(*path_end, reference_frame=world.root),
             )
             if waypoints:
                 logger.info("Path kept %.2f m clear of the kitchen", clearance)
@@ -201,14 +211,16 @@ class NavigateKitchen(RoboCasaAtomicTask):
         raise NoPathThroughTheKitchen(smallest_clearance=base_radius)
 
     @staticmethod
-    def in_the_root_frame(episode: RoboCasaEpisode, point: Point2) -> np.ndarray:
+    def in_the_root_frame(
+        episode: RoboCasaEpisode, point: Point2Dimensional
+    ) -> np.ndarray:
         """
         :param episode: The episode the task is performed in.
         :param point: A point on the floor.
         :return: Its coordinates in the world's root frame.
         """
         world = episode.world
-        in_root = world.transform(point.to_point3(), world.root)
+        in_root = world.transform(point.to_point_3_dimensional(), world.root)
         return np.array([float(in_root.x), float(in_root.y)])
 
     def spots_around(self, spot: np.ndarray, radius: float) -> list[np.ndarray]:
@@ -241,7 +253,7 @@ class NavigateKitchen(RoboCasaAtomicTask):
         height = drive.origin.to_np()[2, 3]
         with episode.world.reset_state_context():
             for candidate in self.spots_around(spot, self.tolerance):
-                drive.origin = HomogeneousTransformationMatrix.from_xyz_rpy(
+                drive.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     candidate[0],
                     candidate[1],
                     height,
@@ -253,14 +265,16 @@ class NavigateKitchen(RoboCasaAtomicTask):
         return spot
 
     @staticmethod
-    def base_pose(episode: RoboCasaEpisode, spot: np.ndarray, yaw: float) -> Pose:
+    def base_pose(
+        episode: RoboCasaEpisode, spot: np.ndarray, yaw: float
+    ) -> Pose3Dimensional:
         """
         :param episode: The episode the task is performed in.
         :param spot: Where on the floor the base stands.
         :param yaw: Which way it faces.
         :return: The pose of the base there, at the height it stands at now.
         """
-        return HomogeneousTransformationMatrix.from_xyz_rpy(
+        return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             spot[0],
             spot[1],
             float(episode.robot.root.global_pose.to_np()[2, 3]),
@@ -280,7 +294,9 @@ class NavigateKitchen(RoboCasaAtomicTask):
         """
         robot = episode.robot
         return NavigateKitchen.floor_under_the_robot(episode).planar_free_space(
-            max_height=robot.as_bounding_box_collection_in_frame(robot.root)
+            max_height=robot.bounding_box_collection_in_frame(
+                reference_frame=robot.root
+            )
             .bounding_box()
             .scale.z,
             bloat_obstacles=clearance,
@@ -306,7 +322,9 @@ class NavigateKitchen(RoboCasaAtomicTask):
             (
                 candidate
                 for candidate in self.spots_around(spot, radius)
-                if free_space._node_of_point(Point2(*candidate, reference_frame=root))
+                if free_space._node_of_point(
+                    Point2Dimensional(*candidate, reference_frame=root)
+                )
                 is not None
             ),
             None,
@@ -321,8 +339,10 @@ class NavigateKitchen(RoboCasaAtomicTask):
         base = episode.robot.root.global_pose.to_np()[:3, 3]
         floors = episode.world.get_semantic_annotations_by_type(Floor)
         for floor in floors:
-            box = floor.as_bounding_box_collection_at_origin(
-                HomogeneousTransformationMatrix(reference_frame=episode.world.root)
+            box = floor.bounding_box_collection_at_origin(
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=episode.world.root
+                )
             ).bounding_box()
             if box.min_x <= base[0] <= box.max_x and box.min_y <= base[1] <= box.max_y:
                 return floor

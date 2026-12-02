@@ -307,8 +307,8 @@ class FixtureJoints:
         axis = cls.axis_of(joint)
         boxes = [
             box.to_array_bounds()
-            for box in part.collision.as_bounding_box_collection_in_frame(
-                joint._world.root
+            for box in part.collision.bounding_box_collection_in_frame(
+                reference_frame=joint._world.root
             ).bounding_boxes
         ]
         farthest = max(

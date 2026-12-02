@@ -91,7 +91,9 @@ class PressOnTheInnerFace:
         :return: The point the fingertips press on, in the door's frame; they come in
             along its negative y axis.
         """
-        box = door.collision.as_bounding_box_collection_in_frame(door).bounding_box()
+        box = door.collision.bounding_box_collection_in_frame(
+            reference_frame=door
+        ).bounding_box()
         return np.array(
             [
                 (box.min_x + box.max_x) / 2 + self.sideways,

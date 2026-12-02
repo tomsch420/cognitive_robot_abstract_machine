@@ -40,7 +40,7 @@ from semantic_digital_twin.part_finding.annotation_part_finder import (
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Handle
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.pr2 import PR2, PR2Joint
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.world_entity import (
@@ -463,7 +463,7 @@ def test_an_attempt_leaves_the_world_in_the_state_it_started_from(milk_experimen
     np.testing.assert_array_equal(world.state.data, before)
 
 
-def length(vector: Vector3) -> float:
+def length(vector: Vector3Dimensional) -> float:
     """
     :return: The length of ``vector``.
     """

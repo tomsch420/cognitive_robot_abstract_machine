@@ -11,10 +11,10 @@ import numpy as np
 from typing_extensions import TYPE_CHECKING
 
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
-    Point3,
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
     RotationMatrix,
-    Vector3,
+    Vector3Dimensional,
 )
 from semantic_digital_twin.exceptions import GraspNotOnObjectError
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
@@ -71,14 +71,18 @@ class SurfaceGrasp(ObjectRelativeGrasp):
         root_P_surface = self._surface_point(graspable, root_V_outward)
         if root_P_surface is None:
             raise GraspNotOnObjectError(grasp=self, graspable=graspable)
-        root_V_approach = self._approach_direction(root_V_outward)
-        root_V_closing = self._closing_direction(root_V_approach, root_V_outward)
-        root_T_grasp = HomogeneousTransformationMatrix.from_point_rotation_matrix(
-            point=root_P_surface - root_V_outward * self.depth,
-            rotation_matrix=RotationMatrix.from_vectors(
-                x=root_V_approach, y=root_V_closing
-            ),
-            reference_frame=graspable.root,
+        root_V_approach = self._approach_direction(root_V_outward=root_V_outward)
+        root_V_closing = self._closing_direction(
+            root_V_approach=root_V_approach, root_V_outward=root_V_outward
+        )
+        root_T_grasp = (
+            HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+                point=root_P_surface - root_V_outward * self.depth,
+                rotation_matrix=RotationMatrix.from_vectors(
+                    x=root_V_approach, y=root_V_closing
+                ),
+                reference_frame=graspable.root,
+            )
         )
         return GraspCandidate(graspable, root_T_grasp.pose)
 
@@ -137,25 +141,27 @@ class SurfaceGrasp(ObjectRelativeGrasp):
         """
         return self._surface_point(graspable, self._outward_direction()) is not None
 
-    def _outward_direction(self) -> Vector3:
+    def _outward_direction(self) -> Vector3Dimensional:
         """
         :return: ``root_V_outward``.
         """
-        return Vector3(math.cos(self.yaw), math.sin(self.yaw), 0.0)
+        return Vector3Dimensional(math.cos(self.yaw), math.sin(self.yaw), 0.0)
 
-    def _approach_direction(self, root_V_outward: Vector3) -> Vector3:
+    def _approach_direction(
+        self, *, root_V_outward: Vector3Dimensional
+    ) -> Vector3Dimensional:
         """
         :param root_V_outward: The horizontal direction ``root_P_surface`` is seen from.
         :return: The direction of approach, straight down tilted by :attr:`pitch`
             towards ``-root_V_outward``.
         """
-        return Vector3.NEGATIVE_Z() * math.cos(self.pitch) - root_V_outward * math.sin(
+        return Vector3Dimensional.NEGATIVE_Z() * math.cos(
             self.pitch
-        )
+        ) - root_V_outward * math.sin(self.pitch)
 
     def _closing_direction(
-        self, root_V_approach: Vector3, root_V_outward: Vector3
-    ) -> Vector3:
+        self, *, root_V_approach: Vector3Dimensional, root_V_outward: Vector3Dimensional
+    ) -> Vector3Dimensional:
         """
         :param root_V_approach: The direction of approach.
         :param root_V_outward: The horizontal direction ``root_P_surface`` is seen from.
@@ -163,16 +169,16 @@ class SurfaceGrasp(ObjectRelativeGrasp):
             by :attr:`roll` about it.
         """
         root_V_across = root_V_outward - root_V_approach * root_V_outward.dot(
-            root_V_approach
+            other=root_V_approach
         )
-        root_V_across.scale(1)
+        root_V_across.scale(a=1)
         return root_V_across * math.cos(self.roll) + root_V_approach.cross(
-            root_V_across
+            other=root_V_across
         ) * math.sin(self.roll)
 
     def _surface_point(
-        self, graspable: IsGraspable, root_V_outward: Vector3
-    ) -> Point3 | None:
+        self, graspable: IsGraspable, root_V_outward: Vector3Dimensional
+    ) -> Point3Dimensional | None:
         """
         :param graspable: The object whose grasp surface the ray is cast against.
         :param root_V_outward: The horizontal direction the ray comes from.
@@ -190,6 +196,6 @@ class SurfaceGrasp(ObjectRelativeGrasp):
         )
         if len(locations) == 0:
             return None
-        return Point3(
+        return Point3Dimensional(
             *locations[int(np.argmin(np.linalg.norm(locations - origin, axis=1)))]
         )

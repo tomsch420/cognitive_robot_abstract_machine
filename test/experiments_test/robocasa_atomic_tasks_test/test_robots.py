@@ -30,7 +30,9 @@ from semantic_digital_twin.adapters.mjcf import MJCFParser
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.robot_parts import ServoedRobotPart
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connection_properties import ServoGains
 from semantic_digital_twin.world_description.connections import OmniDrive
@@ -228,7 +230,7 @@ def rolling_distance(
 def test_the_base_stops_from_top_speed_within_a_stands_tolerance():
     world = World.create_with_root_body()
     robot = PandaOmronRobot().place_in(
-        world, HomogeneousTransformationMatrix(reference_frame=world.root)
+        world, HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
     )
     base = OmronMobileBase(idn=0)
     base_mass = mujoco.MjModel.from_xml_string(base.get_xml()).body_subtreemass[0]
@@ -250,7 +252,7 @@ def test_the_base_stops_from_top_speed_within_a_stands_tolerance():
 
 def test_the_panda_omron_stands_on_a_drive_at_the_start_pose():
     world = World.create_with_root_body()
-    start_pose = HomogeneousTransformationMatrix.from_xyz_rpy(
+    start_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         1.0, -0.5, 0.0, yaw=0.3, reference_frame=world.root
     )
 

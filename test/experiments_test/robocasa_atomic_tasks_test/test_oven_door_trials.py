@@ -21,7 +21,7 @@ from semantic_digital_twin.world_description.connections import ScrewAxisConnect
 from semantic_digital_twin.world_description.geometry import Box, Scale
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
-from krrood_spatial_math.spatial_types import Vector3
+from krrood_spatial_math.spatial_types import Vector3Dimensional
 
 # %% pressing on the door's inner face
 
@@ -46,7 +46,7 @@ def door() -> Body:
                 parent=oven,
                 child=door,
                 screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
-                    axis=Vector3.X()
+                    axis=Vector3Dimensional.X()
                 ),
             )
         )

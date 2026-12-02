@@ -47,7 +47,7 @@ from experiments.robocasa_atomic_tasks.tasks import PickAndPlaceTask
 from krrood.bounds import Bounds
 from krrood.parametrization.model_registries import UniformPriorRegistry
 from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix,
+    HomogeneousTransformationMatrix3Dimensional,
     Displacement,
 )
 from semantic_digital_twin.adapters.multi_sim import MujocoSimulationSnapshot
@@ -283,10 +283,10 @@ class GraspOutcomeMeasurement:
             object_raised=bool(displacement[2, 3] >= self.minimum_rise),
             motion_completed=motion_completed,
             object_displacement=Displacement.from_transformation(
-                start_T_end=HomogeneousTransformationMatrix(displacement)
+                start_T_end=HomogeneousTransformationMatrix3Dimensional(displacement)
             ),
             slip=Displacement.from_transformation(
-                start_T_end=HomogeneousTransformationMatrix(slip)
+                start_T_end=HomogeneousTransformationMatrix3Dimensional(slip)
             ),
         )
 

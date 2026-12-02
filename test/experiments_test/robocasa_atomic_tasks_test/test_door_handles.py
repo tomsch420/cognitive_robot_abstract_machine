@@ -11,7 +11,9 @@ import trimesh
 from numpy.typing import NDArray
 
 from experiments.robocasa_atomic_tasks.door_handles import RoboCasaDoorHandleSplitter
-from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.pipeline.mesh_decomposition.base import MeshDecomposer
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Door
@@ -47,7 +49,7 @@ def door_T_bar() -> NDArray[np.float64]:
     :return: Where the handle's bar lies on the door: 5 cm in front of it and 20 cm up,
         its axis along the door's width.
     """
-    return HomogeneousTransformationMatrix.from_xyz_rpy(
+    return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         -0.05, 0.0, 0.2, roll=np.pi / 2
     ).to_np()
 
@@ -80,7 +82,9 @@ def door_in_a_world(*, collides_as_a_cylinder: bool = True) -> Door:
         [
             Mesh.from_trimesh(
                 mesh=trimesh.util.concatenate([slab(), bar()]),
-                origin=HomogeneousTransformationMatrix(reference_frame=body),
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=body
+                ),
             )
         ],
         reference_frame=body,
@@ -88,13 +92,17 @@ def door_in_a_world(*, collides_as_a_cylinder: bool = True) -> Door:
     cylinder = Cylinder(
         width=0.02,
         height=0.4,
-        origin=HomogeneousTransformationMatrix(door_T_bar(), reference_frame=body),
+        origin=HomogeneousTransformationMatrix3Dimensional(
+            door_T_bar(), reference_frame=body
+        ),
     )
     body.collision = ShapeCollection(
         [
             Box(
                 scale=Scale(0.02, 0.6, 0.5),
-                origin=HomogeneousTransformationMatrix(reference_frame=body),
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    reference_frame=body
+                ),
             ),
             *([cylinder] if collides_as_a_cylinder else []),
         ],
