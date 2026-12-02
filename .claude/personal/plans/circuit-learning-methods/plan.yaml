@@ -29,8 +29,11 @@ items:
 - id: tractable-regularization
   title: Data softening and entropy regularization
   track: parameter-learning
+  branch: tractable-regularization
+  pull_request_number: 64
+  session: Claude Code session 5b04b4f2-f800-4d0d-81a0-e82ec57171e0 (local)
   depends_on: []
-  status: not started
+  status: in progress
   notes: 'Liu and Van den Broeck 2021, Tractable Regularization of Probabilistic Circuits:
     data softening and entropy regularization, usable with EM and gradient descent.
 
