@@ -24,8 +24,7 @@ items:
 - id: folded-benchmark
   title: Measure folded circuits against cirkit on the circuit learning benchmark
   track: node-scopes
-  depends_on:
-  - circuit-learning-methods/cirkit-comparison
+  depends_on: []
   status: not started
   notes: 'Rerun the gradient descent baseline with folded circuits (region graphs build them
     folded) and compare with cirkit: likelihood speed, training time per epoch and jit compile
