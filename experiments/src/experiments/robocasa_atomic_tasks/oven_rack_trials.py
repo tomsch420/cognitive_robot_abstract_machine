@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 class OvenRackParameters(TrialParameters):
     """
     Everything a trial of pulling the rack out varies by, each the field of
-    :class:`PullTheOvenRackOut` of the same name.
+    :class:`~experiments.robocasa_atomic_tasks.oven_rack.PullTheOvenRackOutAction` of the same name.
     """
 
     corner_inset: float
@@ -232,7 +232,7 @@ class OvenRackMeasurements(TrialMeasurements):
 
     failed_step: str | None = None
     """
-    The name of the step of :class:`PullTheOvenRackOut` the pull failed in, if any.
+    The name of the step of :class:`~experiments.robocasa_atomic_tasks.oven_rack.PullTheOvenRackOutAction` the pull failed in, if any.
     """
 
     failure: str | None = None
@@ -302,10 +302,10 @@ class OvenRackPerformer(TrialPerformer[OvenRackParameters, OvenRackTrial]):
             third_pull=parameters.third_pull,
             lift_height=parameters.lift_height,
         )
-        outcome = action.attempt()
+        outcome = episode.run([action])
         episode.let_physics_run()
         episode.judge.mirror.synchronize()
-        rack_joint = action.rack_joint
+        rack_joint = action.rack.joint
         measurements = OvenRackMeasurements(
             seed=self.seed,
             rack_share=float(
@@ -313,7 +313,7 @@ class OvenRackPerformer(TrialPerformer[OvenRackParameters, OvenRackTrial]):
             ),
         )
         if outcome.failure is not None:
-            measurements.failed_step = action.failed_step
+            measurements.failed_step = action.failed_step()
             measurements.failure = type(outcome.failure).__name__
             measurements.failure_message = " ".join(
                 str(outcome.failure).splitlines()[:2]

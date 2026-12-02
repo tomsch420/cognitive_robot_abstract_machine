@@ -208,6 +208,12 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
     metres; ``None`` keeps the distances it usually keeps.
     """
 
+    surroundings_touch_tolerance: float = 0.0
+    """
+    How deep the robot may brush everything else within :attr:`surroundings_buffer`
+    before the reach counts as colliding, in metres.
+    """
+
     def tool_goal(self) -> Pose:
         """
         :return: The pose the tool frame is led to.
@@ -233,6 +239,7 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
                     if body not in robot
                 ],
                 buffer_zone_distance=self.surroundings_buffer,
+                violated_distance=-self.surroundings_touch_tolerance,
             ),
             allowance,
         ]

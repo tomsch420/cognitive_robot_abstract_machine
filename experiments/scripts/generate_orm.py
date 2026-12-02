@@ -33,7 +33,6 @@ from experiments.robocasa_atomic_tasks.counter_to_oven_trials import (
     CounterToOvenTrialsInADatabase,
 )
 from experiments.robocasa_atomic_tasks.let_down_doors import StandOnTheFloor
-from experiments.robocasa_atomic_tasks.oven_rack import PullTheOvenRackOut
 from experiments.robocasa_atomic_tasks.oven_rack_trials import (
     OvenRackPerformer,
     OvenRackSetup,
@@ -79,7 +78,6 @@ ignored_classes |= {
     OvenRackSetup,
     OvenRackSpace,
     OvenRackTrialsInADatabase,
-    PullTheOvenRackOut,
     StandOnTheFloor,
 }
 
