@@ -38,16 +38,16 @@ items:
   status: in progress
   recommended_model: sonnet
   blockers:
-  - 'Conflicts with main: head 9796a142 does not merge into origin/main 896524d5 (58 paths,
-    merge-probe 2026-12-02). #527 itself is no longer a blocker: cram2#1019 merged 2026-12-02
-    and its head de4ef0e2 is in origin/main.'
+    - ""
   depends_on: []
-  notes: 'krrood_image with ImagePlane, ImageCoordinateSystem an AffineFrame, ImagePoint/ImageVector;
-    HSV Color moved keyword-only with every import and call migrated (api-break). Head 9796a142
-    is 291 commits behind #527''s 0e5450d6: it still uses EuclideanSpace2Dimensional, Point[frame,
-    float, vector] and its own arithmetic. Next: merge #527, port to Point[vector] and frame
-    axes, and make ImageVector, ImagePoint and ImageBox generic over the coordinate type (Pixel,
-    PixelBox, Resolution and largest_centred stay numeric), test-first with sm.Scalar.'
+  notes: >
+    krrood_image: ImagePlane (EuclideanSpace), ImageCoordinateSystem (AffineFrame, axes x and y),
+    ImageVector, ImagePoint and ImageBox generic over the coordinate type on Point[vector]; HSV
+    Color moved keyword only out of SemDT with every import migrated (api-break, migration in the
+    PR).
+
+    Merged with main and ported at d262747cd4; merge probe clean. Next: run CI and the ROS dependent
+    tests (not checked locally), then open to cram2.
   branch: claude/crollywood-refactor-shared-classes-e8jtm9
   external_dependencies:
   - reference: domain-models/planar-point-interface
