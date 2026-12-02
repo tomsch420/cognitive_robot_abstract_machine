@@ -11,6 +11,7 @@ Done
 - A vs A2 partial: jax.numpy.asarray compiles per shape (16-20 ms); DLPack placement cuts jax truncation 5-fold (gas: 176 -> 33 ms CPU, 220 -> 56 ms GPU); numpy and torch unchanged.
 - B passes all 1118 tensorized tests.
 - Review comments (device enum, typed float type, name): ArrayPlacement -> ArrayStorage with ArrayLibrary/Device/FloatingPointType, enums moved into the library, ComputationSetting subclasses it (37ecb91cba, pushed, threads replied and resolved). 1129 tensorized + 43 experiments tests pass, krrood check clean.
+- Code review (medium): fixes 15099f1b8f, pushed (restore storage when a query raises, from_array returns ArrayStorage, test docstrings); 1132 tensorized + 43 experiments pass, check clean. Left to the developer: ArrayStorage keeps only the kind of device (cuda:1 comes back on cuda:0, mps read as GPU, TPU unsupported).
 
 Next
 - Read the suite, decide, push the winner (if B: rebase it onto 37ecb91cba, ArrayStorage.stored_copy), update the description; then krrood check and the review step.
