@@ -14,6 +14,7 @@ from cramph.data_types import ObservationStateValue
 from cramph.executor import StatechartExecutor, SteppedSimulationPacer
 from cramph.statechart import Statechart
 from experiments.robocasa_atomic_tasks.skills import BodiesTouch
+from giskardpy.qp.qp_controller_config import QPControllerConfig
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
@@ -91,14 +92,19 @@ def observation_of_the_block_on_the_base(
         bodies=[block_above_a_base.block],
         others=[block_above_a_base.base],
     )
-    executor = StatechartExecutor(
-        context=StatechartContext(world=block_above_a_base.world),
-        **(
-            {}
-            if simulation is None
-            else {"pacer": SteppedSimulationPacer(simulation=simulation)}
-        ),
-    )
+    if simulation is None:
+        executor = StatechartExecutor(
+            context=StatechartContext(world=block_above_a_base.world)
+        )
+    else:
+        # the physics steps as far per tick as a motion it runs would
+        executor = StatechartExecutor(
+            context=StatechartContext(
+                world=block_above_a_base.world,
+                tick_duration=QPControllerConfig.create_with_physical_simulation_defaults().control_time_step.total_seconds(),
+            ),
+            pacer=SteppedSimulationPacer(simulation=simulation),
+        )
     statechart = Statechart(context=executor.context)
     statechart.add_node(node=touching)
     executor.compile(statechart=statechart)
