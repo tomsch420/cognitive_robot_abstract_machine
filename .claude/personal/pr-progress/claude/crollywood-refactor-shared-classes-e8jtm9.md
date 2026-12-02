@@ -1,11 +1,12 @@
-## Plan
-- krrood_image on #527, HSV Color moved keyword-only; kept current with #527's head.
+PR #61 (draft, fork): krrood_image domain model with Color moved out of SemDT, plan item krrollywood / krrimage.
 
-## Done
-- Merged #527 (1392bb20) beside main's krrood_compute_resources; pushed 9796a142, merge probe clean.
-- Local: krrood_image 324, spatial math 602, version 55 passed (coraplex-only failure); cramph green bar dot/PyQt5/ORM.
+Plan
+- Merge origin/main (which now holds #527 / cram2#1019) into the branch; keep main's side wherever the branch only carried an older krrspatial state.
+- Port krrood_image onto the merged krrood_spatial_math: Point[vector], frame axes; ImageVector, ImagePoint, ImageBox generic over the coordinate type, test first.
+- Run krrood_image, SemDT colour and robokudo tests; krrood check; push with maintenance push; update the description.
 
-## Next
-- Read CI at 9796a142.
-- #527 conflicts with main 8fdae4a2 (8 SemDT files): resolve on #527.
-- Open to cram2 once #527 merges there.
+Done
+- Stack pass: #61 retargeted from claude/krrspatial-interfaces (landed in main) to main.
+
+Next
+- Merge main and resolve the 58 conflicting paths.
