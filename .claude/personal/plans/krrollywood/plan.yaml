@@ -38,7 +38,9 @@ items:
   status: in progress
   recommended_model: sonnet
   blockers:
-  - 'Opens to cram2 only after #527 merges there.'
+  - 'Conflicts with main: head 9796a142 does not merge into origin/main 896524d5 (58 paths,
+    merge-probe 2026-12-02). #527 itself is no longer a blocker: cram2#1019 merged 2026-12-02
+    and its head de4ef0e2 is in origin/main.'
   depends_on: []
   notes: 'krrood_image with ImagePlane, ImageCoordinateSystem an AffineFrame, ImagePoint/ImageVector;
     HSV Color moved keyword-only with every import and call migrated (api-break). Head 9796a142
@@ -74,13 +76,13 @@ items:
   track: repository
   status: not started
   recommended_model: sonnet
-  depends_on:
-  - krrood-units
-  notes: 'Start from #472''s head (claude/pensive-albattani-2j50zr, ecdf83325): crollywood/ and
-    test/crollywood_test become the new repository''s package and tests, renamed krrollywood (module,
-    CROLLYWOOD_CACHE), with the narrator extra and a CI running the tests. Still on semantic_digital_twin
-    until krrollywood-on-krrimage. The open review threads in #472''s progress note carry over.
-    Creating the repository under cram2 needs someone with rights there.'
+  depends_on: []
+  notes: 'Start from #472''s head (claude/pensive-albattani-2j50zr, ecdf83325): crollywood/
+    and test/crollywood_test become the new repository''s package and tests, renamed krrollywood
+    (module, CROLLYWOOD_CACHE), with the narrator extra and a CI running the tests. Still
+    on semantic_digital_twin until krrollywood-on-krrimage. The open review threads in #472''s
+    progress note carry over. Creating the repository under cram2 needs someone with rights
+    there.'
   branch: claude/krrollywood-repository
 - id: krrollywood-on-krrimage
   title: krrollywood depends on krrood_image instead of semantic_digital_twin and its own
@@ -111,19 +113,4 @@ items:
     beats-used check becomes an exception), no sound or captions of its own, rendered to PNG
     frames or a lossless clip and read back so the picture is compressed once.'
   branch: claude/video-manim-scenes
-
-- id: krrood-units
-  title: krrood.units (Quantity, DataSize, BitRate) and the exceptions it raises land in krrood
-  branch: claude/krrood-units
-  track: krrood
-  status: in progress
-  recommended_model: sonnet
-  pull_request_number: 62
-  session: https://claude.ai/code/session_01LzY41HjKnnoq5bWoPVmeBV
-  depends_on: []
-  notes: 'krrollywood imports krrood.units, which exists only on #472 (462730291 moved it there:
-    krrood/src/krrood/units.py and its exceptions in krrood/exceptions.py). Land it on main with
-    its tests and promote it to cram2, so the standalone repository depends on a released krrood
-    instead of a branch.'
-  repository: tomsch420/cognitive_robot_abstract_machine
-landed_item_count: 1
+landed_item_count: 2
