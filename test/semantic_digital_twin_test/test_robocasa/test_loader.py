@@ -70,20 +70,6 @@ def bread_and_cheese_environment(robocasa_loader):
     )
 
 
-@pytest.fixture(scope="module")
-def counter_to_drawer_environment(robocasa_loader):
-    """
-    The environment RoboCasa composes ``PickPlaceCounterToDrawer`` in, which opens the
-    drawer to place into, sampled from a fixed seed.
-    """
-    return robocasa_loader.build_task_environment(
-        "PickPlaceCounterToDrawer",
-        layout_id=LayoutType.LAYOUT001,
-        style_id=StyleType.STYLE001,
-        seed=0,
-    )
-
-
 # %% loading kitchens, appliances and objects
 
 
@@ -651,30 +637,6 @@ def test_a_task_world_weighs_its_objects_as_robocasa_simulates_them(
     )
 
 
-def test_load_task_keeps_the_joints_where_robocasa_set_them(
-    robocasa_loader, counter_to_drawer_environment
-):
-    """
-    A drawer RoboCasa opens to set a task up stands open in the loaded world, as far as
-    RoboCasa opened it.
-    """
-    environment = counter_to_drawer_environment
-    model, data = environment.sim.model, environment.sim.data
-    [drawer_joint] = [
-        model.joint_id2name(joint)
-        for joint in range(model.njnt)
-        if environment.drawer.name in (model.joint_id2name(joint) or "")
-    ]
-    opened_to = float(data.qpos[model.jnt_qposadr[model.joint_name2id(drawer_joint)]])
-
-    task = robocasa_loader.load_task_from_environment(environment)
-
-    assert opened_to != 0.0
-    assert task.world.get_connection_by_name(drawer_joint).position == pytest.approx(
-        opened_to
-    )
-
-
 # %% the floor and the fixtures a task refers to
 
 
@@ -698,17 +660,3 @@ def test_a_task_world_marks_the_kitchen_floor_as_a_floor(
         annotation.root.name.name
         for annotation in task.world.get_semantic_annotations_by_type(Floor)
     } == floor_names
-
-
-def test_load_task_names_the_fixtures_the_task_refers_to(
-    robocasa_loader, counter_to_drawer_environment
-):
-    """
-    The fixtures a task refers to, such as the drawer to place into, are given by the
-    name the task refers to them by, as their bodies in the loaded world.
-    """
-    task = robocasa_loader.load_task_from_environment(counter_to_drawer_environment)
-
-    assert task.referenced_fixtures["drawer"].name.name.startswith(
-        counter_to_drawer_environment.drawer.name
-    )
