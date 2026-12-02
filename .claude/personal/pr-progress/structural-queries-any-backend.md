@@ -1,17 +1,16 @@
 PR cram2#1124 (draft): sampling, truncation and conditioning on any array backend, plan item circuit-learning-methods / structural-queries-any-backend.
 
 Plan
-- Versions (developer: "try different versions and see which performs best"):
-  A host round trip (5df08dcac1); A2 = A + DLPack placement (2296fd63c6); B native truncation/conditioning, local branch structural-queries-native (ededfacdd2, not pushed).
-- Suite A/A2 (B dropped: far slower): plants, LearnSPN nltcs, miniboone in every setting plus numpy block edges for all, running via /root/sq_suite_rest.sh into /root/sq-results/a-a2-b.csv.
-- Keep the fastest per query on the PR branch, results table and decision into the PR description.
+- Version A2 (host round trip, parameters back through DLPack) is the one kept; B (native) is not part of the PR.
+- PR description holds the A2 results table on 6 circuits x 6 settings and the decision.
+- Wait for CI on cba9889783; then ask the developer whether the PR is ready.
 
 Done
-- Backend tests (test_layered_probabilistic_circuit.py, structural queries on every backend) and the benchmark measuring structural queries in every setting (afc109f4a0), pushed.
-- A vs A2 partial: jax.numpy.asarray compiles per shape (16-20 ms); DLPack placement cuts jax truncation 5-fold (gas: 176 -> 33 ms CPU, 220 -> 56 ms GPU); numpy and torch unchanged.
-- B passes all 1118 tensorized tests.
-- Review comments (device enum, typed float type, name): ArrayPlacement -> ArrayStorage with ArrayLibrary/Device/FloatingPointType, enums moved into the library, ComputationSetting subclasses it (37ecb91cba, pushed, threads replied and resolved). 1129 tensorized + 43 experiments tests pass, krrood check clean.
-- Code review (medium): fixes 15099f1b8f, pushed (restore storage when a query raises, from_array returns ArrayStorage, test docstrings); 1132 tensorized + 43 experiments pass, check clean. Left to the developer: ArrayStorage keeps only the kind of device (cuda:1 comes back on cuda:0, mps read as GPU, TPU unsupported).
+- A2 on the branch: ArrayStorage (ArrayLibrary, Device, FloatingPointType enums in the library), ComputationSetting builds on it; review comments replied and resolved.
+- Code review fixes (15099f1b8f) and CI fix for integer parameters after truncation (211182489f); main merged (cba9889783). On neem-4: 1143 tensorized, 43 experiments, 275 feature extraction + causal tests pass; krrood check clean.
+- Suite finished (/root/sq-results/a-a2-b.csv in tom-probabilistic-experiments-ros); results and decision in the PR description.
 
 Next
-- Read the suite, decide, push the winner (if B: rebase it onto 37ecb91cba, ArrayStorage.stored_copy), update the description; then krrood check and the review step.
+- CI on cba9889783. The coraplex job failed once on 211182489f with a simulated time limit in test_nodes_beside_statements_are_part_of_their_trial (main passes; coraplex does not use the changed code); rerun requested.
+- Open with the developer: ArrayStorage keeps only the kind of device (cuda:1 comes back on cuda:0).
+- Benchmark belief prototypes (scratchpad benchmark_belief.py, benchmark_belief_relational.py) belong to a separate plan item if kept.
