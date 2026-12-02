@@ -66,17 +66,4 @@ items:
     assignment queries tractable, which HCLT circuits cannot answer exactly.
 
     '
-- id: structural-queries-any-backend
-  title: Sampling, truncation and conditioning on any array backend
-  track: survey-and-benchmark
-  branch: structural-queries-any-backend
-  pull_request_number: 1124
-  session: local Claude Code session 82d49e4e-4366-48bc-9de6-a5da31a62c1d
-  depends_on: []
-  status: in progress
-  notes: 'Sampling, truncation and conditioning raise HostOnlyQueryError unless the parameters
-    are numpy arrays, so the benchmark times them on numpy only. Make them work on jax and
-    torch so those cells of the benchmark fill. Added by the developer at the benchmark kickoff.
-
-    '
-landed_item_count: 3
+landed_item_count: 4
