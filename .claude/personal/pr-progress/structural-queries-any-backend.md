@@ -3,7 +3,7 @@ PR cram2#1124 (draft): sampling, truncation and conditioning on any array backen
 Plan
 - Versions (developer: "try different versions and see which performs best"):
   A host round trip (5df08dcac1); A2 = A + DLPack placement (2296fd63c6); B native truncation/conditioning, local branch structural-queries-native (ededfacdd2, not pushed).
-- Suite A/A2/B, 20 repetitions, 6 stored circuits x numpy/jax/torch CPU + jax/torch GPU: running in tom-probabilistic-experiments-ros, output /root/sq-results/a-a2-b.csv (harness /root/sq_bench.py, /root/sq_suite.sh, trees /root/sq-a, sq-a2, sq-b).
+- Suite A/A2 (B dropped: far slower): plants, LearnSPN nltcs, miniboone in every setting plus numpy block edges for all, running via /root/sq_suite_rest.sh into /root/sq-results/a-a2-b.csv.
 - Keep the fastest per query on the PR branch, results table and decision into the PR description.
 
 Done
