@@ -1,15 +1,15 @@
 PR cram2#1124 (draft): sampling, truncation and conditioning on any array backend, plan item circuit-learning-methods / structural-queries-any-backend.
 
 Plan
-- Tests: every structural query of a jax/torch circuit returns that backend (namespace, device, float type) and agrees with numpy.
-- Version A: host round trip (numpy query, result converted back).
-- Version B: native numerics for truncation and conditioning, structure on the host.
-- Benchmark A vs B on neem-4 (truncation 5 to 100 sets, conditioning, sampling; jax/torch, CPU/GPU); keep the faster per query (developer: "try different versions and see which performs best").
+- Versions (developer: "try different versions and see which performs best"):
+  A host round trip (5df08dcac1); A2 = A + DLPack placement (2296fd63c6); B native truncation/conditioning, local branch structural-queries-native (ededfacdd2, not pushed).
+- Suite A/A2/B, 20 repetitions, 6 stored circuits x numpy/jax/torch CPU + jax/torch GPU: running in tom-probabilistic-experiments-ros, output /root/sq-results/a-a2-b.csv (harness /root/sq_bench.py, /root/sq_suite.sh, trees /root/sq-a, sq-a2, sq-b).
+- Keep the fastest per query on the PR branch, results table and decision into the PR description.
 
 Done
-- Kickoff: branch from main (no prior work existed on neem-4), draft PR opened.
-- Probe on main with the check removed: sample/support/simplify/marginal/folded run but return numpy; truncation fails (in place writes on jax, .copy() on torch); conditioning fails (mixed namespaces).
-- Test tree on neem-4: tom-krrood-probabilistic /root/structural-queries, env /root/structural-queries-env.sh (jax CUDA fails there: error 303, CPU only).
+- Backend tests (test_layered_probabilistic_circuit.py, structural queries on every backend) and the benchmark measuring structural queries in every setting (afc109f4a0), pushed.
+- A vs A2 partial: jax.numpy.asarray compiles per shape (16-20 ms); DLPack placement cuts jax truncation 5-fold (gas: 176 -> 33 ms CPU, 220 -> 56 ms GPU); numpy and torch unchanged.
+- B passes all 1118 tensorized tests.
 
 Next
-- Write the backend tests, then version A.
+- Read the suite, decide, push the winner, update the description; then krrood check and the review step.
