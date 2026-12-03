@@ -2,7 +2,9 @@
 """
 Drive the live session kernel in a container on a remote server from this machine::
 
-    live_kernel.py start [--template FILE]   start the kernel, then set the session up
+    live_kernel.py start [--task NAME]       start the kernel, set the session up, connect the viewer
+    live_kernel.py setup [--task NAME]       set the session up again in a running kernel
+    live_kernel.py view                      relay the viewer and the live view, check both
     live_kernel.py perform FILE [--cells A:B] perform FILE's cells through the session
     live_kernel.py raw FILE                  run FILE as it is, outside the session
     live_kernel.py wait NAME                 keep following the output of an earlier run
@@ -22,9 +24,13 @@ import logging
 import os
 import selectors
 import shlex
+import socket
 import subprocess
 import sys
+import tempfile
 import time
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import IntEnum, StrEnum
@@ -68,6 +74,16 @@ class SessionFile(StrEnum):
     The connection file the kernel is started with.
     """
 
+    SESSION_SETTINGS = "session_settings.py"
+    """
+    The cell script defining the settings the template reads.
+    """
+
+    VIEWER_LOG = "viewer.log"
+    """
+    What the viewer started by :class:`LiveView` prints.
+    """
+
 
 class Command(StrEnum):
     """
@@ -76,7 +92,18 @@ class Command(StrEnum):
 
     START = "start"
     """
-    Start the kernel, then set the session up.
+    Start the kernel, set the session up and connect the viewer.
+    """
+
+    SETUP = "setup"
+    """
+    Set the session up again in a running kernel.
+    """
+
+    VIEW = "view"
+    """
+    Relay the viewer and the live view to this machine and check that the viewer
+    answers.
     """
 
     PERFORM = "perform"
@@ -261,6 +288,30 @@ class RemoteContainer:
                 return int(process_id)
         return None
 
+    def listening_ports(self) -> set[int]:
+        """
+        :return: The TCP ports something in the container listens on.
+        """
+        listening_state = "0A"
+        sockets = self.run_on_server(
+            command=f"docker exec {self.container} cat /proc/net/tcp /proc/net/tcp6"
+        ).splitlines()
+        return {
+            int(fields[1].rsplit(":", 1)[1], 16)
+            for fields in (line.split() for line in sockets)
+            if len(fields) > 3 and fields[3] == listening_state
+        }
+
+    @property
+    def network_address(self) -> str:
+        """
+        The container's address on the server's docker network.
+        """
+        return self.run_on_server(
+            command="docker inspect -f '{{.NetworkSettings.IPAddress}}' "
+            f"{self.container}"
+        ).strip()
+
     def cpu_ticks(self, *, process_id: int, duration: timedelta) -> int:
         """
         :param process_id: The server's id of a process.
@@ -273,6 +324,41 @@ class RemoteContainer:
                 command=f"a=$({read_ticks}); sleep {duration.total_seconds()}; "
                 f"b=$({read_ticks}); echo $((b-a))"
             )
+        )
+
+
+# %% the session's settings
+
+
+@dataclass(kw_only=True)
+class SessionSettings:
+    """
+    What the template sets a session up with.
+    """
+
+    task: str
+    """
+    The name of the RoboCasa task the PandaOmron performs.
+    """
+
+    seed: int
+    """
+    The seed RoboCasa samples the task's scene with.
+    """
+
+    live_port: int
+    """
+    The port inside the container the live view is published on.
+    """
+
+    def to_cell_script(self) -> str:
+        """
+        :return: A script defining the settings under the names the template reads.
+        """
+        return (
+            f"task_name = {self.task!r}\n"
+            f"seed = {self.seed!r}\n"
+            f"live_port = {self.live_port!r}\n"
         )
 
 
@@ -352,25 +438,25 @@ class LiveKernel:
             command_line_part=f"-m ipykernel_launcher -f {self.connection_file}"
         )
 
-    def start(self, *, template: Path) -> int:
+    def start(self, *, template: Path, settings: SessionSettings) -> int:
         """
-        Start the kernel, wait for it, and set the session up with a cell script.
+        Start the kernel, wait for it, and set the session up.
 
         :param template: The cell script setting the session up, run raw.
+        :param settings: What the template sets the session up with.
         :return: The setup run's exit status, or how following it ended.
         """
         if self.process_id is not None:
-            logger.info(
-                "The kernel runs already; run the template with 'raw' to set the "
-                "session up again."
-            )
+            logger.info("The kernel runs already; 'setup' sets the session up again.")
             return 0
-        settings = {
+        kernel_environment = {
             "LIVE_REPOSITORY": self.repository_in_container,
             "LIVE_ENVIRONMENT_SCRIPT": self.environment_script,
             "LIVE_SESSION_DIRECTORY": self.session_directory,
         }
-        assignments = " ".join(f"{name}={value}" for name, value in settings.items())
+        assignments = " ".join(
+            f"{name}={value}" for name, value in kernel_environment.items()
+        )
         self.container.run_on_server(
             command=self.container.detached_container_command(
                 command=f"{assignments} bash "
@@ -383,6 +469,24 @@ class LiveKernel:
         )
         if kernel_start != 0:
             return kernel_start
+        return self.set_up(template=template, settings=settings)
+
+    def set_up(self, *, template: Path, settings: SessionSettings) -> int:
+        """
+        Define the settings in the kernel, then run the template there.
+
+        :param template: The cell script setting the session up, run raw.
+        :param settings: What the template sets the session up with.
+        :return: The first failed run's exit status, or how following it ended.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            settings_script = Path(directory) / SessionFile.SESSION_SETTINGS
+            settings_script.write_text(settings.to_cell_script())
+            defined = self.send_script(
+                script=settings_script, perform_arguments=["--raw"]
+            )
+        if defined != 0:
+            return defined
         return self.send_script(script=template, perform_arguments=["--raw"])
 
     def send_script(self, *, script: Path, perform_arguments: list[str]) -> int:
@@ -479,6 +583,177 @@ class LiveKernel:
                 f"-f {self.connection_file}')"
             )
         )
+
+
+# %% the viewer
+
+
+@dataclass(kw_only=True)
+class LiveView:
+    """
+    The cramera viewer and the live view of a session, relayed from the container to the
+    same ports on this machine.
+    """
+
+    kernel: LiveKernel
+    """
+    The kernel whose session publishes the live view.
+    """
+
+    viewer_port: int
+    """
+    The port of the viewer, inside the container and on this machine.
+    """
+
+    live_port: int
+    """
+    The port the session publishes its live view on, inside the container and on this
+    machine.
+    """
+
+    relay_port_offset: int = 10000
+    """
+    How far above a port the container's relay to it listens on its network address.
+    """
+
+    answer_timeout: timedelta = timedelta(seconds=60)
+    """
+    How long the viewer may take to answer on this machine.
+    """
+
+    @property
+    def viewer_address(self) -> str:
+        """
+        The address that opens the viewer on this machine, connected to the live view.
+        """
+        live = urllib.parse.quote(f"http://127.0.0.1:{self.live_port}", safe="")
+        return f"http://127.0.0.1:{self.viewer_port}/?live={live}"
+
+    def connect(self) -> int:
+        """
+        Start whatever of the viewer, the relays and the forwards to this machine is
+        missing, and tell the developer where to open the viewer.
+
+        :return: 0 if the viewer answers on this machine, 1 otherwise.
+        """
+        container = self.kernel.container
+        network_address = container.network_address
+        listening = container.listening_ports()
+        if self.viewer_port not in listening:
+            self.start_viewer()
+        ports = [self.viewer_port, self.live_port]
+        for port in ports:
+            if port + self.relay_port_offset not in listening:
+                self.relay_in_the_container(port=port, network_address=network_address)
+        missing = [port for port in ports if not self.listens_here(port=port)]
+        if missing:
+            self.forward_to_this_machine(ports=missing, network_address=network_address)
+        if not self.viewer_answers():
+            logger.warning(
+                "The viewer does not answer on port %s; its output is in %s.",
+                self.viewer_port,
+                self.kernel.session_directory / SessionFile.VIEWER_LOG,
+            )
+            return 1
+        logger.info("Viewer: %s", self.viewer_address)
+        if self.live_port not in container.listening_ports():
+            logger.info(
+                "The live view starts publishing with the session's first plan."
+            )
+        return 0
+
+    def start_viewer(self) -> None:
+        """
+        Start the viewer in the container, in the kernel's environment.
+        """
+        viewer = (
+            f"import sys; sys.argv = ['cramera', '--port', '{self.viewer_port}']; "
+            "from cramera.command_line import main; main()"
+        )
+        container = self.kernel.container
+        container.run_on_server(
+            command=container.detached_container_command(
+                command=f"source {self.kernel.environment_script} && "
+                f"python3 -c {shlex.quote(viewer)} > "
+                f"{self.kernel.session_directory / SessionFile.VIEWER_LOG} 2>&1"
+            )
+        )
+        logger.info("Started the viewer on port %s.", self.viewer_port)
+
+    def relay_in_the_container(self, *, port: int, network_address: str) -> None:
+        """
+        Relay a port of the container's loopback to its network address.
+
+        :param port: The port.
+        :param network_address: The container's network address.
+        """
+        container = self.kernel.container
+        container.run_on_server(
+            command=container.detached_container_command(
+                command=f"socat TCP-LISTEN:{port + self.relay_port_offset},"
+                f"bind={network_address},fork,reuseaddr TCP:127.0.0.1:{port}"
+            )
+        )
+
+    @staticmethod
+    def listens_here(*, port: int) -> bool:
+        """
+        :param port: A port on this machine.
+        :return: Whether something accepts connections on it.
+        """
+        with socket.socket() as probe:
+            return probe.connect_ex(("127.0.0.1", port)) == 0
+
+    def forward_to_this_machine(
+        self, *, ports: list[int], network_address: str
+    ) -> None:
+        """
+        Forward ports of this machine to the container's relays, in an ssh process of
+        its own that outlives this script.
+
+        :param ports: The ports.
+        :param network_address: The container's network address.
+        """
+        forwards = []
+        for port in ports:
+            forwards += [
+                "-L",
+                f"127.0.0.1:{port}:{network_address}:{port + self.relay_port_offset}",
+            ]
+        subprocess.Popen(
+            [
+                "ssh",
+                "-N",
+                "-o",
+                f"{SecureShellOption.CONTROL_PATH}=none",
+                *forwards,
+                self.kernel.container.server,
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        logger.info("Forwarding ports %s of this machine to the container.", ports)
+
+    def viewer_answers(self) -> bool:
+        """
+        :return: Whether the viewer answers on this machine within
+            :attr:`answer_timeout`.
+        """
+        deadline = time.monotonic() + self.answer_timeout.total_seconds()
+        while time.monotonic() < deadline:
+            if (
+                self.listens_here(port=self.viewer_port)
+                and self.viewer_port in self.kernel.container.listening_ports()
+            ):
+                with urllib.request.urlopen(
+                    f"http://127.0.0.1:{self.viewer_port}/",
+                    timeout=self.answer_timeout.total_seconds(),
+                ) as answer:
+                    return answer.status == 200
+            time.sleep(1)
+        return False
 
 
 # %% following a run
@@ -658,13 +933,21 @@ def parse_command_line() -> argparse.Namespace:
     )
     option_with_environment_default(parser, "wait-seconds", "540", type=float)
     option_with_environment_default(parser, "silence-seconds", "90", type=float)
+    option_with_environment_default(parser, "viewer-port", "8711", type=int)
+    option_with_environment_default(parser, "live-port", "8765", type=int)
     commands = parser.add_subparsers(dest="command", required=True)
-    start = commands.add_parser(Command.START)
-    start.add_argument(
-        "--template",
-        type=Path,
-        default=Path(__file__).resolve().parents[4] / SkillPath.SESSION_TEMPLATE,
-    )
+    for setting_up in (
+        commands.add_parser(Command.START),
+        commands.add_parser(Command.SETUP),
+    ):
+        setting_up.add_argument(
+            "--template",
+            type=Path,
+            default=Path(__file__).resolve().parents[4] / SkillPath.SESSION_TEMPLATE,
+        )
+        setting_up.add_argument("--task", default="OpenMicrowave")
+        setting_up.add_argument("--seed", type=int, default=0)
+    commands.add_parser(Command.VIEW)
     perform = commands.add_parser(Command.PERFORM)
     perform.add_argument("file", type=Path)
     perform.add_argument(
@@ -695,9 +978,22 @@ def main() -> None:
         wait=timedelta(seconds=arguments.wait_seconds),
         silence=timedelta(seconds=arguments.silence_seconds),
     )
+    view = LiveView(
+        kernel=kernel,
+        viewer_port=arguments.viewer_port,
+        live_port=arguments.live_port,
+    )
     match arguments.command:
-        case Command.START:
-            sys.exit(kernel.start(template=arguments.template))
+        case Command.START | Command.SETUP:
+            settings = SessionSettings(
+                task=arguments.task, seed=arguments.seed, live_port=arguments.live_port
+            )
+            if arguments.command == Command.SETUP:
+                sys.exit(kernel.set_up(template=arguments.template, settings=settings))
+            started = kernel.start(template=arguments.template, settings=settings)
+            sys.exit(started or view.connect())
+        case Command.VIEW:
+            sys.exit(view.connect())
         case Command.PERFORM:
             sys.exit(
                 kernel.send_script(

@@ -4,6 +4,7 @@ Tests for a live session: reports, named snapshots, performed cells and replayin
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,12 @@ from experiments.live_session.exceptions import (
     NoPerformedCellError,
     UnknownSnapshotError,
 )
-from experiments.live_session.session import StepReport, StepStatus
+from experiments.live_session.session import (
+    GoalState,
+    SessionGoal,
+    StepReport,
+    StepStatus,
+)
 
 from .conftest import PendulumSession
 
@@ -50,6 +56,66 @@ def test_a_report_tells_how_its_plan_ended(
     report = pendulum_session.session.report(label="ran", outcome=outcome)
 
     assert report.status == status
+
+
+# %% goals
+
+
+@dataclass(kw_only=True)
+class HingeSwungPast(SessionGoal):
+    """
+    A goal reached while a pendulum's hinge stands past a position.
+    """
+
+    pendulum_session: PendulumSession
+    """
+    The session driving the pendulum.
+    """
+
+    position: float
+    """
+    The position the hinge has to stand past.
+    """
+
+    @property
+    def description(self) -> str:
+        return f"swing the hinge past {self.position} rad"
+
+    def is_reached(self) -> bool:
+        return self.pendulum_session.hinge_position > self.position
+
+
+def test_a_report_line_ends_with_the_goals_state():
+    report = StepReport(label="looked", outcome=None, goal_state=GoalState.OPEN)
+
+    assert report.to_line() == (
+        f"{f'{report.label:<34} {StepStatus.NO_PLAN}':<69} {GoalState.OPEN}"
+    )
+
+
+def test_a_report_without_a_goal_says_nothing_of_one(
+    pendulum_session: PendulumSession,
+):
+    report = pendulum_session.session.report(label="looked")
+
+    assert report.goal_state is GoalState.NO_GOAL
+
+
+def test_a_report_tells_whether_the_goal_is_reached_after_the_cell(
+    pendulum_session: PendulumSession, swing_the_hinge_script: Path
+):
+    session = pendulum_session.session
+    session.goal = HingeSwungPast(pendulum_session=pendulum_session, position=0.25)
+    cells = CellScript.from_file(path=swing_the_hinge_script).cells
+    before = session.report(label="before swinging").goal_state
+
+    for cell in cells:
+        session.perform(cell=cell, namespace=pendulum_session.namespace)
+
+    assert (before, [cell.reports[0].goal_state for cell in session.history]) == (
+        GoalState.OPEN,
+        [GoalState.REACHED, GoalState.OPEN],
+    )
 
 
 # %% named snapshots

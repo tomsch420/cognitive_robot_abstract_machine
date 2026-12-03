@@ -35,10 +35,10 @@ class WorkingLoopRules(Section):
 
     REPORT_FROM_THE_REPORTS = (
         "**Report from the reports.** Every cell ends with "
-        "`session.report(label=..., outcome=...)`; quote the status, measure where "
-        "the robot got to when the step is about reaching somewhere, and say in a "
-        "sentence what that means for the instruction "
-        "(reached, stopped short by how much, what failed)"
+        "`session.report(label=..., outcome=...)`; quote the status and whether the "
+        "task's goal is reached or still open, measure where the robot got to when "
+        "the step is about reaching somewhere, and say in a sentence what that means "
+        "for the instruction (reached, stopped short by how much, what failed)"
     )
 
     DIAGNOSE_BEFORE_RETRYING = (
@@ -82,18 +82,29 @@ class SettingUpRules(Section):
     )
 
     START_THE_SESSION = (
-        "`live_kernel.py start` starts the kernel in the container and runs "
-        "`templates/robocasa_session.py` in it: that loads a RoboCasa kitchen with a "
-        "PR2, starts the physics, defines `run(*actions) -> PlanOutcome` and creates "
-        "`session` with a snapshot `composed`. For another scene or robot, copy the "
-        "template to your scratchpad, change its first cell and pass it with "
-        "`--template`"
+        "`live_kernel.py start --task NAME --seed N` starts the kernel in the "
+        "container, runs `templates/robocasa_session.py` in it and connects the "
+        "viewer. The template composes the RoboCasa task with the PandaOmron, the only "
+        "robot of live sessions, starts the physics, defines `task`, `episode`, "
+        "`world`, `robot`, `arm` and `run = episode.run_steps_in_turn`, and creates "
+        "`session` with the task's goal and a snapshot `composed`. Pass another "
+        "template with `--template` only for a scene no RoboCasa task composes"
+    )
+
+    CONNECT_THE_VIEWER = (
+        "`start` ends by connecting the cramera viewer, and `live_kernel.py view` "
+        "connects it again: it starts the viewer in the container on "
+        "`LIVE_VIEWER_PORT` if none runs, relays it and the live view on "
+        "`LIVE_LIVE_PORT` to the same ports of this machine, checks the viewer answers "
+        "and prints the address to open. The live view publishes from the session's "
+        "first plan on. Give a second session its own `LIVE_SESSION_DIRECTORY` and "
+        "`LIVE_LIVE_PORT`"
     )
 
     START_AGAIN_AFTER_A_RESTART = (
         "If the kernel runs already, `start` leaves it alone; set the session up "
-        "again with `live_kernel.py raw TEMPLATE`. After a kernel restart everything "
-        "in it is gone, snapshots included"
+        "again with `live_kernel.py setup --task NAME`. After a kernel restart "
+        "everything in it is gone, snapshots included"
     )
 
 

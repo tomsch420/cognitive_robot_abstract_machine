@@ -5,6 +5,7 @@ simulation a developer can go back to.
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -17,6 +18,49 @@ from experiments.live_session.exceptions import (
     UnknownSnapshotError,
 )
 from semantic_digital_twin.adapters.multi_sim import MujocoSim, MujocoSimulationSnapshot
+
+# %% goals
+
+
+class SessionGoal(ABC):
+    """
+    What the robot of a session is meant to bring about, checked after every step.
+    """
+
+    @property
+    @abstractmethod
+    def description(self) -> str:
+        """
+        The goal, in words.
+        """
+
+    @abstractmethod
+    def is_reached(self) -> bool:
+        """
+        :return: Whether the world as it stands fulfils the goal.
+        """
+
+
+class GoalState(StrEnum):
+    """
+    How far a session's goal is after a step.
+    """
+
+    NO_GOAL = ""
+    """
+    The session has no goal.
+    """
+
+    REACHED = "goal reached"
+    """
+    The world fulfils the goal.
+    """
+
+    OPEN = "goal open"
+    """
+    The world does not fulfil the goal yet.
+    """
+
 
 # %% reports
 
@@ -54,6 +98,11 @@ class StepReport:
     How the plan the step ran ended; ``None`` if it ran none.
     """
 
+    goal_state: GoalState = GoalState.NO_GOAL
+    """
+    How far the session's goal was after the step.
+    """
+
     @property
     def status(self) -> str:
         """
@@ -67,10 +116,13 @@ class StepReport:
 
     def to_line(self) -> str:
         """
-        :return: The label and the status as one line of text, the statuses aligned with
-            every other report's.
+        :return: The label, the status and the goal's state as one line of text, the
+            statuses aligned with every other report's.
         """
-        return f"{self.label:<34} {self.status}"
+        line = f"{self.label:<34} {self.status}"
+        if self.goal_state is GoalState.NO_GOAL:
+            return line
+        return f"{line:<69} {self.goal_state}"
 
 
 # %% performed cells
@@ -128,20 +180,37 @@ class LiveSession:
     The cells performed, first to last.
     """
 
+    goal: SessionGoal | None = None
+    """
+    What the robot is meant to bring about, if the session has a goal.
+    """
+
     def report(self, *, label: str, outcome: PlanOutcome | None = None) -> StepReport:
         """
-        Tell the developer how a step ended, and keep how it ended with the cell being
-        performed.
+        Tell the developer how a step ended and how far the goal is, and keep that with
+        the cell being performed.
 
         :param label: What the step did.
         :param outcome: How the plan the step ran ended, if it ran one.
         :return: The report.
         """
-        report = StepReport(label=label, outcome=outcome)
+        report = StepReport(
+            label=label, outcome=outcome, goal_state=self.current_goal_state()
+        )
         if self.history and not self.history[-1].finished:
             self.history[-1].reports.append(report)
         print(report.to_line())
         return report
+
+    def current_goal_state(self) -> GoalState:
+        """
+        :return: How far the session's goal is in the world as it stands.
+        """
+        if self.goal is None:
+            return GoalState.NO_GOAL
+        if self.goal.is_reached():
+            return GoalState.REACHED
+        return GoalState.OPEN
 
     def take_snapshot(self, *, name: str) -> MujocoSimulationSnapshot:
         """
