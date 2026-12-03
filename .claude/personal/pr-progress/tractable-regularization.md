@@ -1,14 +1,12 @@
-## Plan
-- Softening + entropy regularization on the circuit's backend, EM hooks, GD loss, regularized HCLT benchmark method (all built)
-- Benchmark on neem-4, results into the PR description
+PR cram2#1130 (draft): tractable regularization (Liu and Van den Broeck 2021), plan item circuit-learning-methods / tractable-regularization.
 
-## Done
-- Draft cram2#1130 opened from the fork branch against cram2 main (label new-feature)
-- 19d66031d9 library (510 tests green), 10eb54372b benchmark method (47 green); krrood check clean
-- Benchmark running in tom-probabilistic-experiments-ros: /root/circuit-learning-results/tractable-regularization (REGULARIZED_HCLT + HCLT, 14 datasets, first settings)
-- f88cae5167 review fixes (softening per variable, unreached mixtures, validation); 42 + 47 tests green
-- Decided by the developer: Loss.evaluate override stays positional (called_positionally)
+Plan
+- Address Narenvasant's review: NegativeEntropyStrengthError in RegularizedNegativeLogLikelihood; data softening must not copy host arrays inside a recorded CUDA graph step.
 
-## Next
-- Torch speed of the solver in the mini-batch phase (open in PR)
-- Add the benchmark table to the PR when the run finishes; check the β/τ grids against the paper's appendix
+Done
+- Library, benchmark method, open/closed and naming review fixes (up to d003c55272). Benchmark on 10eb54372b finished 2026-12-03 (circuit-learning-results/tractable-regularization).
+- 2026-12-03: confirmed on neem-4 that DiscreteLayerSoftening.possible_states broke CUDA graph recording; fixed with the device copy of node_variables, regression test in test_recorded_training_steps.py; negative entropy strength check for the loss.
+
+Next
+- Push the review fixes, reply to the review threads.
+- Results table of the finished benchmark into the PR description.
