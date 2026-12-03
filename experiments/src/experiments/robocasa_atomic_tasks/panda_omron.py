@@ -52,6 +52,7 @@ from semantic_digital_twin.world_description.connection_properties import (
     VelocityServoGains,
 )
 from semantic_digital_twin.world_description.connections import OmniDrive
+from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
@@ -112,6 +113,7 @@ class PandaOmronBody(StrEnum):
 
     ROOT = "robot0_base"
     BASE = "mobilebase0_base"
+    WHEELED_BASE = "mobilebase0_wheeled_base"
     LIFT_BASE = "mobilebase0_fixed_support"
     ARM_MOUNT = "manipulator_mount"
     ARM_BASE = "robot0_link0"
@@ -501,6 +503,22 @@ class PandaOmronMobileBase(MobileBase[OmniDrive], HasTorso[PandaOmronLift]):
     @classproperty
     def forward_axis(cls) -> Vector3Dimensional:
         return Vector3Dimensional.X()
+
+    @property
+    def bounding_box(self) -> VolumetricBoundingBox:
+        """
+        The bounding box of the wheeled chassis's collision, in the world's root frame,
+        see :attr:`MobileBase.bounding_box`; the base's root body has no collision.
+        """
+        return (
+            self._world.get_body_in_branch_by_name(
+                self.root, PandaOmronBody.WHEELED_BASE
+            )
+            .collision.bounding_box_collection_in_frame(
+                reference_frame=self._world.root
+            )
+            .bounding_box()
+        )
 
     def setup_hardware_interfaces(self) -> None:
         """

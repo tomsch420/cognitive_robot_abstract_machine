@@ -15,6 +15,7 @@ from robosuite.models.robots import create_robot
 
 from experiments.robocasa_atomic_tasks.panda_omron import (
     PandaOmron,
+    PandaOmronBody,
     PandaOmronDescription,
     PandaOmronGripper,
     PandaOmronJoint,
@@ -144,6 +145,21 @@ def test_the_finger_links_reach_past_the_grasp_as_far_as_their_meshes(panda_omro
 
     assert gripper.finger_links_reach_beyond_the_grasp == pytest.approx(
         furthest - grasp, abs=1e-6
+    )
+
+
+def test_the_base_is_as_large_as_its_wheeled_chassis(panda_omron):
+    world = panda_omron._world
+    chassis = world.get_body_by_name(PandaOmronBody.WHEELED_BASE)
+    chassis_box = chassis.collision.bounding_box_collection_in_frame(
+        reference_frame=world.root
+    ).bounding_box()
+
+    base_box = panda_omron.mobile_base.bounding_box
+
+    np.testing.assert_allclose(
+        [base_box.min_x, base_box.min_y, base_box.max_x, base_box.max_y],
+        [chassis_box.min_x, chassis_box.min_y, chassis_box.max_x, chassis_box.max_y],
     )
 
 
