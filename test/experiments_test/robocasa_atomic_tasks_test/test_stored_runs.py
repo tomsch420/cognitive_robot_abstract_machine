@@ -18,13 +18,16 @@ from cramph.statechart import Statechart
 from experiments.robocasa_atomic_tasks.exceptions import (
     DegreesOfFreedomNotInTheWorld,
     NoStoredRun,
+    UnknownStoredRunIdentifier,
 )
 from experiments.robocasa_atomic_tasks.judge import (
     JudgedJointPosition,
     JudgedObject,
     Judgement,
 )
+from experiments.robocasa_atomic_tasks.panda_omron import PandaOmron
 from experiments.robocasa_atomic_tasks.robots import RobotModel
+from experiments.robocasa_atomic_tasks.stored_run_source import StoredTaskRunSource
 from experiments.robocasa_atomic_tasks.stored_runs import (
     PlanRecorder,
     RecordedPlan,
@@ -351,6 +354,59 @@ def test_the_judgement_of_a_run_is_read_back(database, world_with_a_lever):
 def test_reading_the_run_of_a_task_never_stored_raises(database):
     with pytest.raises(NoStoredRun):
         database.latest_run_of("AdjustWaterTemperature")
+
+
+def test_the_stored_runs_are_listed_in_the_order_they_were_stored(
+    database, world_with_a_lever
+):
+    database.add(run_of_the_lever(world_with_a_lever, "AdjustWaterTemperature"))
+    database.add(run_of_the_lever(world_with_a_lever, "OpenDrawer"))
+
+    assert [
+        (listing.task, listing.robot) for listing in database.stored_run_listings()
+    ] == [
+        ("AdjustWaterTemperature", RobotModel.PANDA_OMRON),
+        ("OpenDrawer", RobotModel.PANDA_OMRON),
+    ]
+
+
+def test_a_run_is_read_back_by_the_identifier_its_listing_gives(
+    database, world_with_a_lever
+):
+    database.add(run_of_the_lever(world_with_a_lever, "AdjustWaterTemperature"))
+    drawer_run = run_of_the_lever(world_with_a_lever, "OpenDrawer")
+    database.add(drawer_run)
+    listing = database.stored_run_listings()[1]
+
+    assert database.stored_run(identifier=listing.identifier) == drawer_run
+
+
+@pytest.mark.parametrize("identifier", ["999", "not a number"])
+def test_reading_a_run_by_an_unknown_identifier_raises(
+    database, world_with_a_lever, identifier
+):
+    database.add(run_of_the_lever(world_with_a_lever, "AdjustWaterTemperature"))
+
+    with pytest.raises(UnknownStoredRunIdentifier):
+        database.stored_run(identifier=identifier)
+
+
+def test_the_source_replays_a_run_in_the_kitchen_it_was_performed_in(
+    tmp_path, world_with_a_lever
+):
+    uri = f"sqlite:///{tmp_path / 'runs.sqlite'}"
+    run = run_of_the_lever(world_with_a_lever, "OpenDrawer")
+    TaskRunDatabase.connect(uri).add(run)
+    source = StoredTaskRunSource()
+    listing = source.stored_runs(uri)[0]
+
+    replayable = source.replayable_run(uri, listing.identifier)
+
+    assert (
+        replayable.states,
+        type(replayable.robot),
+        replayable.robot._world is replayable.world,
+    ) == (run, PandaOmron, True)
 
 
 # %% replaying

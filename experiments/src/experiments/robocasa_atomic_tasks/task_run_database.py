@@ -10,7 +10,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from experiments.orm.ormatic_interface import Base, StoredTaskRunDAO
-from experiments.robocasa_atomic_tasks.exceptions import NoStoredRun
+from experiments.robocasa_atomic_tasks.exceptions import (
+    NoStoredRun,
+    UnknownStoredRunIdentifier,
+)
 from experiments.robocasa_atomic_tasks.stored_runs import StoredTaskRun
 from krrood.ormatic.data_access_objects.helper import to_dao
 from krrood.ormatic.utils import create_engine
@@ -64,3 +67,64 @@ class TaskRunDatabase:
         if stored is None:
             raise NoStoredRun(task=task)
         return stored.from_dao()
+
+    def stored_run_listings(self) -> list[StoredRunListing]:
+        """
+        :return: Every stored run, in the order it was stored, without reading back its
+            moments.
+        """
+        query = select(StoredTaskRunDAO).order_by(StoredTaskRunDAO.database_id)
+        return [
+            StoredRunListing(
+                identifier=str(stored.database_id),
+                task=stored.task,
+                robot=stored.robot,
+                environment=f"{stored.layout.name} {stored.style.name}",
+            )
+            for stored in self.session.scalars(query)
+        ]
+
+    def stored_run(self, *, identifier: str) -> StoredTaskRun:
+        """
+        :param identifier: The identifier :meth:`stored_run_listings` gives the run.
+        :return: The run.
+        :raises UnknownStoredRunIdentifier: If no stored run has the identifier.
+        """
+        stored = (
+            self.session.get(StoredTaskRunDAO, int(identifier))
+            if identifier.isdigit()
+            else None
+        )
+        if stored is None:
+            raise UnknownStoredRunIdentifier(identifier=identifier)
+        return stored.from_dao()
+
+
+# %% listing the stored runs
+
+
+@dataclass(kw_only=True)
+class StoredRunListing:
+    """
+    One stored run, as a list of the stored runs names it.
+    """
+
+    identifier: str
+    """
+    The run's identifier in the database, which reads it back.
+    """
+
+    task: str
+    """
+    The name of the task performed.
+    """
+
+    robot: str
+    """
+    The robot that performed it.
+    """
+
+    environment: str
+    """
+    The kitchen layout and style it was performed in.
+    """

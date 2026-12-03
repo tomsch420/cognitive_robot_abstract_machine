@@ -31,6 +31,9 @@ dependencies = [
     "krrood_spatial_math[casadi]>=26.11.0",
 ]
 
+[project.entry-points."cramera.stored_runs"]
+robocasa_atomic_tasks = "experiments.robocasa_atomic_tasks.stored_run_source:StoredTaskRunSource"
+
 [tool.setuptools]
 package-dir = {"" = "src"}
 include-package-data = true

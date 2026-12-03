@@ -155,6 +155,24 @@ class NoStoredRun(DataclassException):
         return "Run the task with physics and a database to store its run in first."
 
 
+@dataclass(kw_only=True)
+class UnknownStoredRunIdentifier(DataclassException):
+    """
+    Raised when a run is to be read back by an identifier no stored run has.
+    """
+
+    identifier: str
+    """
+    The identifier asked for.
+    """
+
+    def error_message(self) -> str:
+        return f"No stored run has the identifier {self.identifier}."
+
+    def suggest_correction(self) -> str:
+        return "List the stored runs and take the identifier of one of them."
+
+
 @dataclass
 class DegreesOfFreedomNotInTheWorld(DataclassException):
     """
