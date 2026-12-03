@@ -34,8 +34,11 @@ items:
     recommended_model: opus
     title: Trials whose steps are a relational part
     track: relational-trials
-    status: not started
+    status: in progress
     kind: feature
+    branch: trial-records-with-steps
+    pull_request_number: 1136
+    session: Claude Code session 6acd45db-ce96-403e-856c-d758d2e0a926 (local)
     depends_on: []
     notes: >-
       A trial record holds its steps as a one to many relation (step kind enum, position,
