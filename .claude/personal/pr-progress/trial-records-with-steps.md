@@ -1,12 +1,14 @@
 PR cram2#1136 (draft): trials whose steps are a relational part, plan item structural-trial-campaigns / trial-records-with-steps.
 
 Plan
-- Library: TrialStep (kind enum, position), TrialWithSteps (steps relation), TrialStepAggregations (step count, count_of_kind) in trials/records.py.
-- Mimic: throws with or without a wind up step in test/krrood_test/dataset/throwing_trials.py; ORM classes added in conftest.
-- Tests first: round trip through the database, circuit fits with a steps template and the counts, wind up raises the probability of success.
+- Library: TrialStep, TrialWithSteps, TrialStepAggregations in trials/steps.py (done).
+- Mimic: throws with or without a wind up (done).
+- Tests in test_trials.py, section "the steps of a trial" (done).
 
 Done
-- Branch, draft PR, plan record. Decision: one step class per behaviour (FeatureExtractor reads part features from the first part only).
+- 8ed241d143 pushed: library, mimic, 7 tests. Locally green: test_underspecified_knowledge + test_feature_extraction 251, test_ormatic 388; pre-commit clean.
+- Decision: one step class per behaviour (FeatureExtractor reads part features from the first part only).
 
 Next
-- Write the failing tests, then the library.
+- Apply fixes from /code-review medium --fix 1136, push, report.
+- Open (in PR): domain_knowledge tiers ignore step features; count_of_kind takes any Enum.
