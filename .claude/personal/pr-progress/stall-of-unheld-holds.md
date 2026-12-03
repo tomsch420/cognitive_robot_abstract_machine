@@ -1,14 +1,10 @@
-PR cram2#1137 (draft): StillProgressing/Stalled count a hold pushed off its pose as unfinished work (part of issue cram2#1126, does not close it).
+PR cram2#1137 CLOSED (did not solve issue cram2#1126; branch stall-of-unheld-holds kept on fork). Debugging #1126 continues here.
 
 Plan
-- Fix one hang mechanism (done); find what still hangs the SlideOvenRack campaign trials.
+- Find why SlideOvenRack plans hang (done), then agree a fix with the user.
 
 Done
-- Fix and test pushed (9bad8a4d69, message reworded to "Part of"); local giskardpy 621 pass; neem-4 giskardpy 624 pass (2 pre-existing failures), coraplex stall files 59 pass.
-- Issue repro trial does not hang reliably: 8/8 succeed with and without fix.
-- Campaign with fix finished (/root/work/campaign_1126/campaign.sqlite): 20 of 64 time-outs, same as campaigns 13-15 (20,16,19). Fix does not remove them; in PR description.
-- neem-4 container tom-cram-robocasa-experiments: /root/work/wt_1126 (patched, env /root/work/wt_1126_env.sh), /root/work/wt_1126_base (unpatched).
+- Root cause of the hangs: a Deferred step waiting for its child chooses only when the robot holds still (Statechart._let_waiting_nodes_choose_their_child -> compiler.when_held_still -> MotionControl.before_recompile, every commanded DOF |velocity| <= speed_at_rest 1e-3, added 8fcd72e98b). In physics the wrist robot0_joint6 sits 0.3-0.5 mrad past its upper limit 3.7525 (pushed by the bar contact); the controller commands -overshoot/dt ~ -0.04 rad/s every tick, the joint never moves, so the velocity check never passes and the step waits until the 880 s limit. Seen in 6 of 6 hanging replays (/root/work/replay2_1126/trial_*.log on neem-4, watcher /root/work/replay_nodes.py).
 
 Next
-- Replays of 16 timed-out trials done (/root/work/replay_1126/trial_*.log): 11 timed out again: 5 in 'pull at 90 degrees', 5 in 'pull the rest with the base', 1 in 'open the hand' (trial 15, with the fix); 3 collision violations, 2 succeeded. DUMP empty (Deferred children built at run time): need a watcher reading the expanded nodes.
-- Asked user: measure why HoldPose in 'open the hand' stays off (commanded vs reached velocities), or investigate the two pull steps first.
+- Ask user which fix: rest check on measured motion / ignore a DOF beyond its limit whose command only returns it / timeout on holding still; then TDD fix PR (labels bug-fix).
