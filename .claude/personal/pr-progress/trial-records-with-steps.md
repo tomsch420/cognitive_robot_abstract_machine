@@ -10,5 +10,6 @@ Done
 - Decision: one step class per behaviour (FeatureExtractor reads part features from the first part only).
 
 Next
-- Apply fixes from /code-review medium --fix 1136, push, report.
+- Paused 2026-12-03: the developer asked for a literature survey on structural uncertainty (deciding the structure before grounding) before going on; discuss the findings with them, then decide whether this PR's design stands.
+- Review fixes from /code-review medium --fix 1136: push only once the design is settled.
 - Open (in PR): domain_knowledge tiers ignore step features; count_of_kind takes any Enum.
