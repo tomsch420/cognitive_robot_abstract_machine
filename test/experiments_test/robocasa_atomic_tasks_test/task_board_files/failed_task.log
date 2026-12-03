@@ -1,0 +1,6 @@
+WARNING:mujoco_compat.py::48 Spoofing numpy.__version__ (2.2.6) as 2.2.5
+Traceback (most recent call last):
+  File "run_task.py", line 80, in <module>
+    raise self.failure
+coraplex.plans.failures.MotionViolatedCollisionAvoidance: Violated collision constraints:
+('robot0_link4', 'counter_main_main_group_main'): -0.0005 < 0.0

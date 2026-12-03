@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+  <testsuite name="pytest" errors="1" failures="1" skipped="1" tests="5">
+    <testcase classname="test_open_oven" name="test_the_door_opens"/>
+    <testcase classname="test_open_oven" name="test_the_door_falls"/>
+    <testcase classname="test_sink_actions" name="test_the_water_runs"><failure message="assert False"/></testcase>
+    <testcase classname="test_judge" name="test_a_judgement"><error message="fixture failed"/></testcase>
+    <testcase classname="test_judge" name="test_skipped"><skipped message="no display"/></testcase>
+  </testsuite>
+</testsuites>
