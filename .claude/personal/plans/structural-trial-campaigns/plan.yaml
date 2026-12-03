@@ -91,7 +91,9 @@ items:
       subclasses of the declared element type: one template per concrete subclass, and
       the count of parts per concrete subclass as aggregation statistics the class circuit
       gets without the developer declaring them. Today FeatureExtractor.from_instances
-      reads the features of the first part only.
+      reads the features of the first part only. Decided: the subclass of a part is the
+      template chosen, never a modelled variable of it, so parts cannot disagree with the
+      counts (today the template also models the kind and mass leaks).
 
   - id: ordered-and-unordered-relations
     recommended_model: opus
@@ -132,7 +134,10 @@ items:
       field=... on a set relation means any count of parts of any non abstract subclass of
       the element type. The structures are the support of the per subclass counts in the
       class circuit, weighted by it, each grounded into the mixture (random finite set:
-      p(counts) times p(parts given counts)).
+      p(counts) times p(parts given counts)). Decided: the density of a set relation gets
+      the SPSN constant, product over subclasses of m_k! c^m_k, with c an explicit
+      parameter defaulting to 1 (exactly 1 for discrete features); list relations get
+      none. It only matters for full likelihoods compared across sizes.
 
   - id: open-ordered-collections
     recommended_model: opus
