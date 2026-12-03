@@ -83,8 +83,11 @@ items:
     recommended_model: opus
     title: Parts of mixed concrete subclasses in relational circuits
     track: relational-structure
-    status: not started
+    status: in progress
     kind: feature
+    branch: polymorphic-exchangeable-parts
+    pull_request_number: 1139
+    session: Claude Code session 87a15b58-8fa4-4067-92a2-0b1280109ac4 (local)
     depends_on: []
     notes: >-
       RelationalProbabilisticCircuit fits a relation whose parts are of several concrete
