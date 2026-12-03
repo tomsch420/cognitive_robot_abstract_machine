@@ -10,5 +10,5 @@ Done
 - neem-4 container tom-cram-robocasa-experiments: /root/work/wt_1126 (patched, env /root/work/wt_1126_env.sh), /root/work/wt_1126_base (unpatched).
 
 Next
-- Replays of 16 timed-out trials running (/root/work/replay_1126/trial_*.log): hangs mostly in 'pull at 90 degrees' / 'pull the rest with the base'; DUMP empty (Deferred children built at run time).
+- Replays of 16 timed-out trials done (/root/work/replay_1126/trial_*.log): 11 timed out again: 5 in 'pull at 90 degrees', 5 in 'pull the rest with the base', 1 in 'open the hand' (trial 15, with the fix); 3 collision violations, 2 succeeded. DUMP empty (Deferred children built at run time): need a watcher reading the expanded nodes.
 - Asked user: measure why HoldPose in 'open the hand' stays off (commanded vs reached velocities), or investigate the two pull steps first.
