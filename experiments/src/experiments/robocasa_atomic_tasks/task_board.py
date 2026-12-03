@@ -262,19 +262,17 @@ class CampaignProgress:
     def from_database(cls, path: Path) -> CampaignProgress | None:
         """
         :param path: A SQLite database.
-        :return: The progress of the campaign whose trials it keeps; ``None`` if no
-            table of it has a ``succeeded`` column.
+        :return: The progress of the campaign whose trials it keeps; ``None`` if it
+            keeps no trial, a row of a table with a ``succeeded`` column.
         """
         engine = create_engine(f"sqlite:///{path}")
         inspector = inspect(engine)
         trial_tables = [
             name
             for name in inspector.get_table_names()
-            if "succeeded" in {column["name"] for column in inspector.get_columns(name)}
+            if "succeeded"
+            in {table_column["name"] for table_column in inspector.get_columns(name)}
         ]
-        if not trial_tables:
-            engine.dispose()
-            return None
         trials, succeeded = 0, 0
         with engine.connect() as connection:
             for name in trial_tables:
@@ -285,6 +283,8 @@ class CampaignProgress:
                 trials += count
                 succeeded += successes or 0
         engine.dispose()
+        if not trials:
+            return None
         return cls(
             database=path,
             trials=trials,

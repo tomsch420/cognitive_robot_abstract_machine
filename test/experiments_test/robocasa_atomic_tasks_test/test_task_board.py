@@ -134,9 +134,14 @@ def test_a_board_check_updates_the_environment_and_every_task_checked():
 # %% campaigns
 
 
-def test_a_campaign_counts_the_trials_and_successes_of_its_database(tmp_path):
-    database = tmp_path / "campaign.sqlite"
-    engine = create_engine(f"sqlite:///{database}")
+def database_with_trials(path: Path, successes: list[bool]) -> Path:
+    """
+    :param path: Where to create the database.
+    :param successes: Whether each trial kept in it succeeded.
+    :return: The database, with an empty table of trials of another kind next to the
+        table holding the trials, as every database of the experiments has.
+    """
+    engine = create_engine(f"sqlite:///{path}")
     metadata = MetaData()
     trials = Table(
         "OvenRackTrialDAO",
@@ -144,12 +149,24 @@ def test_a_campaign_counts_the_trials_and_successes_of_its_database(tmp_path):
         Column("database_id", Integer, primary_key=True),
         Column("succeeded", Boolean),
     )
+    Table(
+        "OpenOvenDoorTrialDAO",
+        metadata,
+        Column("database_id", Integer, primary_key=True),
+        Column("succeeded", Boolean),
+    )
     metadata.create_all(engine)
-    with engine.begin() as connection:
-        connection.execute(
-            insert(trials), [{"succeeded": value} for value in (True, False, True)]
-        )
+    if successes:
+        with engine.begin() as connection:
+            connection.execute(
+                insert(trials), [{"succeeded": value} for value in successes]
+            )
     engine.dispose()
+    return path
+
+
+def test_a_campaign_counts_the_trials_and_successes_of_its_database(tmp_path):
+    database = database_with_trials(tmp_path / "campaign.sqlite", [True, False, True])
 
     progress = CampaignProgress.from_database(database)
 
@@ -157,11 +174,6 @@ def test_a_campaign_counts_the_trials_and_successes_of_its_database(tmp_path):
 
 
 def test_a_database_without_trials_is_no_campaign(tmp_path):
-    database = tmp_path / "runs.sqlite"
-    engine = create_engine(f"sqlite:///{database}")
-    metadata = MetaData()
-    Table("RunDAO", metadata, Column("database_id", Integer, primary_key=True))
-    metadata.create_all(engine)
-    engine.dispose()
+    database = database_with_trials(tmp_path / "runs.sqlite", [])
 
     assert CampaignProgress.from_database(database) is None
