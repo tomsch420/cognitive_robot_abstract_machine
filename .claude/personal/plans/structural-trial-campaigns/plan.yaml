@@ -1,0 +1,91 @@
+schema_version: 1
+id: structural-trial-campaigns
+title: Trial campaigns that try plan structures
+description: >-
+  Let a TrialCampaign sample the structure of a plan (which steps, how many, in which
+  order) before the parameters of those steps, by modelling a trial's steps as a
+  relational part in the relational probabilistic circuits of krrood-probabilistic.
+  Choosing between named alternatives through enum fields already works; this plan
+  adds plans whose step list itself is drawn.
+default_repository: tomsch420/cognitive_robot_abstract_machine
+tracking_issue: 65
+
+waves:
+  - id: structure-sampling
+    name: Structure sampling
+    description: Steps as relational parts, drawn structure first and parameters second.
+  - id: follow-up
+    name: Follow-up
+    description: Learned step order and the workflow around structure campaigns.
+
+tracks:
+  - id: relational-trials
+    name: Relational trials
+    wave: structure-sampling
+  - id: learned-order
+    name: Learned step order
+    wave: follow-up
+  - id: workflow
+    name: Workflow
+    wave: follow-up
+
+items:
+  - id: trial-records-with-steps
+    recommended_model: opus
+    title: Trials whose steps are a relational part
+    track: relational-trials
+    status: not started
+    kind: feature
+    depends_on: []
+    notes: >-
+      A trial record holds its steps as a one to many relation (step kind enum, position,
+      step parameters) plus aggregation statistics for step count and count per kind, so
+      RelationalProbabilisticCircuit fits it. First check how FeatureExtractor handles
+      parts of mixed subclasses; that decides one step class with all fields versus one
+      relation per step kind. Order comes from the position field. Test mimic in
+      test/krrood_test/dataset next to throwing_trials.py, e.g. throws with or without a
+      wind up step.
+
+  - id: structure-then-parameters-source
+    recommended_model: opus
+    title: Parameter source that draws a structure, then its parameters
+    track: relational-trials
+    status: not started
+    kind: feature
+    depends_on: [trial-records-with-steps]
+    notes: >-
+      A ParameterSource in krrood-probabilistic next to TrialCampaign: draw the structure
+      statistics from the class circuit conditioned on success, build the query with
+      exactly those steps, ground it, draw step parameters conditioned on success. Mix in
+      an exploration share from a prior over the allowed kinds and counts
+      (UniformPriorRegistry), since a fitted circuit gives untried structures near zero
+      probability. TrialCampaign stays unchanged. Test: a campaign on the mimic finds the
+      structure that works.
+
+  - id: learned-step-order
+    recommended_model: opus
+    title: Learn the Markov chain template from data
+    track: learned-order
+    status: not started
+    kind: feature
+    depends_on: [trial-records-with-steps]
+    notes: >-
+      Optional. MarkovChainDistributionTemplate (relational/markov_chain.py) models
+      ordered relations but is only built by hand in test_markov_chain.py; fit never
+      learns it. Learn its starting and transition distributions in fit for an ordered
+      relation, so step order is learned as transitions between step kinds instead of a
+      position field. Decided: position field first, this later.
+
+  - id: structure-campaign-skill-section
+    recommended_model: sonnet
+    title: Structure decisions in the campaign skill
+    track: workflow
+    status: not started
+    kind: feature
+    depends_on: [structure-then-parameters-source]
+    notes: >-
+      Extend the RoboCasa "campaign when stuck" Claude skill (agreed 2026-12-03, not
+      written yet) with a first decision, numbers problem or structure problem, and the
+      outer loop: diagnose failed trials, propose a new step kind, ask the developer
+      before adding it, then rerun on the same saved starting state and compare success
+      rates.
