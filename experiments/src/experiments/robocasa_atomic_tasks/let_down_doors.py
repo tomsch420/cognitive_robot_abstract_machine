@@ -1,6 +1,7 @@
 """
 Doors hinged at their bottom edge, such as an oven's: where the base stands before the
-door's handle, how the gripper comes at the handle, and letting the door down by it.
+door's handle, how the gripper comes at the handle, and letting the door down by it and
+swinging it shut again.
 """
 
 from __future__ import annotations
@@ -16,7 +17,10 @@ from typing_extensions import Self
 from coraplex.robot_plans.actions.base import SequentialAction
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from cramph.node import StatechartNode
-from experiments.robocasa_atomic_tasks.skills import OpenByTheHandleAction
+from experiments.robocasa_atomic_tasks.skills import (
+    CloseByTheHandleAction,
+    OpenByTheHandleAction,
+)
 from krrood.patterns.classproperty import classproperty
 from krrood_spatial_math.spatial_types_2_dimensional import (
     Point2Dimensional,
@@ -30,6 +34,7 @@ from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.robots.robot_parts import Arm
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Handle
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 from semantic_digital_twin.world_description.world_entity import Body
 
 # %% how the gripper comes at the handle
@@ -106,7 +111,7 @@ class StandBeforeTheHandle:
     def left_of_the_handle(cls) -> StandBeforeTheHandle:
         """
         The stand 0.45 m left of the handle's middle and 0.6 m back, turned 0.1 rad to
-        the left, from which the PandaOmron lets the oven door down.
+        the left, from which the PandaOmron lets the oven door down and swings it shut.
         """
         return cls(sideways=-0.45, distance=0.6, turn=0.1)
 
@@ -147,6 +152,19 @@ class StandBeforeTheHandle:
         return self.stand_on_the_floor(
             handle_middle=((handle_box.lower + handle_box.upper) / 2)[:2],
             heading_facing_the_oven=math.atan2(into_the_oven[1], into_the_oven[0]),
+        )
+
+    def navigation_to_the_stand(self, *, handle: Handle) -> NavigateAction:
+        """
+        :param handle: The handle of a door swung open by less than a right angle, fixed
+            to the door.
+        :return: The action driving the base to this stand before that handle as it is
+            now.
+        """
+        return NavigateAction(
+            planar_goal_pose=self.stand_before(handle=handle).to_pose(
+                world=handle.root._world
+            )
         )
 
 
@@ -250,11 +268,7 @@ class LetTheDoorDownByItsHandleAction(SequentialAction):
         """
         stand = StandBeforeTheHandle.left_of_the_handle if stand is None else stand
         return cls(
-            navigate=NavigateAction(
-                planar_goal_pose=stand.stand_before(handle=handle).to_pose(
-                    world=handle.root._world
-                )
-            ),
+            navigate=stand.navigation_to_the_stand(handle=handle),
             pull=OpenByTheHandleAction(
                 grasp_candidate=HandleApproach.FROM_THE_FRONT.closest_grasp(
                     handle=handle
@@ -290,3 +304,55 @@ class LetTheDoorDownByItsHandleAction(SequentialAction):
 
     def create_steps(self) -> list[StatechartNode]:
         return [self.navigate, self.pull]
+
+
+# %% swinging the door shut
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class CloseTheDoorByItsHandleAction(SequentialAction):
+    """
+    Drives the base to a stand before the handle of a let down door hinged at its bottom
+    edge, takes the handle from the front, swings the door shut and lets go of it.
+
+    .. note:: The base should move with the arm, as the robot's full body controlled.
+    """
+
+    navigate: NavigateAction
+    """
+    The step to the stand before the handle.
+    """
+
+    push: CloseByTheHandleAction
+    """
+    The step that takes the handle, swings the door shut and lets go.
+    """
+
+    @classmethod
+    def from_handle(
+        cls, *, handle: Handle, arm: Arm, stand: StandBeforeTheHandle | None = None
+    ) -> Self:
+        """
+        :param handle: The handle of the let down door, fixed to the door.
+        :param arm: The arm that swings the door shut.
+        :param stand: Where the base stands before the handle;
+            :attr:`StandBeforeTheHandle.left_of_the_handle` if not given.
+        :return: The action swinging the door shut, to its joint's lower limit, from
+            that stand.
+        """
+        stand = StandBeforeTheHandle.left_of_the_handle if stand is None else stand
+        return cls(
+            navigate=stand.navigation_to_the_stand(handle=handle),
+            push=CloseByTheHandleAction(
+                grasp_candidate=HandleApproach.FROM_THE_FRONT.closest_grasp(
+                    handle=handle
+                ),
+                arm=arm,
+                closed_joint_position=handle.root.get_first_parent_connection_of_type(
+                    ActiveConnection1DOF
+                ).dof.limits.lower.position,
+            ),
+        )
+
+    def create_steps(self) -> list[StatechartNode]:
+        return [self.navigate, self.push]

@@ -14,8 +14,7 @@ from typing_extensions import TYPE_CHECKING, Iterator
 
 from coraplex.plans.executors import PlanOutcome
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
-from experiments.robocasa_atomic_tasks.door_handles import RoboCasaDoorHandleSplitter
-from experiments.robocasa_atomic_tasks.doors import ManipulateFixtureDoors
+from experiments.robocasa_atomic_tasks.doors import OvenDoorTask
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
 from experiments.robocasa_atomic_tasks.let_down_doors import (
     StandBeforeTheHandle,
@@ -145,7 +144,7 @@ class OvenDoorSetup(TrialSetup[ParametersTypeVar, TrialTypeVar], ABC):
     """
 
     @abstractmethod
-    def create_task(self) -> ManipulateFixtureDoors:
+    def create_task(self) -> OvenDoorTask:
         """
         :return: A new task of the oven door, with the PandaOmron in physics, sampled with
             :attr:`seed`.
@@ -165,7 +164,6 @@ class OvenDoorSetup(TrialSetup[ParametersTypeVar, TrialTypeVar], ABC):
         task = self.create_task()
         episode = task.compose()
         (door,) = task.doors(episode)
-        RoboCasaDoorHandleSplitter().split_handle_off(door=door)
         with episode.executed(collision_avoidance=True, physics=True):
             episode.let_physics_run()
             yield self.create_performer(

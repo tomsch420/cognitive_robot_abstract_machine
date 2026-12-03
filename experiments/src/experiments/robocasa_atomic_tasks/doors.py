@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from experiments.robocasa_atomic_tasks.door_handles import RoboCasaDoorHandleSplitter
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
 from experiments.robocasa_atomic_tasks.let_down_doors import (
+    CloseTheDoorByItsHandleAction,
     LetTheDoorDownByItsHandleAction,
 )
 from experiments.robocasa_atomic_tasks.robocasa_names import FixtureJointRole
@@ -101,10 +102,14 @@ class CloseFridge(OpenFridge):
     share: float = 0.0
 
 
-@dataclass
-class OpenOven(ManipulateFixtureDoors):
+# %% the oven's door
+
+
+@dataclass(kw_only=True)
+class OvenDoorTask(ManipulateFixtureDoors):
     """
-    Let the oven's door down; in layout 2, since layout 1 has no oven.
+    Swing the oven's door to a share of its travel; in layout 2, since layout 1 has no
+    oven.
     """
 
     layout: LayoutType = LayoutType.LAYOUT002
@@ -120,6 +125,13 @@ class OpenOven(ManipulateFixtureDoors):
         for door in self.doors(episode):
             RoboCasaDoorHandleSplitter().split_handle_off(door=door)
         return episode
+
+
+@dataclass(kw_only=True)
+class OpenOven(OvenDoorTask):
+    """
+    Let the oven's door down.
+    """
 
     def solve(self, episode: RoboCasaEpisode) -> None:
         """
@@ -140,14 +152,30 @@ class OpenOven(ManipulateFixtureDoors):
             ).raise_if_failed()
 
 
-@dataclass
-class CloseOven(ManipulateFixtureDoors):
+@dataclass(kw_only=True)
+class CloseOven(OvenDoorTask):
     """
-    Swing the oven's let down door shut; in layout 2, since layout 1 has no oven.
+    Swing the oven's let down door shut.
     """
 
-    layout: LayoutType = LayoutType.LAYOUT002
     share: float = 0.0
+
+    def solve(self, episode: RoboCasaEpisode) -> None:
+        """
+        Differs from :meth:`DoorShareTask.solve` in swinging the door shut by
+        :class:`CloseTheDoorByItsHandleAction` when the episode is simulated physically.
+        """
+        if not episode.physically_simulated:
+            super().solve(episode)
+            return
+        for door in self.doors(episode):
+            episode.run(
+                [
+                    CloseTheDoorByItsHandleAction.from_handle(
+                        handle=door.handle, arm=episode.arm
+                    )
+                ]
+            ).raise_if_failed()
 
 
 @dataclass

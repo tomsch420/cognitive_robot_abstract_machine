@@ -1,6 +1,6 @@
 """
 Doors hinged at their bottom edge: where the base stands before the handle, how the
-gripper comes at it, and letting the door down by it.
+gripper comes at it, and letting the door down by it and swinging it shut.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from experiments.robocasa_atomic_tasks.let_down_doors import (
+    CloseTheDoorByItsHandleAction,
     HandleApproach,
     LetTheDoorDownByItsHandleAction,
     StandBeforeTheHandle,
@@ -211,3 +212,63 @@ def test_the_wrist_may_touch_the_door_and_its_handle(
         handle_body.parent_connection.parent,
         handle_body,
     ]
+
+
+# %% swinging the door shut
+
+
+def test_closing_the_door_drives_to_the_stand_left_of_the_handle(
+    panda_omron: PandaOmron, handle_on_a_let_down_door: Handle
+):
+    [arm] = panda_omron.all_arms
+
+    closing = CloseTheDoorByItsHandleAction.from_handle(
+        handle=handle_on_a_let_down_door, arm=arm
+    )
+
+    expected = StandBeforeTheHandle.left_of_the_handle.stand_before(
+        handle=handle_on_a_let_down_door
+    )
+    goal = closing.navigate.planar_goal_pose
+    np.testing.assert_allclose(
+        [float(goal.position.x), float(goal.position.y)], expected.position, atol=1e-9
+    )
+    assert float(goal.yaw) == pytest.approx(expected.heading)
+
+
+def test_closing_the_door_drives_to_a_given_stand(
+    panda_omron: PandaOmron, handle_on_a_let_down_door: Handle
+):
+    [arm] = panda_omron.all_arms
+    stand = StandBeforeTheHandle(sideways=0.1, distance=0.5, turn=-0.2)
+
+    closing = CloseTheDoorByItsHandleAction.from_handle(
+        handle=handle_on_a_let_down_door, arm=arm, stand=stand
+    )
+
+    expected = stand.stand_before(handle=handle_on_a_let_down_door)
+    goal = closing.navigate.planar_goal_pose
+    np.testing.assert_allclose(
+        [float(goal.position.x), float(goal.position.y)], expected.position, atol=1e-9
+    )
+    assert float(goal.yaw) == pytest.approx(expected.heading)
+
+
+def test_closing_the_door_swings_it_shut_by_the_grasp_from_the_front(
+    panda_omron: PandaOmron, handle_on_a_let_down_door: Handle
+):
+    [arm] = panda_omron.all_arms
+
+    closing = CloseTheDoorByItsHandleAction.from_handle(
+        handle=handle_on_a_let_down_door, arm=arm
+    )
+
+    hinge = handle_on_a_let_down_door.root.parent_connection.parent.parent_connection
+    assert closing.push.closed_joint_position == hinge.dof.limits.lower.position
+    assert closing.push.arm is arm
+    np.testing.assert_allclose(
+        closing.push.grasp_candidate.world_T_grasp.to_np(),
+        HandleApproach.FROM_THE_FRONT.closest_grasp(
+            handle=handle_on_a_let_down_door
+        ).world_T_grasp.to_np(),
+    )
