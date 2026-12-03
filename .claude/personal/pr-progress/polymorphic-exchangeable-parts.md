@@ -1,13 +1,12 @@
-PR cram2#1139 (draft): parts of mixed concrete subclasses in relational circuits, plan item structural-trial-campaigns / polymorphic-exchangeable-parts. Developed on neem-4 (tom-krrood-probabilistic, /root/polymorphic-parts).
+PR cram2#1139 (draft): parts of mixed concrete subclasses in relational circuits, plan item structural-trial-campaigns / polymorphic-exchangeable-parts. Developed on neem-4 (tom-krrood-probabilistic, /root/polymorphic-parts, env /root/polymorphic-parts-env.sh).
 
 Plan
-- Mimic: fruit basket with apples and bananas (no declared statistics), registered in the krrood test ORM.
-- Tests first: one template per part class, own attributes per template, automatic count columns and latents, grounding picks the template by class and conditions on counts, unknown part class raises, serialization.
-- PartClassCount (relation, part class) as automatic statistic; ExchangeableDistributionTemplate holds one circuit per part class; grounding and query_shape use counts.
-- Run feature extraction, causal, trials suites on neem-4; krrood format and check.
+- One template per concrete part class; PartClassCount as automatic statistic (several part classes, or no declared statistics); grounding by class; causal endpoint for counts (done).
+- Kickoff code review (medium) and its fixes.
 
 Done
-- Branch, draft PR, plan record.
+- 76de8d8207 tests + toolbox mimic, 097ea3366e implementation; PR description updated.
+- neem-4: 398 krrood (feature extraction, causal, probabilistic queries, underspecified knowledge), 162 causal structure, 2345 probabilistic models package; krrood format and check clean. Grammar registry test fails only in a mixed run (ordering, unrelated).
 
 Next
-- Mimic and failing tests.
+- Push the review's fixes; then the rework of trial-records-with-steps (cram2#1136) can build on this once ordered-and-unordered-relations lands too.
