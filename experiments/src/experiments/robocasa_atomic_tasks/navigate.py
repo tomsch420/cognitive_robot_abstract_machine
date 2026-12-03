@@ -194,10 +194,10 @@ class NavigateKitchen(RoboCasaAtomicTask):
         for clearance in np.linspace(widest, base_radius, self.clearances_tried):
             free_space = self.free_space(episode, clearance)
             path_start = self.nearest_free_spot(
-                episode, free_space, start, self.start_search_radius
+                free_space=free_space, spot=start, radius=self.start_search_radius
             )
             path_end = self.nearest_free_spot(
-                episode, free_space, goal, self.goal_search_radius
+                free_space=free_space, spot=goal, radius=self.goal_search_radius
             )
             if path_start is None or path_end is None:
                 continue
@@ -304,28 +304,26 @@ class NavigateKitchen(RoboCasaAtomicTask):
 
     def nearest_free_spot(
         self,
-        episode: RoboCasaEpisode,
+        *,
         free_space: PlanarGraphOfBoundingBoxes,
         spot: np.ndarray,
         radius: float,
     ) -> np.ndarray | None:
         """
-        :param episode: The episode the task is performed in.
-        :param free_space: The free space the PR2 drives through.
-        :param spot: A spot on the floor.
-        :param radius: How far from it the PR2 may stand instead, in metres.
+        :param free_space: The free space the robot drives through.
+        :param spot: A spot on the floor, in the world's root frame.
+        :param radius: How far from it the robot may stand instead, in metres.
         :return: The spot itself if it lies in the free space, or else the nearest one
             within ``radius`` that does; ``None`` if none does.
         """
-        root = episode.world.root
+        root = free_space.world.root
         return next(
             (
                 candidate
                 for candidate in self.spots_around(spot, radius)
-                if free_space._node_of_point(
-                    Point2Dimensional(*candidate, reference_frame=root)
+                if free_space.is_free(
+                    point=Point2Dimensional(*candidate, reference_frame=root)
                 )
-                is not None
             ),
             None,
         )
