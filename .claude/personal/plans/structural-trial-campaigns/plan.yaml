@@ -2,11 +2,11 @@ schema_version: 1
 id: structural-trial-campaigns
 title: Trial campaigns that try plan structures
 description: >-
-  Let a TrialCampaign sample the structure of a plan (which steps, how many, in which
-  order) before the parameters of those steps, by modelling a trial's steps as a
-  relational part in the relational probabilistic circuits of krrood-probabilistic.
-  Choosing between named alternatives through enum fields already works; this plan
-  adds plans whose step list itself is drawn.
+  Structural uncertainty in the relational probabilistic circuits of krrood: decide the
+  structure of an object (which parts of which concrete subclass, how many, in which
+  order) before grounding it, for any class. A query states the structures it allows
+  (a listed collection, alternatives, or ... for any); grounding gives a mixture over
+  them. TrialCampaign then samples the structure of a plan before its parameters.
 default_repository: tomsch420/cognitive_robot_abstract_machine
 tracking_issue: 65
 
@@ -16,15 +16,16 @@ waves:
     description: Steps as relational parts, drawn structure first and parameters second.
   - id: follow-up
     name: Follow-up
-    description: Learned step order and the workflow around structure campaigns.
+    description: The workflow around structure campaigns.
 
 tracks:
+  - id: relational-structure
+    name: Structural uncertainty in relational circuits
+    wave: structure-sampling
+    description: Generic krrood capability, for any class, not specific to trials.
   - id: relational-trials
     name: Relational trials
     wave: structure-sampling
-  - id: learned-order
-    name: Learned step order
-    wave: follow-up
   - id: workflow
     name: Workflow
     wave: follow-up
@@ -39,15 +40,14 @@ items:
     branch: trial-records-with-steps
     pull_request_number: 1136
     session: Claude Code session 6acd45db-ce96-403e-856c-d758d2e0a926 (local)
-    depends_on: []
+    depends_on: [polymorphic-exchangeable-parts, ordered-and-unordered-relations]
     notes: >-
-      A trial record holds its steps as a one to many relation (step kind enum, position,
-      step parameters) plus aggregation statistics for step count and count per kind, so
-      RelationalProbabilisticCircuit fits it. First check how FeatureExtractor handles
-      parts of mixed subclasses; that decides one step class with all fields versus one
-      relation per step kind. Order comes from the position field. Test mimic in
-      test/krrood_test/dataset next to throwing_trials.py, e.g. throws with or without a
-      wind up step.
+      TrialWithSteps holds its steps as a relation typed to an abstract step class, with
+      the step kinds as its concrete subclasses (decided 2026-12-03, replacing the step
+      kind enum, the position field and count_of_kind of the first push of cram2#1136):
+      list means ordered, set means unordered. Test mimic next to throwing_trials.py:
+      throws with or without a wind up step.
+    blockers: ["Rework waits for polymorphic-exchangeable-parts and ordered-and-unordered-relations."]
 
   - id: structure-then-parameters-source
     recommended_model: opus
@@ -55,29 +55,15 @@ items:
     track: relational-trials
     status: not started
     kind: feature
-    depends_on: [trial-records-with-steps]
+    depends_on: [trial-records-with-steps, open-unordered-collections, open-ordered-collections]
     notes: >-
-      A ParameterSource in krrood-probabilistic next to TrialCampaign: draw the structure
-      statistics from the class circuit conditioned on success, build the query with
-      exactly those steps, ground it, draw step parameters conditioned on success. Mix in
+      A ParameterSource in krrood-probabilistic next to TrialCampaign: ground a query whose
+      steps are left open (steps=...), draw a structure from the mixture conditioned on
+      success, then draw its step parameters conditioned on success. Mix in
       an exploration share from a prior over the allowed kinds and counts
       (UniformPriorRegistry), since a fitted circuit gives untried structures near zero
       probability. TrialCampaign stays unchanged. Test: a campaign on the mimic finds the
       structure that works.
-
-  - id: learned-step-order
-    recommended_model: opus
-    title: Learn the Markov chain template from data
-    track: learned-order
-    status: not started
-    kind: feature
-    depends_on: [trial-records-with-steps]
-    notes: >-
-      Optional. MarkovChainDistributionTemplate (relational/markov_chain.py) models
-      ordered relations but is only built by hand in test_markov_chain.py; fit never
-      learns it. Learn its starting and transition distributions in fit for an ordered
-      relation, so step order is learned as transitions between step kinds instead of a
-      position field. Decided: position field first, this later.
 
   - id: structure-campaign-skill-section
     recommended_model: sonnet
@@ -92,3 +78,71 @@ items:
       outer loop: diagnose failed trials, propose a new step kind, ask the developer
       before adding it, then rerun on the same saved starting state and compare success
       rates.
+
+  - id: polymorphic-exchangeable-parts
+    recommended_model: opus
+    title: Parts of mixed concrete subclasses in relational circuits
+    track: relational-structure
+    status: not started
+    kind: feature
+    depends_on: []
+    notes: >-
+      RelationalProbabilisticCircuit fits a relation whose parts are of several concrete
+      subclasses of the declared element type: one template per concrete subclass, and
+      the count of parts per concrete subclass as aggregation statistics the class circuit
+      gets without the developer declaring them. Today FeatureExtractor.from_instances
+      reads the features of the first part only.
+
+  - id: ordered-and-unordered-relations
+    recommended_model: opus
+    title: The declared collection type decides ordered or unordered parts
+    track: relational-structure
+    status: not started
+    kind: feature
+    depends_on: [polymorphic-exchangeable-parts]
+    notes: >-
+      A set relation stays exchangeable; a list or tuple relation is ordered and fitted as
+      a MarkovChainDistributionTemplate (relational/markov_chain.py), whose start and
+      transitions over the concrete subclasses of the parts fit now learns, with an end
+      state so it also gives the length. Replaces position fields. Today that template is
+      only built by hand in test_markov_chain.py.
+
+  - id: structure-mixture
+    recommended_model: opus
+    title: Grounding into a mixture over the structures a query allows
+    track: relational-structure
+    status: not started
+    kind: feature
+    depends_on: []
+    notes: >-
+      A query may give alternatives for a collection attribute (a new EQL construct for
+      alternative values, owners of krrood-eql to review). Grounding returns a mixture:
+      each structure, its weight from the class circuit's aggregation statistics given
+      the query's evidence, and its grounded circuit. Branches have different variables,
+      so it answers queries branch by branch rather than being one circuit.
+
+  - id: open-unordered-collections
+    recommended_model: opus
+    title: Unordered collections left open in a query
+    track: relational-structure
+    status: not started
+    kind: feature
+    depends_on: [structure-mixture, polymorphic-exchangeable-parts]
+    notes: >-
+      field=... on a set relation means any count of parts of any non abstract subclass of
+      the element type. The structures are the support of the per subclass counts in the
+      class circuit, weighted by it, each grounded into the mixture (random finite set:
+      p(counts) times p(parts given counts)).
+
+  - id: open-ordered-collections
+    recommended_model: opus
+    title: Ordered collections left open in a query
+    track: relational-structure
+    status: not started
+    kind: feature
+    depends_on: [structure-mixture, ordered-and-unordered-relations]
+    notes: >-
+      field=... on a list relation means any sequence of parts of non abstract subclasses
+      of the element type. The learned Markov chain with its end state weighs the
+      sequences; enumerate them until the remaining mass is small, or sample them, each
+      grounded into the mixture.
