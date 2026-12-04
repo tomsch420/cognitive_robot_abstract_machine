@@ -76,7 +76,7 @@ def prepared_pr2() -> PR2:
         world.add_kinematic_structure_entity(
             kinematic_structure_entity=Body(name=PrefixedName(name="floor"))
         )
-    robot = RobotSpecification(semantic_annotation_type=PR2).spawn(world)
+    robot = RobotSpecification(semantic_annotation_type=PR2).spawn(world=world)
     PR2PhysicalSimulationPreparation(robot=robot).apply()
     return robot
 

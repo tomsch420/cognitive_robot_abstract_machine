@@ -482,7 +482,7 @@ def test_load_object_weighs_a_body_as_its_model_weighs_it(robocasa_loader):
     [model_file] = robocasa_loader.object_model_files(RoboCasaObjectCategory.PAN)[:1]
     group = model_file.relative_to(robocasa_loader.directory / "objects").parts[0]
     model = mujoco.MjModel.from_xml_string(
-        xml_string=_mjcf_document_from_robocasa_object(
+        _mjcf_document_from_robocasa_object(
             MJCFObject(
                 name=RoboCasaObjectCategory.PAN,
                 mjcf_path=str(model_file),

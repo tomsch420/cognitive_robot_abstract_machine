@@ -173,7 +173,7 @@ class PandaOmronRobot(TaskRobot):
     ) -> PandaOmron:
         return RobotSpecification(
             semantic_annotation_type=PandaOmron, odometry_T_robot_start=start_pose
-        ).spawn(world)
+        ).spawn(world=world)
 
     def acting_arm(self, robot: PandaOmron) -> Arm:
         [arm] = robot.all_arms

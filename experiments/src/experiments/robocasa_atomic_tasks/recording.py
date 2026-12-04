@@ -91,8 +91,8 @@ class RenderingSceneBuilder(MujocoBuilder):
     Where the PNG copies of the JPEG textures are kept.
     """
 
-    def _start_build(self, file_path: str) -> None:
-        super()._start_build(file_path)
+    def _start_build(self, *, file_path: str) -> None:
+        super()._start_build(file_path=file_path)
         self.spec.compiler.balanceinertia = True
         self.spec.compiler.usethread = False
 

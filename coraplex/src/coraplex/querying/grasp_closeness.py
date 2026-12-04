@@ -122,7 +122,9 @@ class GraspsByCloseness(SymbolicFunction):
         ).to_np()[:, 3]
         world_T_object = self.graspable.root.global_transform.to_np()
         grasps_by_closeness = sorted(
-            self.graspable.grasp_candidates(self.model_registry, self.result_pattern),
+            self.graspable.grasp_candidates(
+                model_registry=self.model_registry, result_pattern=self.result_pattern
+            ),
             key=lambda grasp: GraspCloseness.from_grasp(
                 grasp=grasp,
                 world_T_object=world_T_object,

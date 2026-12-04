@@ -698,7 +698,8 @@ def test_a_pick_up_of_a_graspable_tries_the_grasps_a_model_expects_to_lift_it(
     assert [_grasp_signature(pick_up.pick_up.grasp_candidate)] == [
         _grasp_signature(grasp)
         for grasp in carton.grasp_candidates(
-            model_registry, GraspResult.lifting_pattern
+            model_registry=model_registry,
+            result_pattern=GraspResult.lifting_pattern,
         )
     ]
 

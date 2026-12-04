@@ -200,7 +200,7 @@ class PR2Setup(RobotSetup):
     """
 
     def spawn(self, world: World) -> PR2:
-        robot = RobotSpecification(semantic_annotation_type=PR2).spawn(world)
+        robot = RobotSpecification(semantic_annotation_type=PR2).spawn(world=world)
         PR2PhysicalSimulationPreparation(
             robot=robot, grip_torque=self.grip_torque
         ).apply()
@@ -287,7 +287,7 @@ class TracySetup(RobotSetup):
         holds the shoulder and the elbow away from where their servos drive them; so
         the two bodies are allowed to collide, which MuJoCo then does not check.
         """
-        robot = RobotSpecification(semantic_annotation_type=Tracy).spawn(world)
+        robot = RobotSpecification(semantic_annotation_type=Tracy).spawn(world=world)
         with world.modify_world():
             for arm in robot.all_arms:
                 world.collision_manager.add_ignore_collision_rule(

@@ -259,9 +259,7 @@ def test_the_base_stops_from_top_speed_within_a_stands_tolerance():
         world, HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
     )
     base = OmronMobileBase(idn=0)
-    base_mass = mujoco.MjModel.from_xml_string(
-        xml_string=base.get_xml()
-    ).body_subtreemass[0]
+    base_mass = mujoco.MjModel.from_xml_string(base.get_xml()).body_subtreemass[0]
     gains = robot.mobile_base.drive_servos.translation_gains
     drive = robot.drive
     top_speed = max(

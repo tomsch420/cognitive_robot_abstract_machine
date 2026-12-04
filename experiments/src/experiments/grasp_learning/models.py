@@ -155,5 +155,6 @@ class GraspModelLibrary:
         if model is None:
             return graspable.grasp_candidates()
         return graspable.grasp_candidates(
-            model.model_registry(), GraspResult.lifting_pattern
+            model_registry=model.model_registry(),
+            result_pattern=GraspResult.lifting_pattern,
         )

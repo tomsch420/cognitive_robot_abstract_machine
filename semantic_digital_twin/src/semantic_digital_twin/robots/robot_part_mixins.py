@@ -350,7 +350,7 @@ class Fingertips:
         :return: How far its bounding box reaches along that axis, as its nearest and
             furthest coordinate on it.
         """
-        box = self._bounding_box(tip)
+        box = self._bounding_box(tip=tip)
         corners = product(
             (box.min_x, box.max_x), (box.min_y, box.max_y), (box.min_z, box.max_z)
         )
