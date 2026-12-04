@@ -2055,17 +2055,27 @@ class TurnOnTheFaucetWithAFingerAction(FaucetMovedWithAFingerAction):
     The joint the handle is swung about to choose the water's temperature.
     """
 
+    stand_distance: float = 0.848
+    """
+    See :attr:`FaucetMovedWithAFingerAction.stand_distance`.
+    """
+
+    stand_sideways_offset: float = 0.035
+    """
+    See :attr:`FaucetMovedWithAFingerAction.stand_sideways_offset`.
+    """
+
     torso_state: TorsoState = TorsoState.LOW
     """
     Where the torso is moved before the arm reaches.
     """
 
-    finger_gap: float = 0.01
+    finger_gap: float = 0.011
     """
     See :attr:`PutAFingerBesideTheFaucetHandleAction.finger_gap`.
     """
 
-    contact_height_share: float = 0.79
+    contact_height_share: float = 0.872
     """
     See :attr:`PutAFingerBesideTheFaucetHandleAction.contact_height_share`.
     """
@@ -2075,7 +2085,7 @@ class TurnOnTheFaucetWithAFingerAction(FaucetMovedWithAFingerAction):
     See :attr:`PutAFingerBesideTheFaucetHandleAction.insertion_depth`.
     """
 
-    approach_distance: float = 0.13
+    approach_distance: float = 0.122
     """
     See :attr:`PutAFingerBesideTheFaucetHandleAction.approach_distance`.
     """
@@ -2408,7 +2418,17 @@ class TurnTheWaterHotWithAFingerAction(SwingsTheFaucetLeverWithTheBase):
         water; :class:`TurnOnTheFaucetWithAFingerAction` lifts it again.
     """
 
-    bar_share: float = 0.4
+    stand_distance: float = 0.802
+    """
+    See :attr:`FaucetMovedWithAFingerAction.stand_distance`.
+    """
+
+    stand_sideways_offset: float = -0.01
+    """
+    See :attr:`FaucetMovedWithAFingerAction.stand_sideways_offset`.
+    """
+
+    bar_share: float = 0.506
     """
     See :attr:`PutTheLowerFingerBehindTheLeverBarAction.bar_share`.
     """
@@ -2418,7 +2438,7 @@ class TurnTheWaterHotWithAFingerAction(SwingsTheFaucetLeverWithTheBase):
     See :attr:`PutTheLowerFingerBehindTheLeverBarAction.finger_gap`.
     """
 
-    approach_distance: float = 0.13
+    approach_distance: float = 0.126
     """
     See :attr:`PutTheLowerFingerBehindTheLeverBarAction.approach_distance`.
     """
@@ -2428,7 +2448,7 @@ class TurnTheWaterHotWithAFingerAction(SwingsTheFaucetLeverWithTheBase):
     How far short of the temperature joint's upper limit the swing ends, in radians.
     """
 
-    pull_distance: float = 0.15
+    pull_distance: float = 0.139
     """
     See :attr:`PullTheFaucetLeverWithTheBaseAction.pull_distance`.
     """
@@ -2438,12 +2458,12 @@ class TurnTheWaterHotWithAFingerAction(SwingsTheFaucetLeverWithTheBase):
     See :attr:`PullTheFaucetLeverWithTheBaseAction.pull_speed`.
     """
 
-    slide_distance: float = 0.12
+    slide_distance: float = 0.157
     """
     See :attr:`PullTheHandAwayFromTheLeverBarAction.slide_distance`.
     """
 
-    back_distance: float = 0.08
+    back_distance: float = 0.094
     """
     See :attr:`PullTheHandAwayFromTheLeverBarAction.back_distance`.
     """
@@ -2518,17 +2538,17 @@ class TurnTheWaterColdWithAFingerAction(SwingsTheFaucetLeverWithTheBase):
     swings.
     """
 
-    stand_distance: float = 0.855
+    stand_distance: float = 0.836
     """
     See :attr:`FaucetMovedWithAFingerAction.stand_distance`.
     """
 
-    stand_sideways_offset: float = 0.265
+    stand_sideways_offset: float = 0.305
     """
     See :attr:`FaucetMovedWithAFingerAction.stand_sideways_offset`.
     """
 
-    bar_share: float = 0.85
+    bar_share: float = 0.866
     """
     See :meth:`FingertipInFrontOfTheLeverBar.from_lever`.
     """
@@ -2538,7 +2558,7 @@ class TurnTheWaterColdWithAFingerAction(SwingsTheFaucetLeverWithTheBase):
     See :meth:`FingertipInFrontOfTheLeverBar.from_lever`.
     """
 
-    approach_distance: float = 0.1
+    approach_distance: float = 0.094
     """
     See :meth:`FingertipInFrontOfTheLeverBar.from_lever`.
     """
@@ -2560,7 +2580,7 @@ class TurnTheWaterColdWithAFingerAction(SwingsTheFaucetLeverWithTheBase):
     How far beyond :attr:`cold_share` the lever is pushed, in radians.
     """
 
-    push_distance: float = 0.17
+    push_distance: float = 0.199
     """
     See :attr:`PushTheFaucetLeverWithTheBaseAction.push_distance`.
     """
@@ -2575,7 +2595,7 @@ class TurnTheWaterColdWithAFingerAction(SwingsTheFaucetLeverWithTheBase):
     See :attr:`PushTheFaucetLeverWithTheBaseAction.base_buffer`.
     """
 
-    retreat_distance: float = 0.13
+    retreat_distance: float = 0.101
     """
     How far the base backs off from the lever once it is pushed, in metres.
     """
