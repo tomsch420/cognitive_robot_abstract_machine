@@ -37,9 +37,9 @@ items:
     track: relational-trials
     status: in progress
     kind: feature
-    branch: trial-records-with-steps
-    pull_request_number: 1136
-    session: Claude Code session 6acd45db-ce96-403e-856c-d758d2e0a926 (local)
+    branch: trial-records-with-step-classes
+    pull_request_number: 69
+    session: Claude Code session d6b09538-cc4a-4130-942d-f4ee75eecb26 (local)
     depends_on: [polymorphic-exchangeable-parts, ordered-and-unordered-relations]
     notes: >-
       TrialWithSteps holds its steps as a relation typed to an abstract step class, with
@@ -47,14 +47,16 @@ items:
       kind enum, the position field and count_of_kind of the first push of cram2#1136):
       list means ordered, set means unordered. Test mimic next to throwing_trials.py:
       throws with or without a wind up step.
-    blockers: ["Rework waits for polymorphic-exchangeable-parts and ordered-and-unordered-relations."]
 
   - id: structure-then-parameters-source
     recommended_model: opus
     title: Parameter source that draws a structure, then its parameters
     track: relational-trials
-    status: not started
+    status: in progress
     kind: feature
+    session: Claude Code session d6b09538-cc4a-4130-942d-f4ee75eecb26 (local)
+    branch: structure-then-parameters-source
+    pull_request_number: 70
     depends_on: [trial-records-with-steps, open-unordered-collections, open-ordered-collections]
     notes: >-
       A ParameterSource in krrood-probabilistic next to TrialCampaign: ground a query whose
@@ -64,13 +66,17 @@ items:
       (UniformPriorRegistry), since a fitted circuit gives untried structures near zero
       probability. TrialCampaign stays unchanged. Test: a campaign on the mimic finds the
       structure that works.
+      Exploits TrialModel.circuit_of_successes instead (see PR #70).
 
   - id: structure-campaign-skill-section
     recommended_model: sonnet
     title: Structure decisions in the campaign skill
     track: workflow
-    status: not started
+    status: in progress
     kind: feature
+    session: Claude Code session d6b09538-cc4a-4130-942d-f4ee75eecb26 (local)
+    branch: structure-campaign-skill-section
+    pull_request_number: 71
     depends_on: [structure-then-parameters-source]
     notes: >-
       Extend the RoboCasa "campaign when stuck" Claude skill (agreed 2026-12-03, not
@@ -102,8 +108,11 @@ items:
     recommended_model: opus
     title: The declared collection type decides ordered or unordered parts
     track: relational-structure
-    status: not started
+    status: in progress
     kind: feature
+    session: Claude Code session d6b09538-cc4a-4130-942d-f4ee75eecb26 (local)
+    branch: ordered-and-unordered-relations
+    pull_request_number: 66
     depends_on: [polymorphic-exchangeable-parts]
     notes: >-
       A set relation stays exchangeable; a list or tuple relation is ordered and fitted as
@@ -116,8 +125,11 @@ items:
     recommended_model: opus
     title: Grounding into a mixture over the structures a query allows
     track: relational-structure
-    status: not started
+    status: in progress
     kind: feature
+    session: Claude Code session d6b09538-cc4a-4130-942d-f4ee75eecb26 (local)
+    branch: structure-mixture
+    pull_request_number: 67
     depends_on: []
     notes: >-
       A query may give alternatives for a collection attribute (a new EQL construct for
@@ -130,8 +142,11 @@ items:
     recommended_model: opus
     title: Unordered collections left open in a query
     track: relational-structure
-    status: not started
+    status: in progress
     kind: feature
+    session: Claude Code session d6b09538-cc4a-4130-942d-f4ee75eecb26 (local)
+    branch: open-collections
+    pull_request_number: 68
     depends_on: [structure-mixture, polymorphic-exchangeable-parts]
     notes: >-
       field=... on a set relation means any count of parts of any non abstract subclass of
@@ -146,11 +161,14 @@ items:
     recommended_model: opus
     title: Ordered collections left open in a query
     track: relational-structure
-    status: not started
+    status: in progress
     kind: feature
+    session: Claude Code session d6b09538-cc4a-4130-942d-f4ee75eecb26 (local)
     depends_on: [structure-mixture, ordered-and-unordered-relations]
     notes: >-
       field=... on a list relation means any sequence of parts of non abstract subclasses
       of the element type. The learned Markov chain with its end state weighs the
       sequences; enumerate them until the remaining mass is small, or sample them, each
       grounded into the mixture.
+      Implemented together with open-unordered-collections on branch open-collections
+      (fork PR #68); whether to merge the two items is the developer's call.
