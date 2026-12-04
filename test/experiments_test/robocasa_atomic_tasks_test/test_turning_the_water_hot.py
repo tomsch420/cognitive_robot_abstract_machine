@@ -47,9 +47,9 @@ def test_turning_the_water_hot_swings_the_lever_to_its_hot_end(
     outcome = cold_sink.episode.run([action])
 
     assert outcome.succeeded
-    limits = cold_sink.temperature_joint.dof.limits
+    limits = action.temperature_joint.dof.limits
     assert (
-        cold_sink.temperature_joint.position
+        action.temperature_joint.position
         >= limits.upper.position - action.temperature_margin
     )
 

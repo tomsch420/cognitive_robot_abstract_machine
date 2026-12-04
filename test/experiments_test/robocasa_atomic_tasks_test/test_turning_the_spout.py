@@ -52,7 +52,7 @@ def test_turning_the_spout_turns_it_to_the_side_asked_for(
     spout_sink.episode.run([spout_sink.lift_the_hand_out()]).raise_if_failed()
 
     outcome = spout_sink.episode.run(
-        [spout_sink.turn_the_spout(spout_goal(spout_sink))]
+        [spout_sink.turn_the_spout(goal_position=spout_goal(spout_sink))]
     )
 
     assert outcome.succeeded
@@ -66,7 +66,7 @@ def test_turning_the_spout_leaves_the_hand_outside_the_basin(
     spout_sink.episode.run([spout_sink.lift_the_hand_out()]).raise_if_failed()
 
     spout_sink.episode.run(
-        [spout_sink.turn_the_spout(spout_goal(spout_sink))]
+        [spout_sink.turn_the_spout(goal_position=spout_goal(spout_sink))]
     ).raise_if_failed()
 
     assert not spout_sink.hand_is_in_the_basin
@@ -76,7 +76,7 @@ def test_turning_the_spout_is_refused_while_the_hand_is_in_the_sink(
     spout_sink: SinkOfAnEpisode,
 ):
     outcome = spout_sink.episode.run(
-        [spout_sink.turn_the_spout(spout_goal(spout_sink))]
+        [spout_sink.turn_the_spout(goal_position=spout_goal(spout_sink))]
     )
 
     assert isinstance(outcome.failure, PreconditionsNotMet)
