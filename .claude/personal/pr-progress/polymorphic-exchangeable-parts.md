@@ -8,7 +8,8 @@ Done
 - Up to 17244e7c51: implementation, review fixes, ExchangeableRelation(collection, part_classes), AggregationStatisticEndpoint.
 - 897852ee87 WrappedFieldMapping replaces WrappedFieldType, as asked.
 - b1eead944b ProbabilisticCircuitMapping: rx circuits stored as folded layered circuits, as asked; relational circuit database round trip tests pass. neem-4: 756 krrood, 2347 models, 102 downstream passed; format and check clean.
+- f9851a1a0e ORMatic restores containers of dataclass fields only; 7f3580e1cb ProbabilisticModel is an Interface. neem-4: 758 krrood, 2347 models, 102 downstream passed. User reviews the fix.
 
 Next
-- Separate bug PR if wanted: ORMatic fields_with_containers_to_restore reads properties a base class only annotates (circuits no longer hit it).
+- User reviews the ORMatic fix (f9851a1a0e).
 - Open: causal learning over several part classes; count name collisions across modules; process wide class diagram (dropped); branch is behind main.
