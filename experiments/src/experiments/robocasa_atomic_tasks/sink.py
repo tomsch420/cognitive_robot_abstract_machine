@@ -8,6 +8,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from coraplex.plans.executors import PlanOutcome
 from cramph.node import StatechartNode
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
 from experiments.robocasa_atomic_tasks.robocasa_names import (
@@ -158,17 +159,18 @@ class SinkActions:
             basin=self.basin,
         )
 
-    def perform(self, *, action: StatechartNode) -> None:
+    def perform(self, *, action: StatechartNode) -> PlanOutcome:
         """
         Lift the hand out of the basin if it is in it, then perform `action`, each as a
         plan of its own.
 
         :param action: An action that starts with the hand out of the basin.
-        :raises PlanFailure: The failure of the plan that failed.
+        :return: How the last plan run ended; `action` is not run if lifting the hand
+            out failed.
         """
-        if self.hand_is_in_the_basin:
-            self.episode.run([self.lift_the_hand_out()]).raise_if_failed()
-        self.episode.run([action]).raise_if_failed()
+        if not self.hand_is_in_the_basin:
+            return self.episode.run([action])
+        return self.episode.run_steps_in_turn([self.lift_the_hand_out, lambda: action])
 
 
 # %% tasks performed by one action at the sink
@@ -190,13 +192,25 @@ class SinkTask(JointGoalTask, ABC):
         :return: A new action accomplishing the task.
         """
 
+    def perform(self, *, sink: SinkActions, action: StatechartNode) -> PlanOutcome:
+        """
+        Perform an action that accomplishes the task, see :meth:`SinkActions.perform`.
+
+        :param sink: The actions at the sink of the episode.
+        :param action: The action, such as :meth:`create_action` makes it.
+        :return: How the last plan run ended.
+        """
+        return sink.perform(action=action)
+
     def solve(self, episode: RoboCasaEpisode) -> None:
         sink = SinkActions(episode=episode)
         [goal] = self.joint_goals(episode)
         with self.buffer_zones_scaled_towards_the_part_moved(
             episode=episode, goal=goal
         ):
-            sink.perform(action=self.create_action(sink=sink, goal=goal))
+            self.perform(
+                sink=sink, action=self.create_action(sink=sink, goal=goal)
+            ).raise_if_failed()
 
 
 # %% the faucet's handle
@@ -266,15 +280,15 @@ class AdjustWaterTemperature(SinkTask):
             return sink.turn_the_water_hot()
         return sink.turn_the_water_cold()
 
-    def solve(self, episode: RoboCasaEpisode) -> None:
+    def perform(self, *, sink: SinkActions, action: StatechartNode) -> PlanOutcome:
         """
-        Differs from :meth:`SinkTask.solve` in turning the faucet on again afterwards
+        Differs from :meth:`SinkTask.perform` in turning the faucet on again afterwards
         when swinging the handle tilted it down far enough to stop the water.
         """
-        super().solve(episode)
-        sink = SinkActions(episode=episode)
-        if not sink.water_runs:
-            sink.perform(action=sink.turn_on_the_faucet())
+        outcome = super().perform(sink=sink, action=action)
+        if not outcome.succeeded or sink.water_runs:
+            return outcome
+        return sink.perform(action=sink.turn_on_the_faucet())
 
 
 # %% the spout

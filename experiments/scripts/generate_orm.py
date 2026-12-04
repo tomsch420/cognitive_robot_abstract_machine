@@ -50,6 +50,15 @@ from experiments.robocasa_atomic_tasks.oven_door_trials import (
     OvenDoorScene,
     OvenDoorSetup,
 )
+from experiments.robocasa_atomic_tasks.sink_trials import (
+    SinkCampaign,
+    SinkTaskPerformer,
+    SinkTaskSetup,
+    SinkTrialsInADatabase,
+    TurnOnTheFaucetSpace,
+    TurnTheWaterColdSpace,
+    TurnTheWaterHotSpace,
+)
 import experiments.spatial_math_experiments.benchmark
 
 # benchmarking measures a running system instead of describing it
@@ -85,7 +94,14 @@ ignored_classes |= {
     OvenRackSetup,
     OvenRackSpace,
     OvenRackTrialsInADatabase,
+    SinkCampaign,
+    SinkTaskPerformer,
+    SinkTaskSetup,
+    SinkTrialsInADatabase,
     StandOnTheFloor,
+    TurnOnTheFaucetSpace,
+    TurnTheWaterColdSpace,
+    TurnTheWaterHotSpace,
 }
 ignored_classes |= set(
     classes_of_module(experiments.spatial_math_experiments.benchmark)
