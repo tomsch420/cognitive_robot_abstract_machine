@@ -726,7 +726,7 @@ class RoboCasaDatasetLoader:
                 body.set("name", f"unnamed_body_{index}")
         renamed = ET.tostring(document, encoding="unicode")
         cls._bake_inertials(
-            document, mujoco.MjModel.from_xml_string(xml_string=renamed)
+            document, mujoco.MjModel.from_xml_string(renamed)
         )
         return ET.tostring(document, encoding="unicode")
 

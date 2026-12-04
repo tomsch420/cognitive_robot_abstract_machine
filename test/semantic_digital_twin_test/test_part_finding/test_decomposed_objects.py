@@ -113,7 +113,7 @@ def test_a_fingerprint_is_the_same_for_a_point_halfway_between_rounding_steps():
     halfway between two rounding steps, and scaling moved it by the last bit.
     """
     box = trimesh.creation.box(extents=[1.0, 1.0, 1.0])
-    box.apply_translation(translation=[0.5, 0.5, 0.5])
+    box.apply_translation([0.5, 0.5, 0.5])
     vertices = np.vstack([box.vertices, [0.12345, 0.5, 0.5]])
     faces = np.vstack([box.faces, [[0, 1, len(box.vertices)]]])
     mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)

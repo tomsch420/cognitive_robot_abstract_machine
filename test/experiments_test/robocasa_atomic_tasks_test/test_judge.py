@@ -34,7 +34,7 @@ class KitchenWithARobotJoint:
 def kitchen_with_a_robot_joint() -> KitchenWithARobotJoint:
     model = Path(__file__).parent / "kitchen_with_a_robot_joint.xml"
     return KitchenWithARobotJoint(
-        sim=MjSim.from_xml_string(xml_string=model.read_text())
+        sim=MjSim.from_xml_string(model.read_text())
     )
 
 

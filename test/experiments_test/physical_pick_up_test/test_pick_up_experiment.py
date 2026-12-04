@@ -155,7 +155,7 @@ def test_a_tool_lies_flat_with_its_narrower_end_towards_the_robot():
     """
     handle = trimesh.creation.box(extents=[0.02, 0.01, 0.15])
     head = trimesh.creation.box(extents=[0.06, 0.01, 0.05])
-    head.apply_translation(translation=[0.0, 0.0, 0.1])
+    head.apply_translation([0.0, 0.0, 0.1])
     geometry = ObjectGeometry(
         visual=trimesh.util.concatenate([handle, head]),
         collision_parts=[handle, head],

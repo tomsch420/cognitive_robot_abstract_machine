@@ -81,7 +81,7 @@ def test_kitchen_appliance_resolver_resolves_floor():
     than to a description in words.
     """
     resolver = RoboCasaKitchenApplianceResolver()
-    assert resolver.resolve(RoboCasaKitchenApplianceCategory.FLOOR) is Floor
+    assert resolver.resolve(category=RoboCasaKitchenApplianceCategory.FLOOR) is Floor
 
 
 def test_object_resolver_resolves_known_category():
