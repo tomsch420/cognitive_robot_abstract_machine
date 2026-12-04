@@ -7,9 +7,8 @@ Plan
 Done
 - Up to 17244e7c51: implementation, review fixes, ExchangeableRelation(collection, part_classes), AggregationStatisticEndpoint.
 - 897852ee87 WrappedFieldMapping replaces WrappedFieldType, as asked.
-- e5de781a6d database round trip tests for relational circuits (rx and layered), strict xfail. neem-4: 186 feature extraction passed, 7 xfailed; 647 ORM, serializer, feature extraction passed; format and check clean.
+- b1eead944b ProbabilisticCircuitMapping: rx circuits stored as folded layered circuits, as asked; relational circuit database round trip tests pass. neem-4: 756 krrood, 2347 models, 102 downstream passed; format and check clean.
 
 Next
-- Ask the user: separate bug PR for ORMatic restoring the annotated variables property (tried on neem-4: restrict fields_with_containers_to_restore to dataclass fields; layered relational circuits then round trip). Then drop the strict xfails.
-- Missing feature: storing the graph of an rx ProbabilisticCircuit, the default class circuit.
-- Open: causal learning over several part classes; count name collisions across modules; process wide class diagram (dropped).
+- Separate bug PR if wanted: ORMatic fields_with_containers_to_restore reads properties a base class only annotates (circuits no longer hit it).
+- Open: causal learning over several part classes; count name collisions across modules; process wide class diagram (dropped); branch is behind main.
