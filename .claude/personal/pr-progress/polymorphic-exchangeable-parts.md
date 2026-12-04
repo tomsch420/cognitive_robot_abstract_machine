@@ -13,6 +13,6 @@ Done
 
 Next
 - Read the suite logs on neem-4 (/root/a2.log krrood, a3.log models, a4.log downstream; regen.log), then krrood format + check, fix, push.
-- Reply on and resolve the 3 review threads on exchangeable_relation.py (lines 21, 27, 109); update the PR description.
+- Replied on the 3 review threads (exchangeable_relation.py lines 21, 27, 109); resolve them once suites, format and check pass. Update the PR description.
 - User reviews the ORMatic fix (f9851a1a0e).
 - Open: causal learning over several part classes; count name collisions; branch behind main.
