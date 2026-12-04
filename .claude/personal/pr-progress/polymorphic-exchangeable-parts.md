@@ -7,6 +7,7 @@ Plan
 Done
 - Up to 90af157716: implementation, review fixes, keyword only methods.
 - 29b4a5f944 WrappedField JSON serializer and WrappedFieldType; c0e18f53f0 test interface on models interface (Node -> TreeNode, Measurement -> NumberLikeFields); 17244e7c51 ExchangeableRelation(collection, part_classes), PartClassCount and RelationOfClass removed, AggregationStatisticEndpoint base. PR description updated.
+- 897852ee87 WrappedFieldType replaced by the alternative mapping WrappedFieldMapping (owner class, field name), as asked; 647 krrood ORM, serializer and feature extraction tests + 1 xfail, format and check clean.
 - neem-4 at 17244e7c51: 760 krrood + 1 xfail, 169 causal structure and model ORM, 19 mutagenesis and surface grasp; format and check clean. Six container failures (core boundary, declared dependencies, interval sorting) also fail at 90af157716.
 
 Next
