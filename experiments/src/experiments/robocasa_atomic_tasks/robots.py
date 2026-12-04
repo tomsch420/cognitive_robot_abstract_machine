@@ -131,7 +131,7 @@ class PR2Robot(TaskRobot):
             world.merge_world(other=pr2_world, root_connection=drive)
             world.set_dofs_has_hardware_interface(dofs=drive.active_dofs, value=True)
         drive.origin = start_pose
-        robot = PR2.from_world(world)
+        robot = PR2.from_world(world=world)
         robot.mobile_base.full_body_controlled = True
         return robot
 

@@ -362,7 +362,7 @@ class RoboCasaDatasetLoader:
         self._apply_kitchen_appliance_semantics(
             world=world, kitchen_appliances=kitchen_appliances
         )
-        return self.preprocessing.apply(world)
+        return self.preprocessing.apply(world=world)
 
     def load_task(
         self,
@@ -493,7 +493,7 @@ class RoboCasaDatasetLoader:
             object_configurations=environment.object_cfgs,
             objects=environment.objects,
         )
-        world = self.preprocessing.apply(world)
+        world = self.preprocessing.apply(world=world)
 
         return RoboCasaTask(
             world=world,
@@ -923,7 +923,7 @@ class RoboCasaDatasetLoader:
         self._apply_kitchen_appliance_semantics(
             world=world, kitchen_appliances={appliance.name: appliance}
         )
-        return self.preprocessing.apply(world)
+        return self.preprocessing.apply(world=world)
 
     def _find_configured_appliance(
         self,
@@ -1045,7 +1045,7 @@ class RoboCasaDatasetLoader:
             )
         )
         self._apply_object_semantics(world=world, category=category)
-        return self.preprocessing.apply(world)
+        return self.preprocessing.apply(world=world)
 
     def _apply_kitchen_appliance_semantics(
         self, *, world: World, kitchen_appliances: dict[str, Any]

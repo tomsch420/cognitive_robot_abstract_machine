@@ -151,7 +151,7 @@ class FreeSpacePathPlanner:
                 bounding_boxes=obstacles, search_space_event=search_space.event
             ),
         ):
-            graph.add_node(box)
+            graph.add_node(box=box)
         if not graph.graph.nodes():
             return None
         graph.calculate_connectivity()

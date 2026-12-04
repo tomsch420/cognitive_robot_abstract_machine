@@ -618,7 +618,7 @@ class PandaOmron(AbstractRobot, HasMobileBase[PandaOmronMobileBase]):
             world.remove_kinematic_structure_entity(
                 kinematic_structure_entity=world.root
             )
-        return cls.from_world(world)
+        return cls.from_world(world=world)
 
     @classmethod
     def _get_root_body_name(cls) -> str:

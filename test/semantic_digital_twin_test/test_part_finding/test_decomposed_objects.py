@@ -204,7 +204,7 @@ def test_a_mug_of_a_stored_shape_gets_the_stored_handle(store):
     mug = annotate(mesh, Mug)
     root = mug.root
 
-    UseDecomposedObjects(store=store).apply(mug._world)
+    UseDecomposedObjects(store=store).apply(world=mug._world)
 
     assert isinstance(mug.handle, Handle)
     assert mug.root is root
@@ -229,7 +229,7 @@ def test_a_mug_holding_liquid_gets_the_stored_handle_and_keeps_its_liquid(store)
     )
     mug.root.visual.shapes.append(liquid)
 
-    UseDecomposedObjects(store=store).apply(mug._world)
+    UseDecomposedObjects(store=store).apply(world=mug._world)
 
     assert isinstance(mug.handle, Handle)
     assert any(shape is liquid for shape in mug.root.visual)
@@ -240,7 +240,7 @@ def test_the_stored_handle_is_stretched_to_fit_a_larger_mug(store):
     factors = [1.25, 1.25, 1.75]
     mug = annotate(stretched(mesh, factors), Mug)
 
-    UseDecomposedObjects(store=store).apply(mug._world)
+    UseDecomposedObjects(store=store).apply(world=mug._world)
 
     expected = stretched(mesh.submesh([handle_faces], append=True), factors)
     np.testing.assert_allclose(
@@ -252,7 +252,7 @@ def test_an_object_of_another_type_is_left_as_it_is(store):
     mesh, _ = mug_with_handle()
     pot = annotate(mesh, Pot)
 
-    UseDecomposedObjects(store=store).apply(pot._world)
+    UseDecomposedObjects(store=store).apply(world=pot._world)
 
     assert pot.handles == []
     assert len(pot._world.bodies) == 1
@@ -261,7 +261,7 @@ def test_an_object_of_another_type_is_left_as_it_is(store):
 def test_a_mug_of_another_shape_is_left_as_it_is(store):
     mug = annotate(trimesh.creation.annulus(r_min=0.03, r_max=0.04, height=0.1), Mug)
 
-    UseDecomposedObjects(store=store).apply(mug._world)
+    UseDecomposedObjects(store=store).apply(world=mug._world)
 
     assert mug.handle is None
     assert len(mug._world.bodies) == 1
@@ -282,7 +282,7 @@ def test_a_mug_that_has_a_handle_already_is_left_as_it_is(store):
     ).find_parts(whole=mug)
     handle = mug.handle
 
-    UseDecomposedObjects(store=store).apply(mug._world)
+    UseDecomposedObjects(store=store).apply(world=mug._world)
 
     assert mug.handle is handle
     assert len(mug._world.bodies) == 2

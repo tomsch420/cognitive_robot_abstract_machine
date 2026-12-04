@@ -591,7 +591,7 @@ def test_builder_keeps_every_geom_of_a_body_excluded_from_contact_contactless(
     world = World()
     with world.modify_world():
         root = Body(name=PrefixedName(name="root"))
-        world.add_body(root)
+        world.add_body(body=root)
         link = Body(
             name=PrefixedName(name="link"),
             collision=ShapeCollection(
@@ -624,7 +624,7 @@ def _world_with_one_torsional_box() -> World:
     world = World()
     with world.modify_world():
         root = Body(name=PrefixedName(name="root"))
-        world.add_body(root)
+        world.add_body(body=root)
         box_shape = Box(scale=Scale(x=1, y=1, z=1))
         box_shape.add_simulator_property(
             simulator_property=MujocoGeom(
@@ -669,7 +669,7 @@ def test_a_geoms_contact_dimensionality_survives_a_round_trip(tmp_path):
     world = World()
     with world.modify_world():
         root = Body(name=PrefixedName(name="root"))
-        world.add_body(root)
+        world.add_body(body=root)
         box_shape = Box(scale=Scale(x=1, y=1, z=1))
         box_shape.add_simulator_property(
             simulator_property=MujocoGeom(
@@ -2213,7 +2213,7 @@ def driven_box_world() -> World:
     world = World()
     with world.modify_world():
         root = Body(name=PrefixedName(name="root"))
-        world.add_body(root)
+        world.add_body(body=root)
         box = Body(name=PrefixedName(name="box"))
         box.collision = ShapeCollection(
             shapes=[

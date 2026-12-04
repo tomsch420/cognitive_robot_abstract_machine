@@ -662,7 +662,7 @@ class RoboCasaEpisode:
             ):
                 continue
             self.simulation.simulator.set_actuator_force_range(
-                actuator_name=synchronizer.element_names.of(actuator),
+                actuator_name=synchronizer.element_names.element_name(entity=actuator),
                 force_range=np.array([-force, force]),
             )
 

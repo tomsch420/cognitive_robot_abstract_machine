@@ -4500,7 +4500,7 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         qpos_address = self._resolve_qpos_address(connection=connection)
         if qpos_address is None:
             raise MujocoEntityNotFoundError(
-                entity_name=self.element_names.of(connection),
+                entity_name=self.element_names.element_name(entity=connection),
                 entity_type=mujoco.mjtObj.mjOBJ_JOINT,
             )
         with self.simulator._model_lock:

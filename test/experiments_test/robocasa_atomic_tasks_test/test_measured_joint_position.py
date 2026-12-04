@@ -67,7 +67,7 @@ def door_on_a_hinge() -> DoorOnAHinge:
     world = World()
     with world.modify_world():
         root = Body(name=PrefixedName(name="root"))
-        world.add_body(root)
+        world.add_body(body=root)
         door = Body(name=PrefixedName(name="door"))
         door.collision = ShapeCollection(
             shapes=[
@@ -86,7 +86,7 @@ def door_on_a_hinge() -> DoorOnAHinge:
                 lower_position=-1.0, upper_position=1.0, maximum_speed=1.0
             ),
         )
-        world.add_degree_of_freedom(degree_of_freedom)
+        world.add_degree_of_freedom(dof=degree_of_freedom)
         hinge = ScrewAxisConnection(
             name=PrefixedName(name="hinge"),
             parent=root,

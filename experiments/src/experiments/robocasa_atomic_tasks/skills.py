@@ -1627,11 +1627,11 @@ class BodyContacts:
             ``others``.
         """
         names = synchronizer.element_names
-        names_of_the_others = {names.of(other) for other in others}
+        names_of_the_others = {names.element_name(entity=other) for other in others}
         return any(
             names_of_the_others
             & synchronizer.simulator.get_contact_bodies(
-                body_name=names.of(body), including_children=False
+                body_name=names.element_name(entity=body), including_children=False
             ).result
             for body in bodies
         )

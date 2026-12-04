@@ -588,14 +588,14 @@ def physically_simulated_slider_context(stationary_block_context):
             name=PrefixedName(name="slider_box"),
             collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.1, y=0.1, z=0.1))]),
         )
-        world.add_body(slider_box)
+        world.add_body(body=slider_box)
         degree_of_freedom = DegreeOfFreedom(
             name=PrefixedName(name="slider"),
             limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                 lower_position=0.0, upper_position=0.5, maximum_speed=0.2
             ),
         )
-        world.add_degree_of_freedom(degree_of_freedom)
+        world.add_degree_of_freedom(dof=degree_of_freedom)
         slider = ScrewAxisConnection(
             name=PrefixedName(name="slider"),
             parent=world.root,
