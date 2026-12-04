@@ -60,6 +60,9 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_g
     GroundingMode,
     RelationalGrounding,
 )
+from krrood.probabilistic_models.probabilistic_circuit.relational.markov_chain import (
+    PartClassChain,
+)
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
 )
@@ -275,6 +278,23 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
         )
 
 
+@dataclass(kw_only=True)
+class OrderedDistributionTemplate(ExchangeableDistributionTemplate):
+    """
+    The fitted templates of an ordered relation, such as a list, with a chain over the
+    concrete classes of its parts that gives the probability of every order of them.
+
+    Given the classes of the parts in order, their attributes stay exchangeable: the
+    template of a part depends on its class, never on its position.
+    """
+
+    part_class_chain: PartClassChain
+    """
+    The chain over the classes of the parts, fitted on their order in every training
+    instance.
+    """
+
+
 @dataclass
 class RelationalProbabilisticCircuit:
     """
@@ -370,8 +390,8 @@ class RelationalProbabilisticCircuit:
         :param instances: Training instances to extract features from.
         :param dataframe_from_parent: Pre-built dataframe from a parent fit call, or
             ``None``.
-        :param relations: The exchangeable relations of the instances, whose counts are
-            each a column of their own.
+        :param relations: The exchangeable relations of the instances, whose counts of
+            part classes and of successions of them are each a column of their own.
         :return: A preprocessed, column-sorted dataframe ready for JPT training.
         """
         if dataframe_from_parent is not None:
@@ -380,9 +400,15 @@ class RelationalProbabilisticCircuit:
         dataframe = feature_extractor.preprocess_dataframe(df=dataframe)
         for relation in relations:
             counts = pd.DataFrame(
-                [relation.counts_in(instance=instance) for instance in instances],
+                [
+                    {
+                        **relation.counts_in(instance=instance),
+                        **relation.transition_counts_in(instance=instance),
+                    }
+                    for instance in instances
+                ],
                 index=dataframe.index,
-                columns=relation.count_names,
+                columns=relation.count_names + relation.transition_count_names,
             )
             dataframe = pd.concat([dataframe, counts], axis=1)
         return dataframe.sort_index(axis=1)
@@ -543,7 +569,9 @@ class RelationalProbabilisticCircuit:
         Fit an :class:`ExchangeableDistributionTemplate` for one exchangeable part: one
         :class:`RelationalProbabilisticCircuit` per concrete class of its parts, on
         their attributes and the parent's aggregation statistics, which are the latent
-        variables all of them share.
+        variables all of them share. An ordered relation gets an
+        :class:`OrderedDistributionTemplate`, which also learns the order of the
+        classes.
 
         :param relation: The relation whose parts are used to fit the template.
         :param instances: Training instances whose children are used to fit the
@@ -588,10 +616,23 @@ class RelationalProbabilisticCircuit:
                     part_circuit_type,
                 )
             part_class_templates.append(part_class_template)
-        return ExchangeableDistributionTemplate(
+        if not relation.is_ordered:
+            return ExchangeableDistributionTemplate(
+                relation=relation,
+                part_class_templates=part_class_templates,
+                latent_variables=latent_variables,
+            )
+        return OrderedDistributionTemplate(
             relation=relation,
             part_class_templates=part_class_templates,
             latent_variables=latent_variables,
+            part_class_chain=PartClassChain.from_sequences(
+                sequences=[
+                    relation.part_classes_in(instance=instance)
+                    for instance in instances
+                ],
+                part_classes=relation.part_classes,
+            ),
         )
 
     @staticmethod
