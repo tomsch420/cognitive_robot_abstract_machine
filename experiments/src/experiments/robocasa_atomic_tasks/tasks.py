@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -205,9 +206,35 @@ class JointGoalTask(RoboCasaAtomicTask, ABC):
         :return: The joints to move, in the order they are moved.
         """
 
+    full_scale_goal_distance: float | None = None
+    """
+    The distance to the part a joint moves from which on the robot keeps the configured
+    buffer zones from the kitchen while moving that joint, in metres, see
+    :meth:`RoboCasaEpisode.buffer_zones_scaled_towards`; ``None`` keeps them in full.
+    """
+
     def solve(self, episode: RoboCasaEpisode) -> None:
         for goal in self.joint_goals(episode):
-            episode.operate(goal.joint_name, goal.world_position)
+            with self.buffer_zones_scaled_towards_the_part_moved(
+                episode=episode, goal=goal
+            ):
+                episode.operate(goal.joint_name, goal.world_position)
+
+    def buffer_zones_scaled_towards_the_part_moved(
+        self, *, episode: RoboCasaEpisode, goal: JointGoal
+    ) -> AbstractContextManager[None]:
+        """
+        :param episode: The episode the task is performed in.
+        :param goal: The joint moved within the context.
+        :return: A context scaling the buffer zones towards the part `goal`'s joint
+            moves by :attr:`full_scale_goal_distance`, or leaving them as they are.
+        """
+        if self.full_scale_goal_distance is None:
+            return nullcontext()
+        return episode.buffer_zones_scaled_towards(
+            goal=episode.joints.part_moved_by(goal.joint_name).root,
+            full_scale_goal_distance=self.full_scale_goal_distance,
+        )
 
 
 @dataclass

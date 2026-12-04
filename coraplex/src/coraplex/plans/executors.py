@@ -64,6 +64,7 @@ from giskardpy.motion_statechart.exceptions import (
     NoProgressError,
 )
 from giskardpy.motion_statechart.tasks.collision_avoidance import (
+    BufferZoneScaling,
     ExternalCollisionAvoidance,
     SelfCollisionAvoidance,
 )
@@ -156,6 +157,13 @@ class PlanExecutor(Executor, ABC):
     collision_avoidance: bool = field(default=False, kw_only=True)
     """
     Whether the robot avoids colliding with its surroundings and with itself.
+    """
+
+    buffer_zone_scaling: BufferZoneScaling | None = field(default=None, kw_only=True)
+    """
+    How the buffer zones the robot keeps from its surroundings are scaled by the
+    distance to a goal while :attr:`collision_avoidance` holds; ``None`` keeps the
+    configured buffer zones.
     """
 
     debug: bool = field(default=False, kw_only=True)
@@ -265,7 +273,11 @@ class PlanExecutor(Executor, ABC):
         self.plan_nodes = list(statechart.top_level_nodes)
         if self.collision_avoidance:
             robot = self.context.require_extension(extension_type=RobotAccess).robot
-            statechart.add_node(node=ExternalCollisionAvoidance(robot=robot))
+            statechart.add_node(
+                node=ExternalCollisionAvoidance(
+                    robot=robot, buffer_zone_scaling=self.buffer_zone_scaling
+                )
+            )
             statechart.add_node(node=SelfCollisionAvoidance(robot=robot))
         self._add_end_of_plan(statechart=statechart)
         self._add_stall_detection(statechart=statechart)

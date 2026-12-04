@@ -42,6 +42,10 @@ from cramph.context import StatechartContext
 from cramph.executor import ExecutorExtension
 from cramph.node import StatechartNode
 from cramph.statechart import Statechart
+from giskardpy.motion_statechart.tasks.collision_avoidance import (
+    BufferZoneScaling,
+    LinearBufferZoneScaling,
+)
 from experiments.robocasa_atomic_tasks.exceptions import (
     JointNotPushedToItsEnd,
     NoPlacementSpot,
@@ -101,6 +105,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
 )
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
 )
 from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
@@ -190,6 +195,15 @@ class RoboCasaEpisode:
     """
     Whether the robot avoids colliding with the kitchen and with itself while moving, as
     :meth:`executed` sets it.
+    """
+
+    buffer_zone_scaling: BufferZoneScaling | None = field(
+        default=None, init=False, repr=False
+    )
+    """
+    How the buffer zones the robot keeps from the kitchen are scaled by the distance to
+    a goal while plans run, as :meth:`buffer_zones_scaled_towards` sets it; ``None``
+    keeps the configured buffer zones.
     """
 
     executor_extensions: list[ExecutorExtension] = field(
@@ -404,12 +418,14 @@ class RoboCasaEpisode:
             return KinematicallySimulatedPlanExecutor(
                 context=context,
                 collision_avoidance=self.collision_avoidance,
+                buffer_zone_scaling=self.buffer_zone_scaling,
                 extensions=list(self.executor_extensions),
             )
         return PhysicallySimulatedPlanExecutor(
             context=context,
             simulation=self.simulation,
             collision_avoidance=self.collision_avoidance,
+            buffer_zone_scaling=self.buffer_zone_scaling,
             extensions=list(self.executor_extensions),
             plan_adaptations=list(self.plan_adaptations),
             leaves_the_environment_to_the_physics=self.leaves_the_environment_to_the_physics,
@@ -604,6 +620,28 @@ class RoboCasaEpisode:
         finally:
             self.simulation.stop_simulation()
             self.simulation = None
+
+    @contextmanager
+    def buffer_zones_scaled_towards(
+        self, *, goal: Body, full_scale_goal_distance: float
+    ) -> Iterator[None]:
+        """
+        Within the context, scale the buffer zones the robot keeps from the kitchen
+        linearly by the distance of each contact to the origin of `goal`, see
+        :class:`LinearBufferZoneScaling`, so the robot may come close to `goal`.
+
+        :param goal: The body whose origin the buffer zones shrink towards.
+        :param full_scale_goal_distance: The distance to `goal` from which on the
+            configured buffer zones apply in full, in metres.
+        """
+        self.buffer_zone_scaling = LinearBufferZoneScaling(
+            goal_point=Point3Dimensional(reference_frame=goal),
+            full_scale_goal_distance=full_scale_goal_distance,
+        )
+        try:
+            yield
+        finally:
+            self.buffer_zone_scaling = None
 
     def start_physical_simulation(
         self,
