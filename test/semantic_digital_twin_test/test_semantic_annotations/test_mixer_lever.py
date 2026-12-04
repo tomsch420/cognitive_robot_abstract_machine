@@ -57,10 +57,10 @@ class MixerTap:
 def mixer_tap() -> MixerTap:
     world = World()
     with world.modify_world():
-        tap = Body(name=PrefixedName("tap"))
-        world.add_kinematic_structure_entity(tap)
-        swivel_body = Body(name=PrefixedName("swivel"))
-        lever_body = Body(name=PrefixedName("lever"))
+        tap = Body(name=PrefixedName(name="tap"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=tap)
+        swivel_body = Body(name=PrefixedName(name="swivel"))
+        lever_body = Body(name=PrefixedName(name="lever"))
         swivel = ScrewAxisConnection.create_with_dofs(
             world=world,
             parent=tap,
@@ -72,7 +72,7 @@ def mixer_tap() -> MixerTap:
                 lower_position=-0.785, upper_position=0.785, maximum_speed=1.0
             ),
         )
-        world.add_connection(swivel)
+        world.add_connection(connection=swivel)
         hinge = ScrewAxisConnection.create_with_dofs(
             world=world,
             parent=swivel_body,
@@ -84,9 +84,9 @@ def mixer_tap() -> MixerTap:
                 lower_position=0.0, upper_position=0.5, maximum_speed=1.0
             ),
         )
-        world.add_connection(hinge)
+        world.add_connection(connection=hinge)
         lever = MixerLever(root=lever_body, hot_side=LimitSide.UPPER)
-        world.add_semantic_annotation(lever)
+        world.add_semantic_annotation(semantic_annotation=lever)
     return MixerTap(lever=lever, hinge=hinge, swivel=swivel)
 
 
@@ -111,11 +111,11 @@ def test_the_water_runs_hottest_at_the_hot_side_of_the_swivel(mixer_tap):
 def test_a_lever_fixed_in_place_is_not_a_mixer_lever():
     world = World()
     with world.modify_world():
-        tap = Body(name=PrefixedName("tap"))
-        lever_body = Body(name=PrefixedName("lever"))
-        world.add_kinematic_structure_entity(tap)
+        tap = Body(name=PrefixedName(name="tap"))
+        lever_body = Body(name=PrefixedName(name="lever"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=tap)
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=tap,
                 child=lever_body,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
@@ -124,7 +124,7 @@ def test_a_lever_fixed_in_place_is_not_a_mixer_lever():
             )
         )
         lever = MixerLever(root=lever_body, hot_side=LimitSide.UPPER)
-        world.add_semantic_annotation(lever)
+        world.add_semantic_annotation(semantic_annotation=lever)
 
     with pytest.raises(NotAMixerLever):
         lever.flow_joint
@@ -142,5 +142,5 @@ def test_the_opposite_side_of_a_range_is_the_other_one(side):
 def test_each_side_of_a_range_is_at_its_own_limit(mixer_tap):
     limits = mixer_tap.swivel.dof.limits
 
-    assert LimitSide.LOWER.position_in(limits) == limits.lower.position
-    assert LimitSide.UPPER.position_in(limits) == limits.upper.position
+    assert LimitSide.LOWER.position_in(limits=limits) == limits.lower.position
+    assert LimitSide.UPPER.position_in(limits=limits) == limits.upper.position

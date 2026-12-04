@@ -230,7 +230,9 @@ class PickUpParameterSpace:
             ),
         )
         conditions.extend(
-            grasp_strategy.conditions(parameters.grasp, graspable.grasped_part())
+            grasp_strategy.conditions(
+                grasp=parameters.grasp, graspable=graspable.grasped_part()
+            )
         )
         return parameters.where(*conditions)
 

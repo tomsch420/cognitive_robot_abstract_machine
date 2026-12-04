@@ -68,7 +68,7 @@ def milk_circuit(milk_scene):
         task_of(milk_scene), synthetic_attempts(milk_scene, 200)
     )
     part = milk_scene.graspable.grasped_part()
-    statement = part.grasp_strategy.statement(part)
+    statement = part.grasp_strategy.statement(graspable=part)
     return model.model_registry().get_model(
         parameters=UnderspecifiedParameters(statement=statement)
     )

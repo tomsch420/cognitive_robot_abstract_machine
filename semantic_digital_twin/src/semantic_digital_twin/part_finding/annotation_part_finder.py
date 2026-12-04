@@ -25,7 +25,7 @@ from semantic_digital_twin.semantic_annotations.part_whole.relationship import (
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AnnotationPartFinder:
     """
     Gives an annotation with a root body the parts its part-whole relationships call for
@@ -83,17 +83,23 @@ class AnnotationPartFinder:
         shapes = whole.root.visual or whole.root.collision
         if not missing or not shapes:
             return []
-        query = PartQuery.from_mesh(shapes.combined_mesh, type(whole), missing)
+        query = PartQuery.from_mesh(
+            mesh=shapes.combined_mesh,
+            whole_type=type(whole),
+            relationship_names=missing,
+        )
         parts = []
-        for located in self._most_likely_first(query, self.locator.locate(query)):
-            part = self._add(whole, query, located)
+        for located in self._most_likely_first(
+            query=query, located_parts=self.locator.locate(query=query)
+        ):
+            part = self._add(whole=whole, query=query, located=located)
             if part is not None:
                 parts.append(part)
         return parts
 
     @staticmethod
     def _most_likely_first(
-        query: PartQuery, located_parts: list[LocatedPart]
+        *, query: PartQuery, located_parts: list[LocatedPart]
     ) -> list[LocatedPart]:
         """
         :param query: The query the parts were located for.
@@ -111,7 +117,7 @@ class AnnotationPartFinder:
         )
 
     def _add(
-        self, whole: HasParts, query: PartQuery, located: LocatedPart
+        self, *, whole: HasParts, query: PartQuery, located: LocatedPart
     ) -> HasRootBody | None:
         """
         :param whole: The annotation the part was located in.

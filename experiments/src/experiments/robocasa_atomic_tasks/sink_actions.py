@@ -127,12 +127,16 @@ class JointReading:
         :return: Where the joint stands.
         """
         synchronizer = next(
-            iter(MujocoSynchronizer.all_callbacks_of_this_type_from_world(self.world)),
+            iter(
+                MujocoSynchronizer.all_callbacks_of_this_type_from_world(
+                    world=self.world
+                )
+            ),
             None,
         )
         if synchronizer is None:
             return joint.position
-        return synchronizer.simulated_position(joint)
+        return synchronizer.simulated_position(connection=joint)
 
 
 @dataclass
@@ -566,7 +570,9 @@ class HasASinkBasin(StatechartNode, ABC):
         """
         :return: The bodies with collision of the sink, the basin and those below it.
         """
-        branch = set(self.world.get_kinematic_structure_entities_of_branch(self.basin))
+        branch = set(
+            self.world.get_kinematic_structure_entities_of_branch(root=self.basin)
+        )
         return [body for body in self.world.bodies_with_collision if body in branch]
 
 
@@ -851,8 +857,12 @@ class LiftAnObjectOutOfTheSinkAction(HasASinkBasin, HasGraspApproach, HasPrecond
             end_effector=gripper,
             grasp_candidate=self.grasp,
         )
-        world_T_pre_grasp = world.transform(poses.pre_grasp, world.root)
-        world_T_grasp = world.transform(poses.grasp, world.root)
+        world_T_pre_grasp = world.transform(
+            spatial_object=poses.pre_grasp, target_frame=world.root
+        )
+        world_T_grasp = world.transform(
+            spatial_object=poses.grasp, target_frame=world.root
+        )
         world_T_exit = world_T_grasp.to_coordinate_change().to_np().copy()
         world_T_exit[2, 3] = max(
             world_T_exit[2, 3],
@@ -1224,7 +1234,7 @@ class JointPositionBound(EndedByOwner, StatechartNode, ABC):
 
     def on_tick(self) -> ObservationStateValue | None:
         world = self.context.world
-        joint = world.get_connection_by_name(self.joint.name)
+        joint = world.get_connection_by_name(name=self.joint.name)
         if self.is_on_the_side_observed(JointReading(world).position(joint)):
             return ObservationStateValue.TRUE
         return ObservationStateValue.FALSE
@@ -2153,7 +2163,9 @@ class TurnOnTheFaucetWithAFingerAction(FaucetMovedWithAFingerAction):
             self.create_navigation_in_front_of_the_handle(),
             MoveTorsoAction(torso_state=self.torso_state),
             SetGripperAction(
-                gripper_configuration=gripper.default_configuration(GripperState.OPEN)
+                gripper_configuration=gripper.default_configuration(
+                    state_type=GripperState.OPEN
+                )
             ),
             a(PutAFingerBesideTheFaucetHandleAction)(
                 arm=self.arm,
@@ -2253,7 +2265,9 @@ class TurnOffTheFaucetWithAFingerAction(FaucetMovedWithAFingerAction):
         return [
             self.create_navigation_in_front_of_the_handle(),
             SetGripperAction(
-                gripper_configuration=gripper.default_configuration(GripperState.OPEN)
+                gripper_configuration=gripper.default_configuration(
+                    state_type=GripperState.OPEN
+                )
             ),
             a(PutTheLowerFingerBesideTheLeverBarAction)(
                 arm=self.arm,
@@ -2459,7 +2473,9 @@ class TurnTheWaterHotWithAFingerAction(SwingsTheFaucetLeverWithTheBase):
         return [
             self.create_navigation_in_front_of_the_handle(),
             SetGripperAction(
-                gripper_configuration=gripper.default_configuration(GripperState.OPEN)
+                gripper_configuration=gripper.default_configuration(
+                    state_type=GripperState.OPEN
+                )
             ),
             a(PutTheLowerFingerBehindTheLeverBarAction)(
                 arm=self.arm,
@@ -2583,7 +2599,9 @@ class TurnTheWaterColdWithAFingerAction(SwingsTheFaucetLeverWithTheBase):
         return [
             self.create_navigation_in_front_of_the_handle(),
             SetGripperAction(
-                gripper_configuration=gripper.default_configuration(GripperState.OPEN)
+                gripper_configuration=gripper.default_configuration(
+                    state_type=GripperState.OPEN
+                )
             ),
             Deferred(
                 name="point the hand at the lever",
@@ -2955,8 +2973,8 @@ class TurnTheSpoutWithTheGripperAction(WorksAtTheSink):
         ).in_reference_frame(self.world.root)
         world_T_tool = (
             self.world.transform(
-                gripper.tool_frame_goal_for_grasp(grasp_pose=frame.pose),
-                self.world.root,
+                spatial_object=gripper.tool_frame_goal_for_grasp(grasp_pose=frame.pose),
+                target_frame=self.world.root,
             )
             .to_coordinate_change()
             .to_np()

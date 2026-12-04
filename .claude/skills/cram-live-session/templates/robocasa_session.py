@@ -1,3 +1,8 @@
+"""
+Template of a live session: the PandaOmron in a RoboCasa task, driven one action at a
+time in a physical simulation.
+"""
+
 # %% cell setup: a RoboCasa task with the PandaOmron in physics, its goal checked after every cell
 # `live_kernel.py start --task NAME --seed N --live-port P` defines the three names first
 from __future__ import annotations

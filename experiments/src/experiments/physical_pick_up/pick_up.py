@@ -267,7 +267,9 @@ class PhysicalPickUp:
         steps = Sequence(
             nodes=[
                 JointPositionList(
-                    goal_state=gripper.get_joint_state_by_type(GripperState.OPEN),
+                    goal_state=gripper.get_joint_state_by_type(
+                        state_type=GripperState.OPEN
+                    ),
                     name=PickUpStep.OPEN_GRIPPER,
                 ),
                 self._move_tool_frame(
@@ -279,7 +281,9 @@ class PhysicalPickUp:
                     PickUpStep.REACH_GRASP, 0.0, self.contact_reference_velocity
                 ),
                 JointPositionList(
-                    goal_state=gripper.get_joint_state_by_type(GripperState.CLOSE),
+                    goal_state=gripper.get_joint_state_by_type(
+                        state_type=GripperState.CLOSE
+                    ),
                     name=PickUpStep.CLOSE_GRIPPER,
                     max_velocity=self.closing_velocity,
                 ),
@@ -316,7 +320,9 @@ class PhysicalPickUp:
             fixed in the world, so that it stays put when the object moves.
         """
         world = self.robot._world
-        world_T_grasp = world.transform(self.grasp.grasp_pose, world.root).to_np()
+        world_T_grasp = world.transform(
+            spatial_object=self.grasp.grasp_pose, target_frame=world.root
+        ).to_np()
         world_T_grasp[2, 3] += height
         return HomogeneousTransformationMatrix3Dimensional(
             world_T_grasp, reference_frame=world.root

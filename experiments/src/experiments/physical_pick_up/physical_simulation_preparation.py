@@ -90,7 +90,7 @@ class PhysicalSimulationPreparation(ABC):
                 continue
             repaired = np.where(values == largest, smallest + middle, values)
             body.inertial.inertia = InertiaTensor.from_principal_moments_and_axes(
-                PrincipalMoments.from_values(*repaired), axes
+                moments=PrincipalMoments.from_values(*repaired), axes=axes
             )
 
     def _bodies_with_inertia(self) -> List[Body]:
@@ -113,7 +113,7 @@ class PhysicalSimulationPreparation(ABC):
             for actuator in list(world.actuators):
                 if prepared_degrees_of_freedom.isdisjoint(actuator.dofs):
                     continue
-                world.remove_actuator(actuator)
+                world.remove_actuator(actuator=actuator)
             for connection, servo in servos_by_connection.items():
                 connection.dynamics = servo.dynamics
                 degree_of_freedom = connection.raw_dof
@@ -124,13 +124,13 @@ class PhysicalSimulationPreparation(ABC):
                 self._limit_continuous_joint(connection)
                 actuator = PositionServo(
                     name=PrefixedName(
-                        f"{degree_of_freedom.name.name}_servo",
+                        name=f"{degree_of_freedom.name.name}_servo",
                         prefix=degree_of_freedom.name.prefix,
                     ),
                     gains=servo.gains,
                 )
-                actuator.add_dof(degree_of_freedom)
-                world.add_actuator(actuator)
+                actuator.add_dof(dof=degree_of_freedom)
+                world.add_actuator(actuator=actuator)
 
     def _limit_continuous_joint(self, connection: ActiveConnection1DOF) -> None:
         """
@@ -144,10 +144,16 @@ class PhysicalSimulationPreparation(ABC):
             return
         degree_of_freedom._overwrite_dof_limits(
             new_lower_limits=DerivativeMap(
-                -self.continuous_joint_position_limit, None, None, None
+                position=-self.continuous_joint_position_limit,
+                velocity=None,
+                acceleration=None,
+                jerk=None,
             ),
             new_upper_limits=DerivativeMap(
-                self.continuous_joint_position_limit, None, None, None
+                position=self.continuous_joint_position_limit,
+                velocity=None,
+                acceleration=None,
+                jerk=None,
             ),
         )
 
@@ -157,9 +163,13 @@ class PhysicalSimulationPreparation(ABC):
         the real robot do.
         """
         for body in self.robot.bodies:
-            compensation = body.get_simulator_property_of_type(GravityCompensation)
+            compensation = body.get_simulator_property_of_type(
+                property_type=GravityCompensation
+            )
             if compensation is None:
-                body.add_simulator_property(GravityCompensation(fraction=1.0))
+                body.add_simulator_property(
+                    simulator_property=GravityCompensation(fraction=1.0)
+                )
                 continue
             compensation.fraction = 1.0
 
@@ -232,7 +242,9 @@ class PR2PhysicalSimulationPreparation(PhysicalSimulationPreparation):
             servos.update(
                 {connection: self.arm_servo for connection in arm.active_connections}
             )
-            open_gripper = arm.end_effector.get_joint_state_by_type(GripperState.OPEN)
+            open_gripper = arm.end_effector.get_joint_state_by_type(
+                state_type=GripperState.OPEN
+            )
             servos.update(
                 {
                     connection: self.finger_servo

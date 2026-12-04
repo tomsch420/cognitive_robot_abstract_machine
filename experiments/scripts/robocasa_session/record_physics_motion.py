@@ -80,26 +80,26 @@ class RecordingPacer(SteppedSimulationPacer):
 
 world = World()
 with world.modify_world():
-    root = Body(name=PrefixedName("map"))
-    world.add_kinematic_structure_entity(root)
-    floor = Body(name=PrefixedName("floor_tiles"))
+    root = Body(name=PrefixedName(name="map"))
+    world.add_kinematic_structure_entity(kinematic_structure_entity=root)
+    floor = Body(name=PrefixedName(name="floor_tiles"))
     floor.visual = ShapeCollection(
-        [
+        shapes=[
             Box(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     z=-0.005, reference_frame=floor
                 ),
-                scale=Scale(8.0, 8.0, 0.01),
+                scale=Scale(x=8.0, y=8.0, z=0.01),
                 color=Color(0.55, 0.6, 0.65, 1.0),
             )
         ],
         reference_frame=floor,
     )
-    world.add_kinematic_structure_entity(floor)
-    world.add_connection(FixedConnection(parent=root, child=floor))
-robot = RobotSpecification(PR2).spawn(world)
+    world.add_kinematic_structure_entity(kinematic_structure_entity=floor)
+    world.add_connection(connection=FixedConnection(parent=root, child=floor))
+robot = RobotSpecification(semantic_annotation_type=PR2).spawn(world)
 for arm in robot.all_arms:
-    arm.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
+    arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(world=world)
 world.notify_state_change()
 
 simulation = MujocoSim(world=world, headless=True)
@@ -156,7 +156,7 @@ try:
             ),
         ),
         JointPositionList(
-            goal_state=robot.torso.get_joint_state_by_type(TorsoState.HIGH)
+            goal_state=robot.torso.get_joint_state_by_type(state_type=TorsoState.HIGH)
         ),
     )
     perform(
@@ -170,7 +170,9 @@ try:
     perform(
         "park",
         JointPositionList(
-            goal_state=robot.right_arm.get_joint_state_by_type(StaticJointState.PARK)
+            goal_state=robot.right_arm.get_joint_state_by_type(
+                state_type=StaticJointState.PARK
+            )
         ),
     )
 finally:

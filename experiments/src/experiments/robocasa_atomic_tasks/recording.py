@@ -66,7 +66,7 @@ class PoseRecorder(StateChangeCallback):
         world = self._world
         poses = np.stack(
             [
-                world.compute_forward_kinematics_np(world.root, body)
+                world.compute_forward_kinematics_np(root=world.root, tip=body)
                 for body in self.bodies
             ]
         ).astype(np.float32)
@@ -205,14 +205,16 @@ class RobotViewVideo:
 
     def __post_init__(self) -> None:
         world = self.world
-        movable = set(world.get_kinematic_structure_entities_of_branch(self.robot.root))
+        movable = set(
+            world.get_kinematic_structure_entities_of_branch(root=self.robot.root)
+        )
         for connection in world.connections:
             if isinstance(connection, FixedConnection) or connection.child in movable:
                 continue
             movable.add(connection.child)
             movable.update(
                 world.compute_descendent_child_kinematic_structure_entities(
-                    connection.child
+                    kinematic_structure_entity=connection.child
                 )
             )
         hidden = set(self.hidden_bodies)
@@ -314,14 +316,14 @@ class RobotViewVideo:
             is driven or collides, and :attr:`hidden_bodies` show nothing.
         """
         replay = self.start_world
-        bodies = [replay.get_body_by_name(body.name) for body in self.shown_bodies]
+        bodies = [replay.get_body_by_name(name=body.name) for body in self.shown_bodies]
         with replay.modify_world():
             for actuator in list(replay.actuators):
-                replay.remove_actuator(actuator)
+                replay.remove_actuator(actuator=actuator)
             for body in bodies:
-                replay.remove_connection(body.parent_connection)
+                replay.remove_connection(connection=body.parent_connection)
                 replay.add_connection(
-                    Connection6DoF.create_with_dofs(
+                    connection=Connection6DoF.create_with_dofs(
                         world=replay, parent=replay.root, child=body
                     )
                 )
@@ -331,15 +333,17 @@ class RobotViewVideo:
             if not isinstance(connection, (FixedConnection, Connection6DoF))
         ]
         transforms = [
-            replay.compute_forward_kinematics(connection.parent, connection.child)
+            replay.compute_forward_kinematics(
+                root=connection.parent, tip=connection.child
+            )
             for connection in frozen
         ]
         with replay.modify_world():
             for connection, transform in zip(frozen, transforms):
                 parent, child = connection.parent, connection.child
-                replay.remove_connection(connection)
+                replay.remove_connection(connection=connection)
                 replay.add_connection(
-                    FixedConnection(
+                    connection=FixedConnection(
                         parent=parent,
                         child=child,
                         parent_T_connection_expression=transform,
@@ -348,7 +352,7 @@ class RobotViewVideo:
         for body in replay.bodies:
             body.collision.shapes.clear()
         for body in self.hidden_bodies:
-            replay.get_body_by_name(body.name).visual.shapes.clear()
+            replay.get_body_by_name(name=body.name).visual.shapes.clear()
         return replay
 
     @staticmethod

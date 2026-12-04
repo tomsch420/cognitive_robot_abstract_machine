@@ -103,7 +103,7 @@ def recorded_attempt(
         of two moments of one degree of freedom.
     """
     graspable = episode.graspable(kitchen.task.picked_object)
-    [grasp] = draw_grasps(GraspFromAnySide().statement(graspable), 1)
+    [grasp] = draw_grasps(GraspFromAnySide().statement(graspable=graspable), 1)
     grasp.result = GraspResult(
         object_raised=True,
         motion_completed=True,

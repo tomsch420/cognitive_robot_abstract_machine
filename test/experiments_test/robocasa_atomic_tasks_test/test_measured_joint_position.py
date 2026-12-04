@@ -66,29 +66,29 @@ class DoorOnAHinge:
 def door_on_a_hinge() -> DoorOnAHinge:
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("root"))
+        root = Body(name=PrefixedName(name="root"))
         world.add_body(root)
-        door = Body(name=PrefixedName("door"))
+        door = Body(name=PrefixedName(name="door"))
         door.collision = ShapeCollection(
-            [
+            shapes=[
                 Box(
                     origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                         x=0.1, reference_frame=door
                     ),
-                    scale=Scale(0.2, 0.02, 0.02),
+                    scale=Scale(x=0.2, y=0.02, z=0.02),
                 )
             ],
             reference_frame=door,
         )
         degree_of_freedom = DegreeOfFreedom(
-            name=PrefixedName("hinge"),
+            name=PrefixedName(name="hinge"),
             limits=DegreeOfFreedomLimits.from_position_range_and_speed(
                 lower_position=-1.0, upper_position=1.0, maximum_speed=1.0
             ),
         )
         world.add_degree_of_freedom(degree_of_freedom)
         hinge = ScrewAxisConnection(
-            name=PrefixedName("hinge"),
+            name=PrefixedName(name="hinge"),
             parent=root,
             child=door,
             screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
@@ -96,7 +96,7 @@ def door_on_a_hinge() -> DoorOnAHinge:
             ),
             raw_dof=degree_of_freedom,
         )
-        world.add_connection(hinge)
+        world.add_connection(connection=hinge)
     return DoorOnAHinge(world=world, hinge=hinge)
 
 
@@ -120,7 +120,9 @@ def observation_after_driving_the_hinge(
     world = door_on_a_hinge.world
     goal = MeasuredJointPosition(
         name="hinge goal",
-        goal_state=JointState.from_mapping({door_on_a_hinge.hinge: goal_position}),
+        goal_state=JointState.from_mapping(
+            mapping={door_on_a_hinge.hinge: goal_position}
+        ),
     )
     simulation = MujocoSim(world=world, headless=True)
     simulation.start_stepped_simulation()
@@ -138,7 +140,7 @@ def observation_after_driving_the_hinge(
         statechart.add_node(node=goal)
         executor.compile(statechart=statechart)
         connections = [door_on_a_hinge.hinge] if left_to_the_physics else []
-        with simulation.synchronizer.leave_to_the_physics(connections):
+        with simulation.synchronizer.leave_to_the_physics(connections=connections):
             for _ in range(ticks):
                 executor.tick()
             observation = goal.observation_state

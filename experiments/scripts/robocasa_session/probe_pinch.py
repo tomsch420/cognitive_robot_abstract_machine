@@ -23,17 +23,19 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 world = World()
 with world.modify_world():
-    world.add_kinematic_structure_entity(Body(name=PrefixedName("floor")))
-pr2 = RobotSpecification(PR2).spawn(world)
+    world.add_kinematic_structure_entity(
+        kinematic_structure_entity=Body(name=PrefixedName(name="floor"))
+    )
+pr2 = RobotSpecification(semantic_annotation_type=PR2).spawn(world)
 gripper = pr2.right_arm.end_effector
-gripper.get_joint_state_by_type(GripperState.OPEN).apply_to(world)
+gripper.get_joint_state_by_type(state_type=GripperState.OPEN).apply_to(world=world)
 world.notify_state_change()
 tool = gripper.tool_frame.global_pose.to_np()
-box = Body(name=PrefixedName("pinched_box"))
+box = Body(name=PrefixedName(name="pinched_box"))
 box.collision = ShapeCollection(
-    [
+    shapes=[
         Box(
-            scale=Scale(0.03, 0.04, 0.03),
+            scale=Scale(x=0.03, y=0.04, z=0.03),
             origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 reference_frame=box
             ),
@@ -42,7 +44,7 @@ box.collision = ShapeCollection(
 )
 with world.modify_world():
     world.add_connection(
-        FixedConnection(
+        connection=FixedConnection(
             parent=world.root,
             child=box,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
@@ -60,9 +62,9 @@ simulation = MujocoSim(
 )
 simulation.start_stepped_simulation()
 model, data = simulation.simulator._mj_model, simulation.simulator._mj_data
-gripper.get_joint_state_by_type(GripperState.CLOSE).apply_to(world)
+gripper.get_joint_state_by_type(state_type=GripperState.CLOSE).apply_to(world=world)
 world.notify_state_change()
-simulation.step_simulation(timedelta(seconds=1.5))
+simulation.step_simulation(duration=timedelta(seconds=1.5))
 box_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pinched_box")
 tips = {
     mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, t.name.name): t.name.name

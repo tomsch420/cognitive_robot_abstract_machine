@@ -61,7 +61,7 @@ class RecordedPartLocator(PartLocator):
     """
 
     def locate(self, query: PartQuery) -> list[LocatedPart]:
-        key = self.cache.key(query, locator="")
+        key = self.cache.key(query=query, locator="")
         parts = self.cache.read(key)
         if parts is not None:
             return parts

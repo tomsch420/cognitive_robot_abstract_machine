@@ -58,13 +58,14 @@ def turned_box(*, scale: Scale, middle: np.ndarray, yaw: float) -> Body:
     """
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("kitchen"))
-        world.add_kinematic_structure_entity(root)
+        root = Body(name=PrefixedName(name="kitchen"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
         box = Body(
-            name=PrefixedName("box"), collision=ShapeCollection([Box(scale=scale)])
+            name=PrefixedName(name="box"),
+            collision=ShapeCollection(shapes=[Box(scale=scale)]),
         )
         world.add_connection(
-            FixedConnection(
+            connection=FixedConnection(
                 parent=root,
                 child=box,
                 parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -78,7 +79,7 @@ def turned_box(*, scale: Scale, middle: np.ndarray, yaw: float) -> Body:
 def test_a_turned_box_lies_along_its_long_side_and_across_its_narrow_side():
     yaw = 3 * np.pi / 4
     box = turned_box(
-        scale=Scale(0.17, 0.04, 0.05), middle=np.array([1.0, 2.0, 0.9]), yaw=yaw
+        scale=Scale(x=0.17, y=0.04, z=0.05), middle=np.array([1.0, 2.0, 0.9]), yaw=yaw
     )
 
     footprint = HorizontalFootprint.from_body(box)
@@ -161,17 +162,17 @@ def test_a_point_above_a_body_lies_as_far_from_it_as_above_its_top(kitchen_of_bo
 def test_a_point_between_two_shapes_of_a_body_lies_as_far_as_the_nearer_one():
     world = World()
     with world.modify_world():
-        body = Body(name=PrefixedName("two_cubes"))
-        world.add_kinematic_structure_entity(body)
+        body = Body(name=PrefixedName(name="two_cubes"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
     cube_side, gap = 0.1, 1.0
     left_centre, right_centre = -0.5 * (gap + cube_side), 0.5 * (gap + cube_side)
     body.collision = ShapeCollection(
-        [
+        shapes=[
             Box(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=centre, reference_frame=body
                 ),
-                scale=Scale(cube_side, cube_side, cube_side),
+                scale=Scale(x=cube_side, y=cube_side, z=cube_side),
             )
             for centre in (left_centre, right_centre)
         ],

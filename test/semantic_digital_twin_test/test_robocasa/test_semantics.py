@@ -53,24 +53,26 @@ ROBOCASA_RESOURCES_DIR = (
 
 def test_kitchen_appliance_resolver_resolves_known_category():
     resolver = RoboCasaKitchenApplianceResolver()
-    assert resolver.resolve("cabinet") is Cabinet
-    assert resolver.resolve("MICROWAVE") is Microwave
+    assert resolver.resolve(category="cabinet") is Cabinet
+    assert resolver.resolve(category="MICROWAVE") is Microwave
 
 
 def test_kitchen_appliance_resolver_returns_none_for_unknown_category():
     resolver = RoboCasaKitchenApplianceResolver()
-    assert resolver.resolve("paper_towel_holder") is None
+    assert resolver.resolve(category="paper_towel_holder") is None
 
 
 def test_kitchen_appliance_resolver_resolves_compound_class_name():
     resolver = RoboCasaKitchenApplianceResolver()
-    assert resolver.resolve("HingeCabinet") is Cabinet
-    assert resolver.resolve("hinge_cabinet") is Cabinet
+    assert resolver.resolve(category="HingeCabinet") is Cabinet
+    assert resolver.resolve(category="hinge_cabinet") is Cabinet
 
 
 def test_kitchen_appliance_resolver_resolves_enum_category():
     resolver = RoboCasaKitchenApplianceResolver()
-    assert resolver.resolve(RoboCasaKitchenApplianceCategory.CABINET) is Cabinet
+    assert (
+        resolver.resolve(category=RoboCasaKitchenApplianceCategory.CABINET) is Cabinet
+    )
 
 
 def test_kitchen_appliance_resolver_resolves_floor():
@@ -84,17 +86,17 @@ def test_kitchen_appliance_resolver_resolves_floor():
 
 def test_object_resolver_resolves_known_category():
     resolver = RoboCasaObjectResolver()
-    assert resolver.resolve("apple") is Apple
+    assert resolver.resolve(category="apple") is Apple
 
 
 def test_object_resolver_returns_none_for_unknown_category():
     resolver = RoboCasaObjectResolver()
-    assert resolver.resolve("blender") is None
+    assert resolver.resolve(category="blender") is None
 
 
 def test_object_resolver_resolves_enum_category():
     resolver = RoboCasaObjectResolver()
-    assert resolver.resolve(RoboCasaObjectCategory.APPLE) is Apple
+    assert resolver.resolve(category=RoboCasaObjectCategory.APPLE) is Apple
 
 
 def test_category_from_class_name_converts_upper_camel_case():
@@ -136,10 +138,10 @@ def test_mjcf_document_from_element_copy_is_parseable_by_mjcf_parser():
     )
 
     world = MJCFParser.from_xml_string(
-        _mjcf_document_from_element_copy(fixture_body)
+        xml_string=_mjcf_document_from_element_copy(fixture_body)
     ).create_world()
 
-    assert world.get_body_by_name("hinge_cabinet_main") is not None
+    assert world.get_body_by_name(name="hinge_cabinet_main") is not None
 
 
 ROBOSUITE_STYLE_GEOM_GROUPS_MJCF = """
@@ -163,9 +165,9 @@ def test_parse_robosuite_mjcf_excludes_default_group_geoms_from_visuals():
     unmodified, convention-agnostic ``MJCFParser`` alone.
     """
     world = _parse_robosuite_mjcf(
-        MJCFParser.from_xml_string(ROBOSUITE_STYLE_GEOM_GROUPS_MJCF)
+        MJCFParser.from_xml_string(xml_string=ROBOSUITE_STYLE_GEOM_GROUPS_MJCF)
     )
-    base = world.get_kinematic_structure_entity_by_name("base")
+    base = world.get_kinematic_structure_entity_by_name(name="base")
 
     visual_colors = {tuple(shape.color.to_rgba()) for shape in base.visual.shapes}
     assert (1.0, 0.0, 0.0, 1.0) not in visual_colors
@@ -192,9 +194,9 @@ def test_parse_robosuite_mjcf_excludes_transparent_region_geoms_from_visuals():
     object looks.
     """
     world = _parse_robosuite_mjcf(
-        MJCFParser.from_xml_string(ROBOSUITE_STYLE_REGION_GEOM_MJCF)
+        MJCFParser.from_xml_string(xml_string=ROBOSUITE_STYLE_REGION_GEOM_MJCF)
     )
-    base = world.get_kinematic_structure_entity_by_name("base")
+    base = world.get_kinematic_structure_entity_by_name(name="base")
 
     assert [tuple(shape.color.to_rgba()) for shape in base.visual.shapes] == [
         (0.0, 1.0, 0.0, 1.0)
@@ -222,7 +224,7 @@ def test_parse_robosuite_mjcf_gives_every_unnamed_body_a_name_of_its_own():
     body.
     """
     world = _parse_robosuite_mjcf(
-        MJCFParser.from_xml_string(ROBOSUITE_STYLE_UNNAMED_BODIES_MJCF)
+        MJCFParser.from_xml_string(xml_string=ROBOSUITE_STYLE_UNNAMED_BODIES_MJCF)
     )
 
     names = [body.name.name for body in world.bodies]
@@ -255,19 +257,21 @@ def test_a_task_object_is_annotated_where_its_shape_is():
     while the body RoboCasa moves stays the manipulated one.
     """
     world = _parse_robosuite_mjcf(
-        MJCFParser.from_xml_string(ROBOSUITE_STYLE_PAN_WITH_LIQUID_MJCF)
+        MJCFParser.from_xml_string(xml_string=ROBOSUITE_STYLE_PAN_WITH_LIQUID_MJCF)
     )
-    pan_main = world.get_kinematic_structure_entity_by_name("pan_main")
+    pan_main = world.get_kinematic_structure_entity_by_name(name="pan_main")
 
     manipulated = RoboCasaDatasetLoader()._apply_task_object_semantics(
-        world,
-        [{"name": "pan", "info": {"cat": "pan"}}],
-        {"pan": SimpleNamespace(root_body="pan_main")},
+        world=world,
+        object_configurations=[{"name": "pan", "info": {"cat": "pan"}}],
+        objects={"pan": SimpleNamespace(root_body="pan_main")},
     )
 
-    [pan] = world.get_semantic_annotations_by_type(Pan)
+    [pan] = world.get_semantic_annotations_by_type(semantic_annotation_type=Pan)
     assert manipulated == [pan_main]
-    assert pan.root in world.compute_child_kinematic_structure_entities(pan_main)
+    assert pan.root in world.compute_child_kinematic_structure_entities(
+        kinematic_structure_entity=pan_main
+    )
 
 
 def test_parse_robosuite_mjcf_keeps_default_group_geoms_collidable():
@@ -277,38 +281,42 @@ def test_parse_robosuite_mjcf_keeps_default_group_geoms_collidable():
     geoms is to still be collided with.
     """
     world = _parse_robosuite_mjcf(
-        MJCFParser.from_xml_string(ROBOSUITE_STYLE_GEOM_GROUPS_MJCF)
+        MJCFParser.from_xml_string(xml_string=ROBOSUITE_STYLE_GEOM_GROUPS_MJCF)
     )
-    base = world.get_kinematic_structure_entity_by_name("base")
+    base = world.get_kinematic_structure_entity_by_name(name="base")
 
     assert len(base.collision.shapes) == 2
 
 
 def test_attach_semantic_annotation_uses_kitchen_appliance_resolver():
     world = MJCFParser(
-        str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
+        file_path=str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
     ).create_world()
-    body = world.get_body_by_name("hinge_cabinet_main")
+    body = world.get_body_by_name(name="hinge_cabinet_main")
 
     loader = RoboCasaDatasetLoader()
-    loader._attach_semantic_annotation(world, body, "cabinet")
+    loader._attach_semantic_annotation(world=world, body=body, category="cabinet")
 
-    annotations = world.get_semantic_annotations_by_type(Cabinet)
+    annotations = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=Cabinet
+    )
     assert len(annotations) == 1
     assert annotations[0].root == body
 
 
 def test_attach_semantic_annotation_falls_back_to_natural_language():
     world = MJCFParser(
-        str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
+        file_path=str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
     ).create_world()
-    body = world.get_body_by_name("hinge_cabinet_main")
+    body = world.get_body_by_name(name="hinge_cabinet_main")
 
     loader = RoboCasaDatasetLoader()
-    loader._attach_semantic_annotation(world, body, "paper_towel_holder")
+    loader._attach_semantic_annotation(
+        world=world, body=body, category="paper_towel_holder"
+    )
 
     annotations = world.get_semantic_annotations_by_type(
-        NaturalLanguageWithTypeDescription
+        semantic_annotation_type=NaturalLanguageWithTypeDescription
     )
     assert len(annotations) == 1
     assert annotations[0].type_description == "paper_towel_holder"
@@ -316,17 +324,17 @@ def test_attach_semantic_annotation_falls_back_to_natural_language():
 
 def test_attach_semantic_annotation_attaches_door_and_handle_sub_parts():
     world = MJCFParser(
-        str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
+        file_path=str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
     ).create_world()
-    body = world.get_body_by_name("hinge_cabinet_main")
-    door_body = world.get_body_by_name("hinge_cabinet_door")
+    body = world.get_body_by_name(name="hinge_cabinet_main")
+    door_body = world.get_body_by_name(name="hinge_cabinet_door")
 
     loader = RoboCasaDatasetLoader()
-    loader._attach_semantic_annotation(world, body, "cabinet")
+    loader._attach_semantic_annotation(world=world, body=body, category="cabinet")
 
-    [cabinet] = world.get_semantic_annotations_by_type(Cabinet)
-    [door] = world.get_semantic_annotations_by_type(Door)
-    [handle] = world.get_semantic_annotations_by_type(Handle)
+    [cabinet] = world.get_semantic_annotations_by_type(semantic_annotation_type=Cabinet)
+    [door] = world.get_semantic_annotations_by_type(semantic_annotation_type=Door)
+    [handle] = world.get_semantic_annotations_by_type(semantic_annotation_type=Handle)
 
     assert door in cabinet.doors
     assert door.root.name.name == "hinge_cabinet_door"
@@ -342,17 +350,17 @@ def test_attach_semantic_annotation_attaches_door_and_handle_sub_parts():
 
 def test_find_body_returns_none_for_missing_body():
     world = MJCFParser(
-        str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
+        file_path=str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
     ).create_world()
-    assert RoboCasaDatasetLoader._find_body(world, "does_not_exist") is None
+    assert RoboCasaDatasetLoader._find_body(world=world, name="does_not_exist") is None
 
 
 def test_find_body_falls_back_to_prefix_match():
     world = MJCFParser(
-        str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
+        file_path=str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
     ).create_world()
 
-    body = RoboCasaDatasetLoader._find_body(world, "hinge_cabinet")
+    body = RoboCasaDatasetLoader._find_body(world=world, name="hinge_cabinet")
 
     assert body is not None
     assert body.name.name == "hinge_cabinet_main"
@@ -360,13 +368,15 @@ def test_find_body_falls_back_to_prefix_match():
 
 def test_apply_object_semantics_annotates_body_with_collision_not_root():
     world = MJCFParser(
-        str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
+        file_path=str(ROBOCASA_RESOURCES_DIR / "cabinet_fixture.xml")
     ).create_world()
 
     loader = RoboCasaDatasetLoader()
-    loader._apply_object_semantics(world, "cabinet")
+    loader._apply_object_semantics(world=world, category="cabinet")
 
-    annotations = world.get_semantic_annotations_by_type(Cabinet)
+    annotations = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=Cabinet
+    )
     assert len(annotations) == 1
     assert annotations[0].root.name.name == "hinge_cabinet_main"
     assert annotations[0].root != world.root
@@ -455,13 +465,17 @@ def test_attach_semantic_annotation_attaches_appliance_controls(
     The controls a RoboCasa appliance ships as bodies of their own become parts of the
     appliance's annotation, each annotated with the type of control it is.
     """
-    world = MJCFParser(str(APPLIANCE_CONTROLS_FIXTURE)).create_world()
+    world = MJCFParser(file_path=str(APPLIANCE_CONTROLS_FIXTURE)).create_world()
     loader = RoboCasaDatasetLoader()
     loader._attach_semantic_annotation(
-        world, world.get_body_by_name(appliance_body_name), category
+        world=world,
+        body=world.get_body_by_name(name=appliance_body_name),
+        category=category,
     )
 
-    [appliance] = world.get_semantic_annotations_by_type(appliance_type)
+    [appliance] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=appliance_type
+    )
     for field_name, (part_type, part_body_names) in parts.items():
         value = getattr(appliance, field_name)
         attached_parts = value if isinstance(value, list) else [value]
@@ -474,15 +488,17 @@ def test_attaching_appliance_controls_keeps_their_joints():
     Recording a control as a part of its appliance leaves the joint the control moves on
     in place.
     """
-    world = MJCFParser(str(APPLIANCE_CONTROLS_FIXTURE)).create_world()
-    toaster_body = world.get_body_by_name("toaster_main_group_main")
+    world = MJCFParser(file_path=str(APPLIANCE_CONTROLS_FIXTURE)).create_world()
+    toaster_body = world.get_body_by_name(name="toaster_main_group_main")
     loader = RoboCasaDatasetLoader()
     loader._attach_semantic_annotation(
-        world, toaster_body, RoboCasaKitchenApplianceCategory.TOASTER
+        world=world,
+        body=toaster_body,
+        category=RoboCasaKitchenApplianceCategory.TOASTER,
     )
 
-    knob_body = world.get_body_by_name("toaster_main_group_knob_doneness")
-    lever_body = world.get_body_by_name("toaster_main_group_lever")
+    knob_body = world.get_body_by_name(name="toaster_main_group_knob_doneness")
+    lever_body = world.get_body_by_name(name="toaster_main_group_lever")
     assert (
         isinstance(knob_body.parent_connection, ScrewAxisConnection)
         and knob_body.parent_connection.behaves_like_a_revolute_connection

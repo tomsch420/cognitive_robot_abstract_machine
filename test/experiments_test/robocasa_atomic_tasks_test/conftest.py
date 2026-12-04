@@ -80,9 +80,12 @@ def box_body(
     :param center: Where its centre lies.
     :return: The box's body.
     """
-    body = Body(name=PrefixedName(name), collision=ShapeCollection([Box(scale=scale)]))
+    body = Body(
+        name=PrefixedName(name=name),
+        collision=ShapeCollection(shapes=[Box(scale=scale)]),
+    )
     world.add_connection(
-        FixedConnection(
+        connection=FixedConnection(
             parent=root,
             child=body,
             parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -101,16 +104,16 @@ def kitchen_of_boxes() -> KitchenOfBoxes:
     """
     world = World()
     handle_center = np.array([1.0, 0.0, 1.0])
-    handle_scale = Scale(0.02, 0.04, 0.2)
+    handle_scale = Scale(x=0.02, y=0.04, z=0.2)
     plate_center = np.array([1.0, 0.5, 0.9])
-    plate_scale = Scale(0.3, 0.3, 0.02)
+    plate_scale = Scale(x=0.3, y=0.3, z=0.02)
     with world.modify_world():
-        root = Body(name=PrefixedName("kitchen"))
-        world.add_kinematic_structure_entity(root)
+        root = Body(name=PrefixedName(name="kitchen"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
         handle = Handle(
             root=box_body(world, root, "handle", handle_scale, handle_center)
         )
-        world.add_semantic_annotation(handle)
+        world.add_semantic_annotation(semantic_annotation=handle)
         plate = box_body(world, root, "plate", plate_scale, plate_center)
     return KitchenOfBoxes(
         world=world,

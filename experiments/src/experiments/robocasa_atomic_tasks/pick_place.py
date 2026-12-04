@@ -174,7 +174,7 @@ class PickPlaceSinkToCounter(OntoReceptacle):
             episode=episode,
             graspable=episode.graspable(self.picked_object),
             plate=episode.object_body(self.receptacle),
-            basin=episode.world.get_body_by_name(sink.root_body),
+            basin=episode.world.get_body_by_name(name=sink.root_body),
             spout=episode.joints.part_moved_by(spout_name).root,
             spout_joint=episode.joints.connection(spout_name),
         ).perform()

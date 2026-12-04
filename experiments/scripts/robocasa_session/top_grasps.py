@@ -27,8 +27,8 @@ def use_top_grasps(graspable, finger_axis_count=4, depth_below_top=0.03):
     )
     grasps = [
         GraspCandidate(
-            graspable,
-            Pose3Dimensional(
+            graspable=graspable,
+            grasp_pose=Pose3Dimensional(
                 position=position,
                 orientation=RotationMatrix.from_vectors(
                     x=Vector3Dimensional.NEGATIVE_Z(),

@@ -95,7 +95,9 @@ def tool_frame_goal_in_the_root(press: PressAction) -> np.ndarray:
     """
     world = press.arm._world
     return (
-        world.transform(press.fingertips_goal(0.1), world.root)
+        world.transform(
+            spatial_object=press.fingertips_goal(0.1), target_frame=world.root
+        )
         .to_coordinate_change()
         .to_np()
     )
@@ -158,7 +160,11 @@ def straight_tool_goal_in_the_root(step: StatechartNode) -> np.ndarray:
         else [node for node in step.nodes if isinstance(node, CartesianPoseStraight)]
     )
     world = goal.kinematic_chain.tip._world
-    return world.transform(goal.goal_pose, world.root).to_coordinate_change().to_np()
+    return (
+        world.transform(spatial_object=goal.goal_pose, target_frame=world.root)
+        .to_coordinate_change()
+        .to_np()
+    )
 
 
 def finger_withdrawal(panda_omron: PandaOmron, hold_base: bool) -> FingerWithdrawAction:
@@ -276,7 +282,9 @@ def test_letting_go_opens_the_gripper_first(letting_go: LetGoOfTheHandleAction):
     end_effector = letting_go.arm.end_effector
     assert isinstance(opening, MoveGripper)
     assert opening.width == end_effector.separation_at(
-        end_effector.default_configuration(GripperState.OPEN).joint_state
+        joint_state=end_effector.default_configuration(
+            state_type=GripperState.OPEN
+        ).joint_state
     )
 
 
@@ -331,14 +339,14 @@ def handle_on_a_door() -> Handle:
     """
     world = World()
     with world.modify_world():
-        kitchen = Body(name=PrefixedName("kitchen"))
-        world.add_kinematic_structure_entity(kitchen)
+        kitchen = Body(name=PrefixedName(name="kitchen"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=kitchen)
         door = Body(
-            name=PrefixedName("door"),
-            collision=ShapeCollection([Box(scale=Scale(0.02, 0.6, 0.5))]),
+            name=PrefixedName(name="door"),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.02, y=0.6, z=0.5))]),
         )
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 world=world,
                 parent=kitchen,
                 child=door,
@@ -355,11 +363,11 @@ def handle_on_a_door() -> Handle:
                 world,
                 door,
                 "handle",
-                Scale(0.02, 0.4, 0.02),
+                Scale(x=0.02, y=0.4, z=0.02),
                 np.array([-0.05, 0.0, 0.2]),
             )
         )
-        world.add_semantic_annotation(handle)
+        world.add_semantic_annotation(semantic_annotation=handle)
     return handle
 
 

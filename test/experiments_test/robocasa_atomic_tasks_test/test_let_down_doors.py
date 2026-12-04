@@ -90,14 +90,14 @@ def handle_on_a_let_down_door() -> Handle:
     """
     world = World()
     with world.modify_world():
-        oven = Body(name=PrefixedName("oven"))
-        world.add_kinematic_structure_entity(oven)
+        oven = Body(name=PrefixedName(name="oven"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=oven)
         door = Body(
-            name=PrefixedName("door"),
-            collision=ShapeCollection([Box(scale=Scale(0.6, 0.04, 0.5))]),
+            name=PrefixedName(name="door"),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.6, y=0.04, z=0.5))]),
         )
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 world=world,
                 parent=oven,
                 child=door,
@@ -117,11 +117,11 @@ def handle_on_a_let_down_door() -> Handle:
                 world,
                 door,
                 "handle",
-                Scale(0.4, 0.02, 0.02),
+                Scale(x=0.4, y=0.02, z=0.02),
                 np.array([0.0, -0.05, 0.2]),
             )
         )
-        world.add_semantic_annotation(handle)
+        world.add_semantic_annotation(semantic_annotation=handle)
     return handle
 
 

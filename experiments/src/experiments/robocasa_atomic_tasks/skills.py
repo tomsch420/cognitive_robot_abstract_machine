@@ -144,7 +144,7 @@ class GraspsClosestTo(SymbolicFunction):
             return list(self.grasps)
         world = self.standing_position.reference_frame._world
         world_P_standing = world.transform(
-            self.standing_position.pose, world.root
+            spatial_object=self.standing_position.pose, target_frame=world.root
         ).to_np()[:, 3]
         closest = sorted(
             self.grasps,
@@ -248,7 +248,11 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
         world = self.world
         goal = self.tool_goal()
         world_T_start = self.arm.end_effector.tool_frame.global_pose.to_np()
-        world_T_goal = world.transform(goal, world.root).to_coordinate_change().to_np()
+        world_T_goal = (
+            world.transform(spatial_object=goal, target_frame=world.root)
+            .to_coordinate_change()
+            .to_np()
+        )
         path = FreeSpacePathPlanner(
             world=world, robot=self.robot, clearance=self.clearance
         ).path(world_T_start[:3, 3], world_T_goal[:3, 3])
@@ -351,7 +355,7 @@ class MeasuredJointPosition(JointPositionList):
         self._synchronizer = next(
             iter(
                 MujocoSynchronizer.all_callbacks_of_this_type_from_world(
-                    self.context.world
+                    world=self.context.world
                 )
             ),
             None,
@@ -388,7 +392,7 @@ class MeasuredJointPosition(JointPositionList):
         for connection, variable in self._measured_positions.items():
             self.context.float_variable_data.set_value(
                 expression=variable,
-                value=self._synchronizer.simulated_position(connection),
+                value=self._synchronizer.simulated_position(connection=connection),
             )
         return None
 
@@ -448,7 +452,7 @@ class DriveJoint(EndedByOwner, CompositeNode):
                 MeasuredJointPosition(
                     name="joint goal",
                     goal_state=JointState.from_mapping(
-                        {self.joint: self.goal_position}
+                        mapping={self.joint: self.goal_position}
                     ),
                     threshold=self.threshold,
                     weight=self.mechanism_weight,
@@ -595,8 +599,12 @@ class OperateMechanismAction(DrivesAJointByAPart, MovesContainerByItsHandle):
         )
         with world.reset_state_context():
             joint.position = self.goal_position
-            world_T_back_off = world.transform(back_off, world.root)
-        return world.transform(world_T_back_off, joint.parent)
+            world_T_back_off = world.transform(
+                spatial_object=back_off, target_frame=world.root
+            )
+        return world.transform(
+            spatial_object=world_T_back_off, target_frame=joint.parent
+        )
 
     def _create_mechanism_goal(self) -> StatechartNode:
         return self.joint_drive(
@@ -622,7 +630,9 @@ class OperateMechanismAction(DrivesAJointByAPart, MovesContainerByItsHandle):
             *settling,
             self._create_mechanism_goal(),
             self.gripper_goal_type.create_gripper_goal(
-                configuration=end_effector.default_configuration(GripperState.OPEN)
+                configuration=end_effector.default_configuration(
+                    state_type=GripperState.OPEN
+                )
             ),
             self.tool_center_point_goal(
                 target=self.back_off_pose(
@@ -820,7 +830,9 @@ class LetGoOfTheHandleAction(
         grasp_pose = self.grasp_candidate.grasp_pose
         return [
             self.gripper_goal_type.create_gripper_goal(
-                configuration=end_effector.default_configuration(GripperState.OPEN)
+                configuration=end_effector.default_configuration(
+                    state_type=GripperState.OPEN
+                )
             ),
             self.tool_center_point_goal(
                 target=end_effector.tool_frame_goal_for_grasp(grasp_pose=grasp_pose),
@@ -959,9 +971,9 @@ class PlacesFingertips:
         end_effector = self.arm.end_effector
         world = self.arm._world
         with world.reset_state_context():
-            end_effector.default_configuration(GripperState.OPEN).joint_state.apply_to(
-                world
-            )
+            end_effector.default_configuration(
+                state_type=GripperState.OPEN
+            ).joint_state.apply_to(world=world)
             return [
                 box.to_array_bounds()
                 for finger in end_effector.fingers
@@ -1027,7 +1039,7 @@ class PressAction(
         return [
             self.gripper_goal_type.create_gripper_goal(
                 configuration=self.arm.end_effector.default_configuration(
-                    self.gripper_state
+                    state_type=self.gripper_state
                 )
             ),
             self.tool_center_point_goal(
@@ -1202,7 +1214,7 @@ class StandAndPressAction(MayReachThroughFreeSpace, OperatesGripper, SequentialA
             self.navigate,
             self.gripper_goal_type.create_gripper_goal(
                 configuration=press.arm.end_effector.default_configuration(
-                    press.gripper_state
+                    state_type=press.gripper_state
                 )
             ),
             *self.reaching(
@@ -1347,7 +1359,10 @@ class FingerWithdrawAction(PlacesOneFingertip, WithdrawAction):
         """
         world = self.world
         world_T_risen = (
-            world.transform(self.fingertips_goal(self.distance), world.root)
+            world.transform(
+                spatial_object=self.fingertips_goal(self.distance),
+                target_frame=world.root,
+            )
             .to_coordinate_change()
             .to_np()
         )
@@ -1586,10 +1601,14 @@ class BodyContacts:
         :param others: Bodies of the other group.
         :return: Whether one of ``bodies`` touches one of ``others``.
         """
-        bodies = [self.world.get_body_by_name(body.name) for body in bodies]
-        others = [self.world.get_body_by_name(body.name) for body in others]
+        bodies = [self.world.get_body_by_name(name=body.name) for body in bodies]
+        others = [self.world.get_body_by_name(name=body.name) for body in others]
         synchronizer = next(
-            iter(MujocoSynchronizer.all_callbacks_of_this_type_from_world(self.world)),
+            iter(
+                MujocoSynchronizer.all_callbacks_of_this_type_from_world(
+                    world=self.world
+                )
+            ),
             None,
         )
         if synchronizer is None:
@@ -1627,7 +1646,10 @@ class BodyContacts:
         detector = self.world.collision_manager.collision_detector
         detector.sync_world_state()
         return any(
-            detector.check_collision_between_bodies(body, other, 0.0) is not None
+            detector.check_collision_between_bodies(
+                body_a=body, body_b=other, distance=0.0
+            )
+            is not None
             for body in bodies
             for other in others
         )
@@ -1870,7 +1892,9 @@ class CarryThroughFreeSpaceAction(HoldsBase, SequentialAction):
         bounds = BodyBounds(world=world).of_body(self.carried)
         middle = (np.asarray(bounds.lower) + np.asarray(bounds.upper)) / 2
         half_height = (bounds.upper[2] - bounds.lower[2]) / 2
-        goal = world.transform(self.goal, world.root).to_np()[:3]
+        goal = world.transform(
+            spatial_object=self.goal, target_frame=world.root
+        ).to_np()[:3]
         path = FreeSpacePathPlanner(
             world=world,
             robot=self.robot,

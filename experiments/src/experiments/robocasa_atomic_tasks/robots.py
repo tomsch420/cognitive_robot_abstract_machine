@@ -121,13 +121,15 @@ class PR2Robot(TaskRobot):
     def place_in(
         self, world: World, start_pose: HomogeneousTransformationMatrix3Dimensional
     ) -> PR2:
-        pr2_world = URDFParser.from_file(PR2.get_ros_file_path()).create_world()
+        pr2_world = URDFParser.from_file(
+            file_path=PR2.get_ros_file_path()
+        ).create_world()
         with world.modify_world():
             drive = OmniDrive.create_with_dofs(
                 parent=world.root, child=pr2_world.root, world=world
             )
-            world.merge_world(pr2_world, drive)
-            world.set_dofs_has_hardware_interface(drive.active_dofs, True)
+            world.merge_world(other=pr2_world, root_connection=drive)
+            world.set_dofs_has_hardware_interface(dofs=drive.active_dofs, value=True)
         drive.origin = start_pose
         robot = PR2.from_world(world)
         robot.mobile_base.full_body_controlled = True
@@ -137,22 +139,24 @@ class PR2Robot(TaskRobot):
         return robot.right_arm
 
     def video_eye(self, robot: PR2) -> Body:
-        return robot._world.get_body_by_name(PR2HeadLink.CAMERA)
+        return robot._world.get_body_by_name(name=PR2HeadLink.CAMERA)
 
     def bodies_hidden_from_the_video(self, robot: PR2) -> list[Body]:
         world = robot._world
-        head = world.get_body_by_name(PR2HeadLink.PAN)
+        head = world.get_body_by_name(name=PR2HeadLink.PAN)
         return [
             body
             for body in [
                 head,
-                *world.compute_descendent_child_kinematic_structure_entities(head),
+                *world.compute_descendent_child_kinematic_structure_entities(
+                    kinematic_structure_entity=head
+                ),
             ]
             if isinstance(body, Body)
         ]
 
     def wrist_bodies(self, robot: PR2) -> list[Body]:
-        return [robot._world.get_body_by_name(link) for link in PR2WristLink]
+        return [robot._world.get_body_by_name(name=link) for link in PR2WristLink]
 
 
 # %% RoboCasa's own robot
@@ -167,23 +171,23 @@ class PandaOmronRobot(TaskRobot):
     def place_in(
         self, world: World, start_pose: HomogeneousTransformationMatrix3Dimensional
     ) -> PandaOmron:
-        return RobotSpecification(PandaOmron, odometry_T_robot_start=start_pose).spawn(
-            world
-        )
+        return RobotSpecification(
+            semantic_annotation_type=PandaOmron, odometry_T_robot_start=start_pose
+        ).spawn(world)
 
     def acting_arm(self, robot: PandaOmron) -> Arm:
         [arm] = robot.all_arms
         return arm
 
     def video_eye(self, robot: PandaOmron) -> Body:
-        return robot._world.get_body_by_name(PandaOmronBody.ARM_BASE)
+        return robot._world.get_body_by_name(name=PandaOmronBody.ARM_BASE)
 
     def bodies_hidden_from_the_video(self, robot: PandaOmron) -> list[Body]:
-        return [robot._world.get_body_by_name(PandaOmronBody.ARM_BASE)]
+        return [robot._world.get_body_by_name(name=PandaOmronBody.ARM_BASE)]
 
     def wrist_bodies(self, robot: PandaOmron) -> list[Body]:
         return [
-            robot._world.get_body_by_name(link)
+            robot._world.get_body_by_name(name=link)
             for link in (
                 PandaOmronBody.FOREARM,
                 PandaOmronBody.WRIST,

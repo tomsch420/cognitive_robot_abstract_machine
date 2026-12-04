@@ -106,17 +106,17 @@ class WorldWithALever:
 def world_with_a_lever() -> WorldWithALever:
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("kitchen"))
-        world.add_kinematic_structure_entity(root)
+        root = Body(name=PrefixedName(name="kitchen"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
         joint = ScrewAxisConnection.create_with_dofs(
             world=world,
             parent=root,
-            child=Body(name=PrefixedName("lever")),
+            child=Body(name=PrefixedName(name="lever")),
             screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
                 axis=Vector3Dimensional.X()
             ),
         )
-        world.add_connection(joint)
+        world.add_connection(connection=joint)
     return WorldWithALever(world=world, lever_joint=joint)
 
 

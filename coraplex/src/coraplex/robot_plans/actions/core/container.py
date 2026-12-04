@@ -106,7 +106,7 @@ class MovesContainerByItsHandle(
         The connection the container moves along while its handle is held.
         """
         return self.grasp_candidate.graspable.root.get_first_parent_connection_of_type(
-            ActiveConnection1DOF
+            connection_type=ActiveConnection1DOF
         )
 
     @property
@@ -123,17 +123,17 @@ class MovesContainerByItsHandle(
             else [
                 body
                 for body in part._world.compute_descendent_child_kinematic_structure_entities(
-                    part
+                    kinematic_structure_entity=part
                 )
                 if isinstance(body, Body) and body.has_collision()
             ]
         )
         return BoundingBoxCollection.merge_all(
-            (
+            collections=(
                 body.collision.bounding_box_collection_in_frame(reference_frame=part)
                 for body in bounded
             ),
-            part,
+            reference_frame=part,
         ).bounding_box()
 
     def back_off_pose(
@@ -173,7 +173,9 @@ class MovesContainerByItsHandle(
             ),
             self._create_mechanism_goal(),
             self.gripper_goal_type.create_gripper_goal(
-                configuration=end_effector.default_configuration(GripperState.OPEN)
+                configuration=end_effector.default_configuration(
+                    state_type=GripperState.OPEN
+                )
             ),
             self.tool_center_point_goal(
                 target=self.back_off_pose(

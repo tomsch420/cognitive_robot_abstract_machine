@@ -105,14 +105,16 @@ class PickUpExperiment:
         if grasp is None and description.default_grasp is None:
             raise NoDefaultGraspError(body_name=description.body_name)
         if grasp is None:
-            grasp = description.default_grasp.grasp_candidate(self.scene.graspable)
+            grasp = description.default_grasp.grasp_candidate(
+                graspable=self.scene.graspable
+            )
         simulation = self._started_simulation()
         with self.scene.world.reset_state_context():
             simulation.reset_simulation()
             if placement is not None:
                 self.scene.place_object(placement)
             simulation.synchronizer.command_actuators_from_world_state()
-            simulation.step_simulation(self.settling_duration)
+            simulation.step_simulation(duration=self.settling_duration)
             pacer = self._pacer(simulation, video_path)
             result = PhysicalPickUp(
                 robot=self.scene.robot,
@@ -170,16 +172,16 @@ class PickUpExperiment:
         """
         world = self.scene.world
         object_position = world.compute_forward_kinematics_np(
-            world.root, self.scene.graspable.root
+            root=world.root, tip=self.scene.graspable.root
         )[:3, 3]
         reach = np.array([0.35, 0.35, 0.35])
         pose = MujocoCamera.overview_pose(
-            np.array([object_position - reach, object_position + reach]),
+            bounds=np.array([object_position - reach, object_position + reach]),
             distance_factor=1.2,
         )
         x, y, z, w = pose.quaternion.to_np().tolist()
         world.root.add_simulator_property(
-            MujocoCamera(
+            simulator_property=MujocoCamera(
                 name=CAMERA_NAME,
                 body=world.root,
                 position=pose.position.to_np()[:3].tolist(),

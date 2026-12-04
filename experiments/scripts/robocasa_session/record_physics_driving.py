@@ -76,32 +76,32 @@ class RecordingPacer(SteppedSimulationPacer):
 
 world = World()
 with world.modify_world():
-    root = Body(name=PrefixedName("map"))
-    world.add_kinematic_structure_entity(root)
-    floor = Body(name=PrefixedName("floor_tiles"))
+    root = Body(name=PrefixedName(name="map"))
+    world.add_kinematic_structure_entity(kinematic_structure_entity=root)
+    floor = Body(name=PrefixedName(name="floor_tiles"))
     floor.visual = ShapeCollection(
-        [
+        shapes=[
             Box(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     z=-0.005, reference_frame=floor
                 ),
-                scale=Scale(8.0, 8.0, 0.01),
+                scale=Scale(x=8.0, y=8.0, z=0.01),
                 color=Color(0.55, 0.6, 0.65, 1.0),
             )
         ],
         reference_frame=floor,
     )
-    world.add_kinematic_structure_entity(floor)
-    world.add_connection(FixedConnection(parent=root, child=floor))
+    world.add_kinematic_structure_entity(kinematic_structure_entity=floor)
+    world.add_connection(connection=FixedConnection(parent=root, child=floor))
     # tiles every half metre and coloured posts at the waypoints, so travel is visible
-    tiles = Body(name=PrefixedName("grid_tiles"))
+    tiles = Body(name=PrefixedName(name="grid_tiles"))
     tiles.visual = ShapeCollection(
-        [
+        shapes=[
             Box(
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=x, y=y, z=0.001, reference_frame=tiles
                 ),
-                scale=Scale(0.46, 0.46, 0.002),
+                scale=Scale(x=0.46, y=0.46, z=0.002),
                 color=Color(0.42, 0.47, 0.52, 1.0),
             )
             for x in np.arange(-1.5, 3.6, 1.0)
@@ -112,7 +112,7 @@ with world.modify_world():
                 origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                     x=x, y=y, z=0.15, reference_frame=tiles
                 ),
-                scale=Scale(0.08, 0.08, 0.3),
+                scale=Scale(x=0.08, y=0.08, z=0.3),
                 color=color,
             )
             for x, y, color in (
@@ -123,11 +123,11 @@ with world.modify_world():
         ],
         reference_frame=tiles,
     )
-    world.add_kinematic_structure_entity(tiles)
-    world.add_connection(FixedConnection(parent=root, child=tiles))
-robot = RobotSpecification(PR2).spawn(world)
+    world.add_kinematic_structure_entity(kinematic_structure_entity=tiles)
+    world.add_connection(connection=FixedConnection(parent=root, child=tiles))
+robot = RobotSpecification(semantic_annotation_type=PR2).spawn(world)
 for arm in robot.all_arms:
-    arm.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
+    arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(world=world)
 world.notify_state_change()
 
 simulation = MujocoSim(world=world, headless=True)

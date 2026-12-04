@@ -202,8 +202,8 @@ class NavigateKitchen(RoboCasaAtomicTask):
             if path_start is None or path_end is None:
                 continue
             waypoints = free_space.path_from_to(
-                Point2Dimensional(*path_start, reference_frame=world.root),
-                Point2Dimensional(*path_end, reference_frame=world.root),
+                start=Point2Dimensional(*path_start, reference_frame=world.root),
+                goal=Point2Dimensional(*path_end, reference_frame=world.root),
             )
             if waypoints:
                 logger.info("Path kept %.2f m clear of the kitchen", clearance)
@@ -220,7 +220,9 @@ class NavigateKitchen(RoboCasaAtomicTask):
         :return: Its coordinates in the world's root frame.
         """
         world = episode.world
-        in_root = world.transform(point.to_point_3_dimensional(), world.root)
+        in_root = world.transform(
+            spatial_object=point.to_point_3_dimensional(), target_frame=world.root
+        )
         return np.array([float(in_root.x), float(in_root.y)])
 
     def spots_around(self, spot: np.ndarray, radius: float) -> list[np.ndarray]:
@@ -335,7 +337,9 @@ class NavigateKitchen(RoboCasaAtomicTask):
         :return: The floor the robot stands on; the first floor if it stands on none.
         """
         base = episode.robot.root.global_pose.to_np()[:3, 3]
-        floors = episode.world.get_semantic_annotations_by_type(Floor)
+        floors = episode.world.get_semantic_annotations_by_type(
+            semantic_annotation_type=Floor
+        )
         for floor in floors:
             box = floor.bounding_box_collection_at_origin(
                 origin=HomogeneousTransformationMatrix3Dimensional(

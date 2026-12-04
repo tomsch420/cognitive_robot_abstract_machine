@@ -227,7 +227,9 @@ class BodyBounds:
             leaving out what hangs from a joint below it.
         :return: The box bounding the body and everything below it.
         """
-        below = self.world.compute_descendent_child_kinematic_structure_entities(body)
+        below = self.world.compute_descendent_child_kinematic_structure_entities(
+            kinematic_structure_entity=body
+        )
         if rigidly_attached:
             joint = self.joint_above(body)
             below = [part for part in below if self.joint_above(part) is joint]

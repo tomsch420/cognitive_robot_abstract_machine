@@ -58,7 +58,13 @@ def decomposed_mug() -> tuple[Mug, ShapeFingerprint]:
     mug = annotate(mesh, Mug)
     fingerprint = ShapeFingerprint.of_body(mug.root)
     AnnotationPartFinder(
-        locator=KnownPartLocator(parts=[LocatedPart("handle", handle_faces, 1.0)]),
+        locator=KnownPartLocator(
+            parts=[
+                LocatedPart(
+                    relationship_name="handle", faces=handle_faces, confidence=1.0
+                )
+            ]
+        ),
         decomposer=None,
     ).find_parts(whole=mug)
     return mug, fingerprint
@@ -107,7 +113,7 @@ def test_a_fingerprint_is_the_same_for_a_point_halfway_between_rounding_steps():
     halfway between two rounding steps, and scaling moved it by the last bit.
     """
     box = trimesh.creation.box(extents=[1.0, 1.0, 1.0])
-    box.apply_translation([0.5, 0.5, 0.5])
+    box.apply_translation(translation=[0.5, 0.5, 0.5])
     vertices = np.vstack([box.vertices, [0.12345, 0.5, 0.5]])
     faces = np.vstack([box.faces, [[0, 1, len(box.vertices)]]])
     mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
@@ -265,7 +271,13 @@ def test_a_mug_that_has_a_handle_already_is_left_as_it_is(store):
     mesh, handle_faces = mug_with_handle()
     mug = annotate(mesh, Mug)
     AnnotationPartFinder(
-        locator=KnownPartLocator(parts=[LocatedPart("handle", handle_faces, 1.0)]),
+        locator=KnownPartLocator(
+            parts=[
+                LocatedPart(
+                    relationship_name="handle", faces=handle_faces, confidence=1.0
+                )
+            ]
+        ),
         decomposer=None,
     ).find_parts(whole=mug)
     handle = mug.handle

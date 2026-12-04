@@ -115,7 +115,7 @@ class RoboCasaSimulationMirror:
         data = self.environment.sim.data
         for robocasa_object in self.environment.objects.values():
             world_T_object = self.world.get_body_by_name(
-                robocasa_object.root_body
+                name=robocasa_object.root_body
             ).global_pose
             x, y, z, w = world_T_object.quaternion.to_np()
             data.set_joint_qpos(
@@ -123,7 +123,7 @@ class RoboCasaSimulationMirror:
                 np.concatenate([world_T_object.to_np()[:3, 3], [w, x, y, z]]),
             )
         for joint_name, body_name in self.free_fixture_joints.items():
-            world_T_body = self.world.get_body_by_name(body_name).global_pose
+            world_T_body = self.world.get_body_by_name(name=body_name).global_pose
             x, y, z, w = world_T_body.quaternion.to_np()
             data.set_joint_qpos(
                 joint_name,

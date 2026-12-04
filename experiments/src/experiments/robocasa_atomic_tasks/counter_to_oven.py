@@ -239,7 +239,7 @@ class MoveFromTheCounterOntoTheOvenTray:
                 [
                     lambda: SetGripperAction(
                         gripper_configuration=gripper.default_configuration(
-                            GripperState.OPEN
+                            state_type=GripperState.OPEN
                         )
                     ),
                     lambda: LowerTheToolUntilTouchingAction(
@@ -316,7 +316,7 @@ class MoveFromTheCounterOntoTheOvenTray:
                     ),
                     lambda: SetGripperAction(
                         gripper_configuration=gripper.default_configuration(
-                            GripperState.OPEN
+                            state_type=GripperState.OPEN
                         )
                     ),
                     lambda: RaiseTheToolAction(

@@ -77,9 +77,9 @@ def door_in_a_world(*, collides_as_a_cylinder: bool = True) -> Door:
     :return: A door, alone in its world, whose handle is part of its shape.
     """
     world = World()
-    body = Body(name=PrefixedName("door"))
+    body = Body(name=PrefixedName(name="door"))
     body.visual = ShapeCollection(
-        [
+        shapes=[
             Mesh.from_trimesh(
                 mesh=trimesh.util.concatenate([slab(), bar()]),
                 origin=HomogeneousTransformationMatrix3Dimensional(
@@ -97,9 +97,9 @@ def door_in_a_world(*, collides_as_a_cylinder: bool = True) -> Door:
         ),
     )
     body.collision = ShapeCollection(
-        [
+        shapes=[
             Box(
-                scale=Scale(0.02, 0.6, 0.5),
+                scale=Scale(x=0.02, y=0.6, z=0.5),
                 origin=HomogeneousTransformationMatrix3Dimensional(
                     reference_frame=body
                 ),
@@ -110,8 +110,8 @@ def door_in_a_world(*, collides_as_a_cylinder: bool = True) -> Door:
     )
     door = Door(root=body)
     with world.modify_world():
-        world.add_kinematic_structure_entity(body)
-        world.add_semantic_annotation(door)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
+        world.add_semantic_annotation(semantic_annotation=door)
     return door
 
 

@@ -7,7 +7,9 @@ from robocasa.models.scenes.scene_registry import LayoutType, StyleType
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 
 task = RoboCasaDatasetLoader().load_task(
-    "PickPlaceCounterToSink", LayoutType.LAYOUT001, StyleType.STYLE001
+    task_name="PickPlaceCounterToSink",
+    layout_id=LayoutType.LAYOUT001,
+    style_id=StyleType.STYLE001,
 )
 world = task.world
 print("instruction:", task.instruction)

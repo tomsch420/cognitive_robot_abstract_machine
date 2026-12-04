@@ -72,7 +72,7 @@ def test_the_lift_travels_as_far_as_robosuite_lets_it(
     ]
     lower, upper = map(float, lift_joint.get("range").split())
 
-    lift = panda_omron._world.get_connection_by_name(PandaOmronJoint.LIFT)
+    lift = panda_omron._world.get_connection_by_name(name=PandaOmronJoint.LIFT)
 
     assert (lift.dof.limits.lower.position, lift.dof.limits.upper.position) == (
         lower,
@@ -90,20 +90,24 @@ def test_the_fingers_part_along_the_closing_axis(panda_omron):
     world = panda_omron._world
     [arm] = panda_omron.all_arms
     gripper = arm.end_effector
-    closed = gripper.get_joint_state_by_type(GripperState.CLOSE)
-    opened = gripper.get_joint_state_by_type(GripperState.OPEN)
+    closed = gripper.get_joint_state_by_type(state_type=GripperState.CLOSE)
+    opened = gripper.get_joint_state_by_type(state_type=GripperState.OPEN)
     left_tip, right_tip = (finger.tip for finger in gripper.fingers)
 
     def separation() -> np.ndarray:
         return (
-            world.compute_forward_kinematics_np(gripper.tool_frame, left_tip)[:3, 3]
-            - world.compute_forward_kinematics_np(gripper.tool_frame, right_tip)[:3, 3]
+            world.compute_forward_kinematics_np(root=gripper.tool_frame, tip=left_tip)[
+                :3, 3
+            ]
+            - world.compute_forward_kinematics_np(
+                root=gripper.tool_frame, tip=right_tip
+            )[:3, 3]
         )
 
     with world.reset_state_context():
-        closed.apply_to(world)
+        closed.apply_to(world=world)
         closed_separation = separation()
-        opened.apply_to(world)
+        opened.apply_to(world=world)
         opening = separation() - closed_separation
 
     closing_axis = gripper.closing_axis.to_np()[:3]
@@ -121,7 +125,9 @@ def test_the_finger_links_reach_past_the_grasp_as_far_as_their_meshes(panda_omro
     ]
 
     with world.reset_state_context():
-        gripper.get_joint_state_by_type(GripperState.CLOSE).apply_to(world)
+        gripper.get_joint_state_by_type(state_type=GripperState.CLOSE).apply_to(
+            world=world
+        )
         grasp = gripper.tool_P_grasp_when_closed.to_np()[:3] @ approach_axis
         furthest = max(
             float(
@@ -137,7 +143,7 @@ def test_the_finger_links_reach_past_the_grasp_as_far_as_their_meshes(panda_omro
             for shape in body.collision.shapes
             for tool_T_shape in [
                 world.compute_forward_kinematics_np(
-                    gripper.tool_frame, shape.origin.reference_frame
+                    root=gripper.tool_frame, tip=shape.origin.reference_frame
                 )
                 @ shape.origin.to_np()
             ]
@@ -150,7 +156,7 @@ def test_the_finger_links_reach_past_the_grasp_as_far_as_their_meshes(panda_omro
 
 def test_the_base_is_as_large_as_its_wheeled_chassis(panda_omron):
     world = panda_omron._world
-    chassis = world.get_body_by_name(PandaOmronBody.WHEELED_BASE)
+    chassis = world.get_body_by_name(name=PandaOmronBody.WHEELED_BASE)
     chassis_box = chassis.collision.bounding_box_collection_in_frame(
         reference_frame=world.root
     ).bounding_box()
@@ -184,17 +190,19 @@ def test_every_position_servo_of_the_panda_omron_is_the_drive_of_one_of_its_part
 ):
     world = panda_omron._world
     description = MJCFParser.from_xml_string(
-        PandaOmronDescription().document()
+        xml_string=PandaOmronDescription().document()
     ).create_world()
     gains_by_degree_of_freedom = servo_gains_by_degree_of_freedom(world)
 
     driven: set[DegreeOfFreedom] = set()
-    for part in world.get_semantic_annotations_by_type(ServoedRobotPart):
+    for part in world.get_semantic_annotations_by_type(
+        semantic_annotation_type=ServoedRobotPart
+    ):
         for joint_name, drive in part.drive_of_each_joint.items():
-            connection = world.get_connection_by_name(joint_name)
-            described = description.get_connection_by_name(joint_name)
+            connection = world.get_connection_by_name(name=joint_name)
+            described = description.get_connection_by_name(name=joint_name)
             assert gains_by_degree_of_freedom[connection.raw_dof] == drive.gains
-            assert connection.dynamics == drive.servo_for(described).dynamics
+            assert connection.dynamics == drive.servo_for(connection=described).dynamics
             driven.add(connection.raw_dof)
 
     assert driven == set(gains_by_degree_of_freedom)
@@ -207,7 +215,7 @@ def test_the_arm_exerts_at_most_the_torque_of_robosuites_motors(panda_omron):
 
     for motor in model.actuator.iter("motor"):
         _, torque_limit = map(float, motor.get("ctrlrange").split())
-        connection = world.get_connection_by_name(motor.get("joint"))
+        connection = world.get_connection_by_name(name=motor.get("joint"))
         assert (
             gains_by_degree_of_freedom[connection.raw_dof].torque_limit == torque_limit
         )
@@ -216,10 +224,12 @@ def test_the_arm_exerts_at_most_the_torque_of_robosuites_motors(panda_omron):
 def test_the_fingers_grasp_with_the_franka_hands_force_and_speed(panda_omron):
     world = panda_omron._world
     gains_by_degree_of_freedom = servo_gains_by_degree_of_freedom(world)
-    [gripper] = world.get_semantic_annotations_by_type(PandaOmronGripper)
+    [gripper] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=PandaOmronGripper
+    )
 
     for joint_name in (PandaOmronJoint.LEFT_FINGER, PandaOmronJoint.RIGHT_FINGER):
-        connection = world.get_connection_by_name(joint_name)
+        connection = world.get_connection_by_name(name=joint_name)
         assert gains_by_degree_of_freedom[connection.raw_dof] == ServoGains(
             stiffness=gripper.finger_stiffness,
             damping=0.0,
@@ -249,7 +259,9 @@ def test_the_base_stops_from_top_speed_within_a_stands_tolerance():
         world, HomogeneousTransformationMatrix3Dimensional(reference_frame=world.root)
     )
     base = OmronMobileBase(idn=0)
-    base_mass = mujoco.MjModel.from_xml_string(base.get_xml()).body_subtreemass[0]
+    base_mass = mujoco.MjModel.from_xml_string(
+        xml_string=base.get_xml()
+    ).body_subtreemass[0]
     gains = robot.mobile_base.drive_servos.translation_gains
     drive = robot.drive
     top_speed = max(
@@ -294,7 +306,9 @@ def test_the_panda_omron_wrist_belongs_to_its_acting_arm(panda_omron):
 
 
 def test_the_pr2_wrist_belongs_to_its_acting_arm(pr2_world_copy):
-    [pr2] = pr2_world_copy.get_semantic_annotations_by_type(PR2)
+    [pr2] = pr2_world_copy.get_semantic_annotations_by_type(
+        semantic_annotation_type=PR2
+    )
     task_robot = PR2Robot()
     arm_bodies = task_robot.acting_arm(pr2).bodies
 

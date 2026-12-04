@@ -321,7 +321,9 @@ class PlacementSpots:
         skipped = (
             {body}
             | set(
-                self.world.compute_descendent_child_kinematic_structure_entities(body)
+                self.world.compute_descendent_child_kinematic_structure_entities(
+                    kinematic_structure_entity=body
+                )
             )
             | set(ignored)
         )
@@ -344,13 +346,13 @@ class PlacementSpots:
         """
         object_bodies = []
         for robocasa_object in self.environment.objects.values():
-            root = self.world.get_body_by_name(robocasa_object.root_body)
+            root = self.world.get_body_by_name(name=robocasa_object.root_body)
             object_bodies.extend(
                 part
                 for part in [
                     root,
                     *self.world.compute_descendent_child_kinematic_structure_entities(
-                        root
+                        kinematic_structure_entity=root
                     ),
                 ]
                 if isinstance(part, Body) and part.has_collision()
@@ -441,14 +443,14 @@ class KinematicSettling:
             and still count as below it, in metres.
         """
         if body in self.world.get_kinematic_structure_entities_of_branch(
-            self.robot.root
+            root=self.robot.root
         ):
             return
         detector = self.world.collision_manager.collision_detector
         own = {body} | {
             part
             for part in self.world.compute_descendent_child_kinematic_structure_entities(
-                body
+                kinematic_structure_entity=body
             )
             if isinstance(part, Body)
         }
@@ -458,7 +460,10 @@ class KinematicSettling:
         def touches() -> bool:
             detector.sync_world_state()
             return any(
-                detector.check_collision_between_bodies(part, other, 0.0) is not None
+                detector.check_collision_between_bodies(
+                    body_a=part, body_b=other, distance=0.0
+                )
+                is not None
                 for part in own_with_collision
                 for other in others
             )

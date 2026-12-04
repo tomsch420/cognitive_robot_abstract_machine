@@ -649,9 +649,11 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
             for (
                 synchronizer
             ) in MujocoSynchronizer.all_callbacks_of_this_type_from_world(
-                self.context.world
+                world=self.context.world
             ):
-                physics.enter_context(synchronizer.leave_to_the_physics(joints))
+                physics.enter_context(
+                    synchronizer.leave_to_the_physics(connections=joints)
+                )
             super()._run()
 
     @property
@@ -663,11 +665,15 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
         world = self.context.world
         robot = self.context.require_extension(extension_type=RobotAccess).robot
         robot_parts = set(
-            world.compute_descendent_child_kinematic_structure_entities(robot.root)
+            world.compute_descendent_child_kinematic_structure_entities(
+                kinematic_structure_entity=robot.root
+            )
         )
         return [
             connection
-            for connection in world.get_connections_by_type(ActiveConnection1DOF)
+            for connection in world.get_connections_by_type(
+                connection_type=ActiveConnection1DOF
+            )
             if connection.child not in robot_parts
         ]
 

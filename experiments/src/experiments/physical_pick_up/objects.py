@@ -441,16 +441,22 @@ class RoboCasaObjectDescription(ObjectDescription):
         )
 
     def _load_modeled_geometry(self) -> ObjectGeometry:
-        world = self.loader.load_object(self.category, self.instance_index)
+        world = self.loader.load_object(
+            category=self.category, instance_index=self.instance_index
+        )
         object_body = world.bodies_with_collision[0]
         bodies = [
             object_body,
-            *world.compute_descendent_child_kinematic_structure_entities(object_body),
+            *world.compute_descendent_child_kinematic_structure_entities(
+                kinematic_structure_entity=object_body
+            ),
         ]
         visual_parts = []
         collision_parts = []
         for body in bodies:
-            object_T_body = world.compute_forward_kinematics_np(object_body, body)
+            object_T_body = world.compute_forward_kinematics_np(
+                root=object_body, tip=body
+            )
             visual_parts += self._in_object_frame(
                 [shape for shape in body.visual if isinstance(shape, Mesh)],
                 object_T_body,

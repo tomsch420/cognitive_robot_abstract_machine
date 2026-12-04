@@ -24,14 +24,14 @@ def carton() -> Milk:
     A box-shaped carton, 8 cm square and 20 cm tall, centred on its body's origin.
     """
     body = Body(
-        name=PrefixedName("carton", prefix="between_fingers"),
-        collision=ShapeCollection([Box(scale=Scale(0.08, 0.08, 0.2))]),
+        name=PrefixedName(name="carton", prefix="between_fingers"),
+        collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.08, y=0.08, z=0.2))]),
     )
     annotation = Milk(root=body)
     world = World()
     with world.modify_world():
-        world.add_kinematic_structure_entity(body)
-        world.add_semantic_annotation(annotation)
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
+        world.add_semantic_annotation(semantic_annotation=annotation)
     return annotation
 
 

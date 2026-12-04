@@ -330,9 +330,13 @@ class RoboCasaEpisode:
         """
         loader = RoboCasaDatasetLoader()
         environment = loader.build_task_environment(
-            task_name, layout, style, seed=seed, task_parameters=task_parameters
+            task_name=task_name,
+            layout_id=layout,
+            style_id=style,
+            seed=seed,
+            task_parameters=task_parameters,
         )
-        task = loader.load_task_from_environment(environment)
+        task = loader.load_task_from_environment(environment=environment)
         robot = task_robot.place_in(task.world, task.robot_base_pose)
         episode = cls(
             environment=environment, task=task, robot=robot, task_robot=task_robot
@@ -355,17 +359,21 @@ class RoboCasaEpisode:
         world = self.world
         with world.modify_world():
             world.collision_manager.add_ignore_collision_rule(
-                AllowCollisionBetweenGroups(
+                rule=AllowCollisionBetweenGroups(
                     body_group_a=list(self.robot.bodies_with_collision),
                     body_group_b=[
                         floor.root
-                        for floor in world.get_semantic_annotations_by_type(Floor)
+                        for floor in world.get_semantic_annotations_by_type(
+                            semantic_annotation_type=Floor
+                        )
                     ],
                 )
             )
         world.collision_manager.update_collision_matrix()
         for arm in self.robot.all_arms:
-            arm.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
+            arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+                world=world
+            )
         if not self.stands.stand_clear_of_the_start(maximum_distance=maximum_distance):
             raise NoClearStandingPoseBehindTheStart(
                 start_pose=self.task.robot_base_pose, maximum_distance=maximum_distance
@@ -630,7 +638,7 @@ class RoboCasaEpisode:
         :param duration: How much simulated time passes.
         """
         if self.physically_simulated:
-            self.simulation.step_simulation(duration)
+            self.simulation.step_simulation(duration=duration)
 
     def limit_finger_force(self, *, force: float) -> None:
         """
@@ -665,7 +673,9 @@ class RoboCasaEpisode:
         :param name: The name RoboCasa gives one of the task's objects.
         :return: The object's root body.
         """
-        return self.world.get_body_by_name(self.environment.objects[name].root_body)
+        return self.world.get_body_by_name(
+            name=self.environment.objects[name].root_body
+        )
 
     def graspable(self, name: str) -> IsGraspable:
         """
@@ -675,7 +685,9 @@ class RoboCasaEpisode:
         body = self.object_body(name)
         return next(
             annotation
-            for annotation in self.world.get_semantic_annotations_by_type(IsGraspable)
+            for annotation in self.world.get_semantic_annotations_by_type(
+                semantic_annotation_type=IsGraspable
+            )
             if annotation.root is body
         )
 
@@ -686,12 +698,12 @@ class RoboCasaEpisode:
         :return: The part's annotation that says where it may be grasped, made a lid
             if it has none yet.
         """
-        body = self.world.get_body_by_name(body_name)
+        body = self.world.get_body_by_name(name=body_name)
         annotation = next(
             (
                 annotation
                 for annotation in self.world.get_semantic_annotations_by_type(
-                    IsGraspable
+                    semantic_annotation_type=IsGraspable
                 )
                 if annotation.root is body
             ),
@@ -701,7 +713,7 @@ class RoboCasaEpisode:
             return annotation
         lid = Lid(root=body)
         with self.world.modify_world():
-            self.world.add_semantic_annotation(lid)
+            self.world.add_semantic_annotation(semantic_annotation=lid)
         return lid
 
     def fixture_body(self, fixture: Fixture) -> Body:
@@ -709,7 +721,7 @@ class RoboCasaEpisode:
         :param fixture: One of RoboCasa's fixtures.
         :return: The fixture's root body.
         """
-        return self.world.get_body_by_name(fixture.root_body)
+        return self.world.get_body_by_name(name=fixture.root_body)
 
     @property
     def tool_position(self) -> np.ndarray:
@@ -799,7 +811,7 @@ class RoboCasaEpisode:
             off the robot or lies between its fingers.
         """
         if graspable.root in self.world.get_kinematic_structure_entities_of_branch(
-            self.robot.root
+            root=self.robot.root
         ):
             return True
         return self.bounds.distance_to(graspable.root, self.tool_position) <= reach
@@ -1000,7 +1012,7 @@ class RoboCasaEpisode:
         body_name = model.body_id2name(model.geom_bodyid[model.geom_name2id(geom_name)])
         with self.allowances.gripper_may_touch(
             self.arm,
-            self.fixtures.bodies_around(self.world.get_body_by_name(body_name)),
+            self.fixtures.bodies_around(self.world.get_body_by_name(name=body_name)),
         ):
             stands = self.stands.stands_facing(point)
             self.perform_reaching(

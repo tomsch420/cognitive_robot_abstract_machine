@@ -90,7 +90,7 @@ except ImportError:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RoboCasaTask:
     """
     A RoboCasa manipulation task bound to the
@@ -222,7 +222,7 @@ def _category_from_class_name(class_name: str) -> str:
     return "_".join(token.lower() for token in camel_case_split(class_name))
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RoboCasaDatasetLoader:
     """
     Loader for objects, kitchen appliances, and full kitchen scenes from the RoboCasa dataset
@@ -321,6 +321,7 @@ class RoboCasaDatasetLoader:
 
     def load_kitchen(
         self,
+        *,
         layout_id: LayoutType,
         style_id: StyleType,
         random_number_generator: numpy.random.Generator | None = None,
@@ -354,17 +355,21 @@ class RoboCasaDatasetLoader:
         )
 
         world = _parse_robosuite_mjcf(
-            MJCFParser.from_xml_string(self._weighed_as_composed(task.get_xml()))
+            MJCFParser.from_xml_string(
+                xml_string=self._weighed_as_composed(task.get_xml())
+            )
         )
-        self._apply_kitchen_appliance_semantics(world, kitchen_appliances)
+        self._apply_kitchen_appliance_semantics(
+            world=world, kitchen_appliances=kitchen_appliances
+        )
         return self.preprocessing.apply(world)
 
     def load_task(
         self,
+        *,
         task_name: str,
         layout_id: LayoutType,
         style_id: StyleType,
-        *,
         seed: int | None = None,
         fixture_updates: dict[str, dict[str, Any]] | None = None,
         task_parameters: dict[str, Any] | None = None,
@@ -390,21 +395,21 @@ class RoboCasaDatasetLoader:
             task.
         """
         environment = self.build_task_environment(
-            task_name,
-            layout_id,
-            style_id,
+            task_name=task_name,
+            layout_id=layout_id,
+            style_id=style_id,
             seed=seed,
             fixture_updates=fixture_updates,
             task_parameters=task_parameters,
         )
-        return self.load_task_from_environment(environment)
+        return self.load_task_from_environment(environment=environment)
 
     def build_task_environment(
         self,
+        *,
         task_name: str,
         layout_id: LayoutType,
         style_id: StyleType,
-        *,
         seed: int | None = None,
         fixture_updates: dict[str, dict[str, Any]] | None = None,
         task_parameters: dict[str, Any] | None = None,
@@ -429,7 +434,9 @@ class RoboCasaDatasetLoader:
             task.
         """
         if task_name not in self._available_task_names():
-            raise RoboCasaTaskNotFoundError(task_name, self._available_task_names())
+            raise RoboCasaTaskNotFoundError(
+                task_name=task_name, available_task_names=self._available_task_names()
+            )
 
         environment = robosuite.make(
             env_name=task_name,
@@ -448,7 +455,7 @@ class RoboCasaDatasetLoader:
         environment.reset()
         return environment
 
-    def load_task_from_environment(self, environment: Any) -> RoboCasaTask:
+    def load_task_from_environment(self, *, environment: Any) -> RoboCasaTask:
         """
         Parse an already built and reset task environment into a
         :class:`RoboCasaTask`.
@@ -458,9 +465,10 @@ class RoboCasaDatasetLoader:
         :return: The task bound to the world it is defined over.
         """
         episode_metadata = environment.get_ep_meta()
-        object_world_poses = self._object_world_poses(environment)
+        object_world_poses = self._object_world_poses(environment=environment)
         stripped_document = self._strip_robot_and_bake_object_poses(
-            environment.sim.model.get_xml(), object_world_poses
+            mjcf_document=environment.sim.model.get_xml(),
+            object_world_poses=object_world_poses,
         )
 
         document = ET.fromstring(stripped_document)
@@ -469,15 +477,21 @@ class RoboCasaDatasetLoader:
         self._give_every_joint_a_body_of_its_own(document)
         mirrored_joints = self._mirror_joints_opening_towards_negative(document)
         world = _parse_robosuite_mjcf(
-            MJCFParser.from_xml_string(ET.tostring(document, encoding="unicode"))
+            MJCFParser.from_xml_string(
+                xml_string=ET.tostring(document, encoding="unicode")
+            )
         )
         self._apply_joint_positions(
             world=world, environment=environment, mirrored_joints=mirrored_joints
         )
-        self._apply_kitchen_appliance_semantics(world, environment.fixtures)
+        self._apply_kitchen_appliance_semantics(
+            world=world, kitchen_appliances=environment.fixtures
+        )
         self._annotate_mixer_levers(world, mirrored_joints)
         manipulated_objects = self._apply_task_object_semantics(
-            world, environment.object_cfgs, environment.objects
+            world=world,
+            object_configurations=environment.object_cfgs,
+            objects=environment.objects,
         )
         world = self.preprocessing.apply(world)
 
@@ -507,7 +521,7 @@ class RoboCasaDatasetLoader:
         bodies = {}
         for reference, value in environment.fixture_refs.items():
             fixture = value[0] if isinstance(value, tuple) else value
-            body = self._find_body(world, fixture.name)
+            body = self._find_body(world=world, name=fixture.name)
             if body is not None:
                 bodies[reference] = body
         return bodies
@@ -574,13 +588,15 @@ class RoboCasaDatasetLoader:
         :param mirrored_joints: The names of the joints the world holds mirrored, see
             :meth:`_mirror_joints_opening_towards_negative`.
         """
-        for sink in world.get_semantic_annotations_by_type(Sink):
+        for sink in world.get_semantic_annotations_by_type(
+            semantic_annotation_type=Sink
+        ):
             if sink.handle is None:
                 continue
             handle_bodies = [
                 sink.handle.root,
                 *world.compute_descendent_child_kinematic_structure_entities(
-                    sink.handle.root
+                    kinematic_structure_entity=sink.handle.root
                 ),
             ]
             levers = [
@@ -609,7 +625,9 @@ class RoboCasaDatasetLoader:
                 else LimitSide.UPPER
             )
             with world.modify_world():
-                world.add_semantic_annotation(MixerLever(root=lever, hot_side=hot_side))
+                world.add_semantic_annotation(
+                    semantic_annotation=MixerLever(root=lever, hot_side=hot_side)
+                )
 
     @staticmethod
     def _available_task_names() -> list[str]:
@@ -627,7 +645,7 @@ class RoboCasaDatasetLoader:
         )
 
     @staticmethod
-    def _object_world_poses(environment: Any) -> dict[str, tuple[Any, Any]]:
+    def _object_world_poses(*, environment: Any) -> dict[str, tuple[Any, Any]]:
         """
         Read the world pose of each manipulated object's root body from the reset
         simulation.
@@ -652,7 +670,7 @@ class RoboCasaDatasetLoader:
 
     @classmethod
     def _strip_robot_and_bake_object_poses(
-        cls, mjcf_document: str, object_world_poses: dict[str, tuple[Any, Any]]
+        cls, *, mjcf_document: str, object_world_poses: dict[str, tuple[Any, Any]]
     ) -> str:
         """
         Remove the robot from a composed task's MJCF document and write the sampled
@@ -686,8 +704,8 @@ class RoboCasaDatasetLoader:
             if pose is None:
                 continue
             position, orientation = pose
-            body.set("pos", cls._format_vector(position))
-            body.set("quat", cls._format_vector(orientation))
+            body.set("pos", cls._format_vector(vector=position))
+            body.set("quat", cls._format_vector(vector=orientation))
 
         return ET.tostring(root, encoding="unicode")
 
@@ -707,7 +725,9 @@ class RoboCasaDatasetLoader:
             if not body.get("name"):
                 body.set("name", f"unnamed_body_{index}")
         renamed = ET.tostring(document, encoding="unicode")
-        cls._bake_inertials(document, mujoco.MjModel.from_xml_string(renamed))
+        cls._bake_inertials(
+            document, mujoco.MjModel.from_xml_string(xml_string=renamed)
+        )
         return ET.tostring(document, encoding="unicode")
 
     @classmethod
@@ -732,10 +752,10 @@ class RoboCasaDatasetLoader:
                 body.remove(inertial)
             inertial = ET.Element(
                 "inertial",
-                pos=cls._format_vector(model.body_ipos[index]),
-                quat=cls._format_vector(model.body_iquat[index]),
-                mass=cls._format_vector([model.body_mass[index]]),
-                diaginertia=cls._format_vector(model.body_inertia[index]),
+                pos=cls._format_vector(vector=model.body_ipos[index]),
+                quat=cls._format_vector(vector=model.body_iquat[index]),
+                mass=cls._format_vector(vector=[model.body_mass[index]]),
+                diaginertia=cls._format_vector(vector=model.body_inertia[index]),
             )
             body.insert(0, inertial)
 
@@ -783,8 +803,8 @@ class RoboCasaDatasetLoader:
                     ET.Element(
                         "inertial",
                         pos="0 0 0",
-                        mass=cls._format_vector([wrapper_mass]),
-                        diaginertia=cls._format_vector([wrapper_mass] * 3),
+                        mass=cls._format_vector(vector=[wrapper_mass]),
+                        diaginertia=cls._format_vector(vector=[wrapper_mass] * 3),
                     )
                 )
                 body.remove(joint)
@@ -796,7 +816,7 @@ class RoboCasaDatasetLoader:
                 parents[body] = wrapper
 
     @staticmethod
-    def _format_vector(vector: Any) -> str:
+    def _format_vector(*, vector: Any) -> str:
         """
         Format a numeric vector as a space-separated MJCF attribute value.
 
@@ -807,6 +827,7 @@ class RoboCasaDatasetLoader:
 
     def _apply_task_object_semantics(
         self,
+        *,
         world: World,
         object_configurations: list[dict[str, Any]],
         objects: dict[str, Any],
@@ -834,13 +855,13 @@ class RoboCasaDatasetLoader:
             robocasa_object = objects.get(object_configuration["name"])
             if robocasa_object is None:
                 continue
-            body = self._find_body(world, robocasa_object.root_body)
+            body = self._find_body(world=world, name=robocasa_object.root_body)
             if body is None:
                 continue
             self._attach_semantic_annotation(
-                world,
-                self._body_with_shape(world, body),
-                str(object_configuration["info"]["cat"]),
+                world=world,
+                body=self._body_with_shape(world, body),
+                category=str(object_configuration["info"]["cat"]),
             )
             manipulated_objects.append(body)
         return manipulated_objects
@@ -861,7 +882,9 @@ class RoboCasaDatasetLoader:
         """
         for candidate in [
             body,
-            *world.compute_descendent_child_kinematic_structure_entities(body),
+            *world.compute_descendent_child_kinematic_structure_entities(
+                kinematic_structure_entity=body
+            ),
         ]:
             if isinstance(candidate, Body) and candidate.has_collision():
                 return candidate
@@ -869,6 +892,7 @@ class RoboCasaDatasetLoader:
 
     def load_kitchen_appliance(
         self,
+        *,
         category: RoboCasaKitchenApplianceCategory,
         style_id: StyleType | None = None,
     ) -> World:
@@ -888,15 +912,22 @@ class RoboCasaDatasetLoader:
         :return: The loaded world, with a SemanticAnnotation attached to the appliance's root body.
         :raises RoboCasaApplianceNotFoundError: if no layout contains a fixture of ``category``.
         """
-        appliance = self._find_configured_appliance(category, style_id)
-        world = _parse_robosuite_mjcf(
-            MJCFParser.from_xml_string(self._weighed_as_composed(appliance.get_xml()))
+        appliance = self._find_configured_appliance(
+            category=category, style_id=style_id
         )
-        self._apply_kitchen_appliance_semantics(world, {appliance.name: appliance})
+        world = _parse_robosuite_mjcf(
+            MJCFParser.from_xml_string(
+                xml_string=self._weighed_as_composed(appliance.get_xml())
+            )
+        )
+        self._apply_kitchen_appliance_semantics(
+            world=world, kitchen_appliances={appliance.name: appliance}
+        )
         return self.preprocessing.apply(world)
 
     def _find_configured_appliance(
         self,
+        *,
         category: RoboCasaKitchenApplianceCategory,
         style_id: StyleType | None,
     ) -> Any:
@@ -930,11 +961,13 @@ class RoboCasaDatasetLoader:
             ).values():
                 appliance_category = _category_from_class_name(type(appliance).__name__)
                 if (
-                    self.kitchen_appliance_annotator.resolve(appliance_category)
+                    self.kitchen_appliance_annotator.resolve(
+                        category=appliance_category
+                    )
                     is target_annotation_class
                 ):
                     return appliance
-        raise RoboCasaApplianceNotFoundError(category)
+        raise RoboCasaApplianceNotFoundError(category=category)
 
     @staticmethod
     def _kitchen_layouts() -> list[LayoutType]:
@@ -968,7 +1001,7 @@ class RoboCasaDatasetLoader:
         )
 
     def load_object(
-        self, category: RoboCasaObjectCategory, instance_index: int = 0
+        self, *, category: RoboCasaObjectCategory, instance_index: int = 0
     ) -> World:
         """
         Load a single RoboCasa object as a standalone world.
@@ -984,15 +1017,17 @@ class RoboCasaDatasetLoader:
         model_files = self.object_model_files(category)
         if not model_files:
             raise RoboCasaObjectAssetsNotFoundError(
-                category, self.self_contained_object_groups, objects_directory
+                category=category,
+                searched_object_groups=self.self_contained_object_groups,
+                objects_directory=objects_directory,
             )
         if instance_index >= len(model_files):
             raise RoboCasaObjectInstanceIndexError(
-                category,
-                instance_index,
-                len(model_files),
-                self.self_contained_object_groups,
-                objects_directory,
+                category=category,
+                requested_instance_index=instance_index,
+                available_instance_count=len(model_files),
+                searched_object_groups=self.self_contained_object_groups,
+                objects_directory=objects_directory,
             )
 
         model_file = model_files[instance_index]
@@ -1004,16 +1039,16 @@ class RoboCasaDatasetLoader:
         )
         world = _parse_robosuite_mjcf(
             MJCFParser.from_xml_string(
-                self._weighed_as_composed(
+                xml_string=self._weighed_as_composed(
                     _mjcf_document_from_robocasa_object(robocasa_object)
                 )
             )
         )
-        self._apply_object_semantics(world, category)
+        self._apply_object_semantics(world=world, category=category)
         return self.preprocessing.apply(world)
 
     def _apply_kitchen_appliance_semantics(
-        self, world: World, kitchen_appliances: dict[str, Any]
+        self, *, world: World, kitchen_appliances: dict[str, Any]
     ) -> None:
         """
         Attach a SemanticAnnotation to the root body of each kitchen appliance, using
@@ -1026,14 +1061,14 @@ class RoboCasaDatasetLoader:
             ``Fixture`` instance it was built from.
         """
         for appliance_name, kitchen_appliance in kitchen_appliances.items():
-            body = self._find_body(world, appliance_name)
+            body = self._find_body(world=world, name=appliance_name)
             if body is None:
                 continue
             category = _category_from_class_name(type(kitchen_appliance).__name__)
-            self._attach_semantic_annotation(world, body, category)
+            self._attach_semantic_annotation(world=world, body=body, category=category)
 
     def _apply_object_semantics(
-        self, world: World, category: RoboCasaObjectCategory
+        self, *, world: World, category: RoboCasaObjectCategory
     ) -> None:
         """
         Attach a SemanticAnnotation to the root body of a loaded object.
@@ -1047,11 +1082,13 @@ class RoboCasaDatasetLoader:
         """
         bodies_with_collision = world.bodies_with_collision
         if not bodies_with_collision:
-            raise RoboCasaObjectHasNoCollisionError(category)
-        self._attach_semantic_annotation(world, bodies_with_collision[0], category)
+            raise RoboCasaObjectHasNoCollisionError(category=category)
+        self._attach_semantic_annotation(
+            world=world, body=bodies_with_collision[0], category=category
+        )
 
     def _attach_semantic_annotation(
-        self, world: World, body: Body, category: str
+        self, *, world: World, body: Body, category: str
     ) -> None:
         """
         Attach the SemanticAnnotation matching ``category`` to ``body``, falling back to
@@ -1063,8 +1100,8 @@ class RoboCasaDatasetLoader:
         :param category: The RoboCasa appliance or object category of ``body``.
         """
         annotation_class = self.kitchen_appliance_annotator.resolve(
-            category
-        ) or self.object_annotator.resolve(category)
+            category=category
+        ) or self.object_annotator.resolve(category=category)
 
         if annotation_class is not None and issubclass(
             annotation_class, HasMovableJoint
@@ -1077,8 +1114,10 @@ class RoboCasaDatasetLoader:
                 annotation = NaturalLanguageWithTypeDescription(
                     root=body, description=category, type_description=category
                 )
-            world.add_semantic_annotation(annotation)
-            self._attach_sub_part_annotations(world, annotation, body)
+            world.add_semantic_annotation(semantic_annotation=annotation)
+            self._attach_sub_part_annotations(
+                world=world, parent_annotation=annotation, parent_body=body
+            )
 
     @staticmethod
     def _moving_part_of(world: World, fixture_root: Body) -> Body:
@@ -1090,7 +1129,7 @@ class RoboCasaDatasetLoader:
             degree of freedom, or ``fixture_root`` itself if none does.
         """
         descendants = world.compute_descendent_child_kinematic_structure_entities(
-            fixture_root
+            kinematic_structure_entity=fixture_root
         )
         return next(
             (
@@ -1103,7 +1142,7 @@ class RoboCasaDatasetLoader:
         )
 
     def _attach_sub_part_annotations(
-        self, world: World, parent_annotation: SemanticAnnotation, parent_body: Body
+        self, *, world: World, parent_annotation: SemanticAnnotation, parent_body: Body
     ) -> None:
         """
         Annotate the bodies below ``parent_body`` that RoboCasa ships as parts of a
@@ -1128,7 +1167,9 @@ class RoboCasaDatasetLoader:
                 world, parent_annotation, child_body
             )
             self._attach_sub_part_annotations(
-                world, child_annotation or parent_annotation, child_body
+                world=world,
+                parent_annotation=child_annotation or parent_annotation,
+                parent_body=child_body,
             )
 
     @staticmethod
@@ -1165,13 +1206,13 @@ class RoboCasaDatasetLoader:
                 part = KnobWithHandle.split_from(body)
             if part is None:
                 part = part_category.annotation_class(root=body)
-            world.add_semantic_annotation(part)
+            world.add_semantic_annotation(semantic_annotation=part)
             whole.add(part=part)
             return part
         return None
 
     @staticmethod
-    def _find_body(world: World, name: str) -> Body | None:
+    def _find_body(*, world: World, name: str) -> Body | None:
         """
         Look up a body by name, returning None instead of raising if it is not present.
 
@@ -1184,7 +1225,7 @@ class RoboCasaDatasetLoader:
         :return: The body, or None if no matching body exists in the world.
         """
         try:
-            return world.get_body_by_name(name)
+            return world.get_body_by_name(name=name)
         except WorldEntityNotFoundError:
             pass
 

@@ -187,9 +187,9 @@ class CollisionAllowances:
         collision_manager = self.world.collision_manager
         with self.world.modify_world():
             for rule in default_rules:
-                collision_manager.add_default_rule(rule)
+                collision_manager.add_default_rule(rule=rule)
             for rule in ignore_rules:
-                collision_manager.add_ignore_collision_rule(rule)
+                collision_manager.add_ignore_collision_rule(rule=rule)
         collision_manager.update_collision_matrix()
         try:
             yield

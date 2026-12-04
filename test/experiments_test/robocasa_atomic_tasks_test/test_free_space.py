@@ -73,12 +73,12 @@ def robot_beside_a_shelf() -> RobotBesideAShelf:
     """
     world = World()
     shelf_center = np.array([2.3, 0.0, 1.25])
-    shelf_scale = Scale(0.1, 1.0, 0.05)
+    shelf_scale = Scale(x=0.1, y=1.0, z=0.05)
     with world.modify_world():
-        root = Body(name=PrefixedName("kitchen"))
-        world.add_kinematic_structure_entity(root)
+        root = Body(name=PrefixedName(name="kitchen"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
         box_body(world, root, "shelf", shelf_scale, shelf_center)
-    robot = RobotSpecification(PandaOmron).spawn(world)
+    robot = RobotSpecification(semantic_annotation_type=PandaOmron).spawn(world)
     return RobotBesideAShelf(
         robot=robot, shelf_center=shelf_center, shelf_scale=shelf_scale
     )

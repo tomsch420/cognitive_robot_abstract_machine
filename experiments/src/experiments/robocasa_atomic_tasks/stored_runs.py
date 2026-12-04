@@ -215,7 +215,7 @@ class SimulatedMomentRecorder(StateChangeCallback):
         """
         world = self._world
         return [
-            str(world.get_degree_of_freedom_by_id(identifier).name)
+            str(world.get_degree_of_freedom_by_id(entity_id=identifier).name)
             for identifier in world.state.ids
         ]
 
@@ -464,7 +464,7 @@ class TaskRunReplay:
         if missing:
             raise DegreesOfFreedomNotInTheWorld(names=missing)
         return self.world.state.column_indices(
-            [names[name] for name in self.run.degree_of_freedom_names]
+            dofs=[names[name] for name in self.run.degree_of_freedom_names]
         )
 
     def plan_state_changes(self) -> list[PlanStateChange]:
@@ -515,7 +515,9 @@ class TaskRunReplay:
                 plan_state_changes.popleft().plan.show_next_state()
             positions = self.world.state.positions.copy()
             positions[columns] = moment.positions
-            self.world.state.set_derivative(Derivatives.position, positions)
+            self.world.state.set_derivative(
+                derivative=Derivatives.position, new_state=positions
+            )
             self.world.notify_state_change()
         for change in plan_state_changes:
             change.plan.show_next_state()

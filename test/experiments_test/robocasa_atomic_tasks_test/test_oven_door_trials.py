@@ -34,14 +34,14 @@ def door() -> Body:
     """
     world = World()
     with world.modify_world():
-        oven = Body(name=PrefixedName("oven"))
-        world.add_kinematic_structure_entity(oven)
+        oven = Body(name=PrefixedName(name="oven"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=oven)
         door = Body(
-            name=PrefixedName("door"),
-            collision=ShapeCollection([Box(scale=Scale(0.6, 0.04, 0.5))]),
+            name=PrefixedName(name="door"),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.6, y=0.04, z=0.5))]),
         )
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 world=world,
                 parent=oven,
                 child=door,

@@ -172,7 +172,7 @@ class PreparedModel:
         """
         parameters = UnderspecifiedParameters(
             statement=self.part.grasp_strategy.statement(
-                self.part, GraspResult.lifting_pattern
+                graspable=self.part, result_pattern=GraspResult.lifting_pattern
             )
         )
         model = self.model.model_registry().get_model(parameters=parameters)
@@ -234,7 +234,7 @@ class DrawnFromModel(GraspChoice):
             return None
         [drawn] = draw_grasps(
             prepared.part.grasp_strategy.statement(
-                prepared.part, GraspResult.lifting_pattern
+                graspable=prepared.part, result_pattern=GraspResult.lifting_pattern
             ),
             1,
             prepared.model.model_registry(),
@@ -507,7 +507,7 @@ class IterationWorker:
             regions, otherwise the one the policy chooses; ``None`` if it has none.
         """
         if batch.model is None:
-            [drawn] = draw_grasps(part.grasp_strategy.statement(part), 1)
+            [drawn] = draw_grasps(part.grasp_strategy.statement(graspable=part), 1)
             return drawn
         prepared = self.prepared(batch.model, part, batch.iteration_object.name)
         return batch.choice.grasp(prepared, placement, generator)
@@ -770,7 +770,9 @@ class PolicyUnchanged(StoppingRule):
     def observe(self, state: RoundState) -> Dict[str, Any]:
         part = state.densities.parts[state.main_object]
         grasps = draw_grasps(
-            part.grasp_strategy.statement(part, GraspResult.lifting_pattern),
+            part.grasp_strategy.statement(
+                graspable=part, result_pattern=GraspResult.lifting_pattern
+            ),
             self.policy_samples,
             state.model.model_registry(),
         )

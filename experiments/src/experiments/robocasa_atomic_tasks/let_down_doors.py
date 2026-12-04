@@ -349,7 +349,7 @@ class CloseTheDoorByItsHandleAction(SequentialAction):
                 ),
                 arm=arm,
                 closed_joint_position=handle.root.get_first_parent_connection_of_type(
-                    ActiveConnection1DOF
+                    connection_type=ActiveConnection1DOF
                 ).dof.limits.lower.position,
             ),
         )

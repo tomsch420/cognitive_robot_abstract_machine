@@ -265,7 +265,7 @@ class DecomposedObject:
         with world.modify_world():
             root.update_shapes(
                 visual=ShapeCollection(
-                    [
+                    shapes=[
                         *self._stretched(self.whole.root.visual, stretch, root),
                         *[
                             shape
@@ -301,17 +301,19 @@ class DecomposedObject:
         """
         root = whole.root
         body = Body(
-            name=PrefixedName(type(stored_part).__name__.lower(), str(root.name)),
+            name=PrefixedName(
+                name=type(stored_part).__name__.lower(), prefix=str(root.name)
+            ),
             inertial=Inertial.negligible(),
         )
         root_T_part = stretch @ self.whole.root._world.compute_forward_kinematics_np(
-            self.whole.root, stored_part.root
+            root=self.whole.root, tip=stored_part.root
         )
         body.visual = self._stretched(stored_part.root.visual, root_T_part, body)
         body.collision = self._stretched(stored_part.root.collision, root_T_part, body)
-        root._world.add_connection(FixedConnection(parent=root, child=body))
+        root._world.add_connection(connection=FixedConnection(parent=root, child=body))
         part = type(stored_part)(root=body)
-        root._world.add_semantic_annotation(part)
+        root._world.add_semantic_annotation(semantic_annotation=part)
         return part
 
     @staticmethod
@@ -339,7 +341,7 @@ class DecomposedObject:
                 shape.simulator_additional_properties
             )
             stretched.append(copy)
-        return ShapeCollection(stretched, reference_frame=body)
+        return ShapeCollection(shapes=stretched, reference_frame=body)
 
 
 # %% where decomposed objects are kept
@@ -394,7 +396,9 @@ class DecomposedObjectStore:
                 file = Path(shape.filename)
                 if not file.is_relative_to(process_files):
                     continue
-                directory = MeshFileStorage.create_mesh_directory(self.mesh_directory)
+                directory = MeshFileStorage.create_mesh_directory(
+                    parent=self.mesh_directory
+                )
                 shutil.copytree(file.parent, directory, dirs_exist_ok=True)
                 shape.filename = str(directory / file.name)
 

@@ -100,10 +100,12 @@ class OvenRack:
         plan leaves it to the physics of a simulation the world is synchronized with.
         """
         for synchronizer in MujocoSynchronizer.all_callbacks_of_this_type_from_world(
-            self.body._world
+            world=self.body._world
         ):
             if self.joint in synchronizer.connections_left_to_the_physics:
-                self.joint.position = synchronizer.simulated_position(self.joint)
+                self.joint.position = synchronizer.simulated_position(
+                    connection=self.joint
+                )
 
     def travel_left(self) -> float:
         """
@@ -121,7 +123,7 @@ class OvenRack:
         return [
             entity
             for entity in world.get_kinematic_structure_entities_of_branch(
-                self.temperature_knob
+                root=self.temperature_knob
             )
             if entity in colliding
         ]
@@ -305,9 +307,9 @@ class HandlesTheOvenRack(SequentialAction, ABC):
         :return: Where :attr:`RackHandling.grasp_point` lies in the world's root frame,
             as the rack stands now.
         """
-        return self.world.transform(self.handling.grasp_point, self.world.root).to_np()[
-            :3
-        ]
+        return self.world.transform(
+            spatial_object=self.handling.grasp_point, target_frame=self.world.root
+        ).to_np()[:3]
 
     def approach(self, *, tilt: float) -> np.ndarray:
         """
@@ -426,7 +428,7 @@ class HandlesTheOvenRack(SequentialAction, ABC):
         :return: A new goal moving the fingers to where they stand in the open gripper.
         """
         state = self.handling.arm.end_effector.default_configuration(
-            GripperState.OPEN
+            state_type=GripperState.OPEN
         ).joint_state
         open_positions = dict(zip(state.connections, state.target_values))
         return JointPositionList(
@@ -509,7 +511,7 @@ class TakeHoldOfTheRackBarAction(HandlesTheOvenRack):
                 steps=[
                     SetGripperAction(
                         gripper_configuration=gripper.default_configuration(
-                            GripperState.OPEN
+                            state_type=GripperState.OPEN
                         )
                     ),
                     JointPositionList(

@@ -4,6 +4,7 @@ measure the fit and export the result.
 usage: decompose.py <object>
 Writes results/<object>.json, hulls/<object>.npz and assets/<asset>/parts.glb.
 """
+
 import json, sys, time, traceback
 
 import numpy as np
@@ -11,7 +12,9 @@ import trimesh
 from scipy.spatial import cKDTree
 
 from common import OUT, load, write_json
-from semantic_digital_twin.part_finding.annotation_part_finder import AnnotationPartFinder
+from semantic_digital_twin.part_finding.annotation_part_finder import (
+    AnnotationPartFinder,
+)
 from semantic_digital_twin.part_finding.locating import KnownPartLocator, LocatedPart
 
 SURFACE_SAMPLES = 40000
@@ -29,23 +32,37 @@ def placed(shapes, root_T_body):
 def fidelity(visual, hulls):
     """Symmetric surface distances between the visual mesh and the collision hulls, in mm."""
     visual_points, _ = trimesh.sample.sample_surface(visual, SURFACE_SAMPLES, seed=1)
-    hull_points, _ = trimesh.sample.sample_surface(trimesh.util.concatenate(hulls), SURFACE_SAMPLES, seed=2)
+    hull_points, _ = trimesh.sample.sample_surface(
+        trimesh.util.concatenate(hulls), SURFACE_SAMPLES, seed=2
+    )
     gap = cKDTree(hull_points).query(visual_points)[0] * 1000
     bloat = cKDTree(visual_points).query(hull_points)[0] * 1000
-    return {"gap_p95_mm": float(np.percentile(gap, 95)), "gap_mean_mm": float(gap.mean()),
-            "bloat_p95_mm": float(np.percentile(bloat, 95)), "bloat_mean_mm": float(bloat.mean())}
+    return {
+        "gap_p95_mm": float(np.percentile(gap, 95)),
+        "gap_mean_mm": float(gap.mean()),
+        "bloat_p95_mm": float(np.percentile(bloat, 95)),
+        "bloat_mean_mm": float(bloat.mean()),
+    }
 
 
 def save_hulls(path, groups):
     vertices, faces, hull_id, is_part, offset, index = [], [], [], [], 0, 0
     for part_flag, meshes in groups:
         for mesh in meshes:
-            vertices.append(mesh.vertices); faces.append(mesh.faces + offset)
-            hull_id += [index] * len(mesh.faces); is_part += [part_flag] * len(mesh.faces)
-            offset += len(mesh.vertices); index += 1
+            vertices.append(mesh.vertices)
+            faces.append(mesh.faces + offset)
+            hull_id += [index] * len(mesh.faces)
+            is_part += [part_flag] * len(mesh.faces)
+            offset += len(mesh.vertices)
+            index += 1
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, vertices=np.concatenate(vertices), faces=np.concatenate(faces),
-                        hull=np.array(hull_id), is_part=np.array(is_part, dtype=bool))
+    np.savez_compressed(
+        path,
+        vertices=np.concatenate(vertices),
+        faces=np.concatenate(faces),
+        hull=np.array(hull_id),
+        is_part=np.array(is_part, dtype=bool),
+    )
 
 
 def main(key):
@@ -56,23 +73,52 @@ def main(key):
 
 def split(key, located, world, whole):
     """Split the located parts off ``whole`` with the default part finder, measure and export the result."""
-    result = {"object": key, "asset": located["asset"], "annotation": located["annotation"]}
+    result = {
+        "object": key,
+        "asset": located["asset"],
+        "annotation": located["annotation"],
+    }
     visual = whole.root.visual.combined_mesh
-    finder = AnnotationPartFinder(locator=KnownPartLocator(parts=[
-        LocatedPart(relationship_name=p["relationship"], faces=np.array(p["faces"]), confidence=p["confidence"]) for p in located["parts"]]))
+    finder = AnnotationPartFinder(
+        locator=KnownPartLocator(
+            parts=[
+                LocatedPart(
+                    relationship_name=p["relationship"],
+                    faces=np.array(p["faces"]),
+                    confidence=p["confidence"],
+                )
+                for p in located["parts"]
+            ]
+        )
+    )
     result["decomposer"] = repr(finder.decomposer)[:200]
     result["located_pieces"] = len(located["parts"])
-    result["kept_pieces"] = sum(p["confidence"] >= finder.minimum_confidence for p in located["parts"])
+    result["kept_pieces"] = sum(
+        p["confidence"] >= finder.minimum_confidence for p in located["parts"]
+    )
     start = time.time()
     parts = finder.find_parts(whole=whole)
     result["seconds"] = time.time() - start
     if not parts:
-        return write_json(OUT / "results" / f"{key}.json", dict(result, status="no part split off"))
-    transforms = [world.compute_forward_kinematics_np(whole.root, part.root) for part in parts]
-    part_hulls = [h for part, T in zip(parts, transforms) for h in placed(part.root.collision, T)]
+        return write_json(
+            OUT / "results" / f"{key}.json", dict(result, status="no part split off")
+        )
+    transforms = [
+        world.compute_forward_kinematics_np(root=whole.root, tip=part.root)
+        for part in parts
+    ]
+    part_hulls = [
+        h for part, T in zip(parts, transforms) for h in placed(part.root.collision, T)
+    ]
     rest_hulls = placed(whole.root.collision, np.eye(4))
-    result.update(status="ok", parts=[part.root.name.name for part in parts], part_hulls=len(part_hulls), rest_hulls=len(rest_hulls),
-                  part_faces=sum(len(part.root.visual.combined_mesh.faces) for part in parts), **fidelity(visual, part_hulls + rest_hulls))
+    result.update(
+        status="ok",
+        parts=[part.root.name.name for part in parts],
+        part_hulls=len(part_hulls),
+        rest_hulls=len(rest_hulls),
+        part_faces=sum(len(part.root.visual.combined_mesh.faces) for part in parts),
+        **fidelity(visual, part_hulls + rest_hulls),
+    )
     save_hulls(OUT / "hulls" / f"{key}.npz", [(True, part_hulls), (False, rest_hulls)])
     scene = trimesh.Scene()
     for i, (part, T) in enumerate(zip(parts, transforms)):
@@ -95,5 +141,12 @@ if __name__ == "__main__":
     try:
         main(key)
     except Exception as error:
-        write_json(OUT / "results" / f"{key}.json", {"object": key, "status": f"error: {type(error).__name__}: {str(error)[:300]}", "trace": traceback.format_exc()[-3000:]})
+        write_json(
+            OUT / "results" / f"{key}.json",
+            {
+                "object": key,
+                "status": f"error: {type(error).__name__}: {str(error)[:300]}",
+                "trace": traceback.format_exc()[-3000:],
+            },
+        )
         raise

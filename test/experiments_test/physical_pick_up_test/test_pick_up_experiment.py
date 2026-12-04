@@ -73,8 +73,10 @@ def part_finder() -> AnnotationPartFinder:
 def prepared_pr2() -> PR2:
     world = World()
     with world.modify_world():
-        world.add_kinematic_structure_entity(Body(name=PrefixedName("floor")))
-    robot = RobotSpecification(PR2).spawn(world)
+        world.add_kinematic_structure_entity(
+            kinematic_structure_entity=Body(name=PrefixedName(name="floor"))
+        )
+    robot = RobotSpecification(semantic_annotation_type=PR2).spawn(world)
     PR2PhysicalSimulationPreparation(robot=robot).apply()
     return robot
 
@@ -104,7 +106,7 @@ def milk_experiment(part_finder) -> PickUpExperiment:
 def test_a_servoed_joint_without_position_limits_is_given_some(prepared_pr2):
     preparation = PR2PhysicalSimulationPreparation(robot=prepared_pr2)
     forearm_roll = prepared_pr2._world.get_connection_by_name(
-        PR2Joint.LEFT_FOREARM_ROLL
+        name=PR2Joint.LEFT_FOREARM_ROLL
     )
 
     limits = forearm_roll.raw_dof.limits
@@ -127,9 +129,9 @@ def test_every_body_has_inertia_a_rigid_body_can_have(prepared_pr2):
 
 def test_the_weight_of_every_body_is_carried(prepared_pr2):
     for body in prepared_pr2.bodies:
-        assert body.get_simulator_property_of_type(GravityCompensation) == (
-            GravityCompensation(fraction=1.0)
-        )
+        assert body.get_simulator_property_of_type(
+            property_type=GravityCompensation
+        ) == (GravityCompensation(fraction=1.0))
 
 
 # %% the objects
@@ -153,7 +155,7 @@ def test_a_tool_lies_flat_with_its_narrower_end_towards_the_robot():
     """
     handle = trimesh.creation.box(extents=[0.02, 0.01, 0.15])
     head = trimesh.creation.box(extents=[0.06, 0.01, 0.05])
-    head.apply_translation([0.0, 0.0, 0.1])
+    head.apply_translation(translation=[0.0, 0.0, 0.1])
     geometry = ObjectGeometry(
         visual=trimesh.util.concatenate([handle, head]),
         collision_parts=[handle, head],
@@ -230,7 +232,7 @@ def test_the_bowl_stands_loose_on_the_table(bowl_scene):
     bowl_connection = bowl.root.parent_connection
     lowest_point = bowl.root.combined_mesh.bounds[0][2]
     bowl_height = bowl_scene.world.compute_forward_kinematics_np(
-        bowl_scene.world.root, bowl.root
+        root=bowl_scene.world.root, tip=bowl.root
     )[2, 3]
 
     assert isinstance(bowl_connection, Connection6DoF)
@@ -275,7 +277,7 @@ def object_footprint_middle(scene: PickUpScene) -> np.ndarray:
     :return: Where the middle of the object's footprint is in the world, as x and y.
     """
     world_T_object = scene.world.compute_forward_kinematics_np(
-        scene.world.root, scene.graspable.root
+        root=scene.world.root, tip=scene.graspable.root
     )
     middle = scene.graspable.root.visual.combined_mesh.bounds.mean(axis=0)
     return (world_T_object[:3, :3] @ middle + world_T_object[:3, 3])[:2]
@@ -297,7 +299,7 @@ def test_an_object_placed_elsewhere_stands_there_turned(milk_experiment):
     scene.place_object(placement)
 
     world_T_object = scene.world.compute_forward_kinematics_np(
-        scene.world.root, scene.graspable.root
+        root=scene.world.root, tip=scene.graspable.root
     )
     assert object_footprint_middle(scene) == pytest.approx([placement.x, placement.y])
     assert np.arctan2(world_T_object[1, 0], world_T_object[0, 0]) == pytest.approx(
@@ -519,9 +521,11 @@ def test_grasps_drawn_for_a_mug_reach_its_handle(mug_scene):
     handle = trials.grasped_part
 
     reaching = [
-        grasp for grasp in trials.drawn_grasps() if grasp.reaches_surface_of(handle)
+        grasp
+        for grasp in trials.drawn_grasps()
+        if grasp.reaches_surface_of(graspable=handle)
     ]
 
     assert reaching
     for grasp in reaching:
-        assert grasp.grasp_candidate(handle).graspable is handle
+        assert grasp.grasp_candidate(graspable=handle).graspable is handle

@@ -75,7 +75,7 @@ class PickUpScene:
     The robot that picks the object up, and where the object stands for it.
     """
 
-    floor_scale: Scale = field(default_factory=lambda: Scale(4.0, 4.0, 0.1))
+    floor_scale: Scale = field(default_factory=lambda: Scale(x=4.0, y=4.0, z=0.1))
     """
     Length, width and thickness of the floor.
     """
@@ -124,7 +124,9 @@ class PickUpScene:
     def __post_init__(self):
         self.world = World()
         with self.world.modify_world():
-            self.world.add_kinematic_structure_entity(self._floor())
+            self.world.add_kinematic_structure_entity(
+                kinematic_structure_entity=self._floor()
+            )
         self.robot = self.robot_setup.spawn(self.world)
         self.pick_up_area = self.robot_setup.add_pick_up_area(self.world, self.robot)
         self.graspable = self._add_object()
@@ -165,7 +167,7 @@ class PickUpScene:
         :return: The floor, a slab whose top is at height zero, so that an object
             dropped off its surface comes to rest on it.
         """
-        body = Body(name=PrefixedName("floor"))
+        body = Body(name=PrefixedName(name="floor"))
         slab = Box(
             origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 z=-self.floor_scale.z / 2, reference_frame=body
@@ -173,8 +175,8 @@ class PickUpScene:
             scale=self.floor_scale,
             color=Color(0.3, 0.3, 0.3, 1.0),
         )
-        body.collision = ShapeCollection([slab], reference_frame=body)
-        body.visual = ShapeCollection([slab], reference_frame=body)
+        body.collision = ShapeCollection(shapes=[slab], reference_frame=body)
+        body.visual = ShapeCollection(shapes=[slab], reference_frame=body)
         return body
 
     def _add_object(self) -> IsGraspable:
@@ -182,10 +184,10 @@ class PickUpScene:
         :return: The object, a free body, not yet placed.
         """
         description = self.object_description
-        body = Body(name=PrefixedName(description.body_name))
+        body = Body(name=PrefixedName(name=description.body_name))
         geometry = description.load_geometry()
         body.visual = ShapeCollection(
-            [self._shape(geometry.visual, body)], reference_frame=body
+            shapes=[self._shape(geometry.visual, body)], reference_frame=body
         )
         body.inertial = self._object_inertial(geometry, body)
         self._footprint_middle = geometry.visual.bounds.mean(axis=0)[:2]
@@ -194,8 +196,8 @@ class PickUpScene:
             connection = Connection6DoF.create_with_dofs(
                 parent=self.world.root, child=body, world=self.world
             )
-            self.world.add_connection(connection)
-            self.world.add_semantic_annotation(graspable)
+            self.world.add_connection(connection=connection)
+            self.world.add_semantic_annotation(semantic_annotation=graspable)
         if isinstance(graspable, HasParts):
             self.part_finder.find_parts(whole=graspable)
         self._collide_as_nearest_convex_parts(graspable, geometry)
@@ -226,7 +228,7 @@ class PickUpScene:
         nearest = distances.argmin(axis=0)
         for index, body in enumerate(bodies):
             body.collision = ShapeCollection(
-                [
+                shapes=[
                     self._shape(part, body)
                     for part, body_index in zip(geometry.collision_parts, nearest)
                     if body_index == index

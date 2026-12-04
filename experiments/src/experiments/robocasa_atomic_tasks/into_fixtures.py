@@ -124,7 +124,9 @@ class PutIntoAFixtureFromAboveAction(
         )
         return [
             SetGripperAction(
-                gripper_configuration=gripper.default_configuration(GripperState.OPEN)
+                gripper_configuration=gripper.default_configuration(
+                    state_type=GripperState.OPEN
+                )
             ),
             Deferred(
                 name="reach above the object",
@@ -147,7 +149,9 @@ class PutIntoAFixtureFromAboveAction(
                 ),
             ),
             self.gripper_goal_type.create_gripper_goal(
-                configuration=gripper.default_configuration(GripperState.CLOSE),
+                configuration=gripper.default_configuration(
+                    state_type=GripperState.CLOSE
+                ),
                 tolerate_finger_stall=True,
             ),
             Deferred(
@@ -183,7 +187,9 @@ class PutIntoAFixtureFromAboveAction(
                 ),
             ),
             SetGripperAction(
-                gripper_configuration=gripper.default_configuration(GripperState.OPEN)
+                gripper_configuration=gripper.default_configuration(
+                    state_type=GripperState.OPEN
+                )
             ),
             Deferred(
                 name="rise off the object",
@@ -205,7 +211,9 @@ class PutIntoAFixtureFromAboveAction(
         """
         bounds = BodyBounds(world=self.world).of_body(self.grasp.graspable.root)
         half_height = (bounds.upper[2] - bounds.lower[2]) / 2
-        spot = self.world.transform(self.spot, self.world.root).to_np()[:3]
+        spot = self.world.transform(
+            spatial_object=self.spot, target_frame=self.world.root
+        ).to_np()[:3]
         return Point3Dimensional(
             *(spot + np.array([0.0, 0.0, half_height + height])),
             reference_frame=self.world.root,

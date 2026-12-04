@@ -123,24 +123,32 @@ class FreeSpacePathPlanner:
         searched = self.searched_space(start, goal)
         root = self.world.root
         search_space = BoundingBoxCollection(
-            [
+            shapes=[
                 VolumetricBoundingBox(
-                    *searched.lower,
-                    *searched.upper,
-                    HomogeneousTransformationMatrix3Dimensional(reference_frame=root),
+                    min_x=searched.lower[0],
+                    min_y=searched.lower[1],
+                    min_z=searched.lower[2],
+                    max_x=searched.upper[0],
+                    max_y=searched.upper[1],
+                    max_z=searched.upper[2],
+                    origin=HomogeneousTransformationMatrix3Dimensional(
+                        reference_frame=root
+                    ),
                 )
             ],
             reference_frame=root,
         )
-        obstacles = BoundingBoxCollection(self.obstacle_boxes(searched), root)
+        obstacles = BoundingBoxCollection(
+            shapes=self.obstacle_boxes(searched), reference_frame=root
+        )
         graph = VolumetricGraphOfBoundingBoxes(
             world=self.world, search_space=search_space
         )
         for box in BoundingBoxCollection.from_event(
-            VolumetricBoundingBox,
+            box_type=VolumetricBoundingBox,
             reference_frame=root,
             event=VolumetricGraphOfBoundingBoxes.free_space_from_bounding_boxes(
-                obstacles, search_space.event
+                bounding_boxes=obstacles, search_space_event=search_space.event
             ),
         ):
             graph.add_node(box)
@@ -158,8 +166,8 @@ class FreeSpacePathPlanner:
             )
             return None
         path = graph.path_from_to(
-            Point3Dimensional(*entry.point, reference_frame=root),
-            Point3Dimensional(*exit_.point, reference_frame=root),
+            start=Point3Dimensional(*entry.point, reference_frame=root),
+            goal=Point3Dimensional(*exit_.point, reference_frame=root),
         )
         logger.info(
             "Free space of %d boxes around %d obstacles, path of %s points, in %.1f s",
@@ -198,7 +206,7 @@ class FreeSpacePathPlanner:
             space searched.
         """
         skipped = set(
-            self.world.get_kinematic_structure_entities_of_branch(self.robot.root)
+            self.world.get_kinematic_structure_entities_of_branch(root=self.robot.root)
         ) | set(self.ignored)
         boxes = []
         for body in self.world.bodies_with_collision:
@@ -207,7 +215,11 @@ class FreeSpacePathPlanner:
             for box in body.collision.bounding_box_collection_in_frame(
                 reference_frame=self.world.root
             ):
-                box = box.bloat(self.clearance, self.clearance, self.clearance)
+                box = box.bloat(
+                    x_amount=self.clearance,
+                    y_amount=self.clearance,
+                    z_amount=self.clearance,
+                )
                 corners = box.to_array_bounds()
                 lower = np.asarray(corners.lower, dtype=float).copy()
                 lower[2] -= self.room_below_obstacles
@@ -216,9 +228,13 @@ class FreeSpacePathPlanner:
                 ):
                     boxes.append(
                         VolumetricBoundingBox(
-                            *lower,
-                            *corners.upper,
-                            HomogeneousTransformationMatrix3Dimensional(
+                            min_x=lower[0],
+                            min_y=lower[1],
+                            min_z=lower[2],
+                            max_x=corners.upper[0],
+                            max_y=corners.upper[1],
+                            max_z=corners.upper[2],
+                            origin=HomogeneousTransformationMatrix3Dimensional(
                                 reference_frame=self.world.root
                             ),
                         )

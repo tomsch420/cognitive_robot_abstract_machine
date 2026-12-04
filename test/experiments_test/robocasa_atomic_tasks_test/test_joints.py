@@ -59,9 +59,9 @@ def lever() -> ScrewAxisConnection:
     """
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("kitchen"))
-        world.add_kinematic_structure_entity(root)
-        lever = Body(name=PrefixedName("lever"))
+        root = Body(name=PrefixedName(name="kitchen"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
+        lever = Body(name=PrefixedName(name="lever"))
         joint = ScrewAxisConnection.create_with_dofs(
             world=world,
             parent=root,
@@ -76,7 +76,7 @@ def lever() -> ScrewAxisConnection:
                 lower_position=-1.0, upper_position=1.0, maximum_speed=1.0
             ),
         )
-        world.add_connection(joint)
+        world.add_connection(connection=joint)
     joint.position = 0.2
     return joint
 

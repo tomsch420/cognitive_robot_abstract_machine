@@ -81,22 +81,24 @@ environment = robosuite.make(
     seed=0,
 )
 environment.reset()
-task = loader.load_task_from_environment(environment)
+task = loader.load_task_from_environment(environment=environment)
 world = task.world
 print("instruction:", task.instruction, f"({time.time() - start:.0f}s)")
 
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
 
 with world.modify_world():
-    world.add_semantic_annotation(Floor(root=world.get_body_by_name("floor_room_main")))
+    world.add_semantic_annotation(
+        semantic_annotation=Floor(root=world.get_body_by_name(name="floor_room_main"))
+    )
 
-pr2_world = URDFParser.from_file(PR2.get_ros_file_path()).create_world()
+pr2_world = URDFParser.from_file(file_path=PR2.get_ros_file_path()).create_world()
 with world.modify_world():
     drive = OmniDrive.create_with_dofs(
         parent=world.root, child=pr2_world.root, world=world
     )
-    world.merge_world(pr2_world, drive)
-    world.set_dofs_has_hardware_interface(drive.active_dofs, True)
+    world.merge_world(other=pr2_world, root_connection=drive)
+    world.set_dofs_has_hardware_interface(dofs=drive.active_dofs, value=True)
 drive.origin = task.robot_base_pose
 pr2 = PR2.from_world(world)
 
@@ -108,7 +110,7 @@ cup = next(
     if a.root == task.manipulated_objects[0] and isinstance(a, IsGraspable)
 )
 print("target object", type(cup).__name__, cup.root.name.name)
-sink = world.get_semantic_annotations_by_type(Sink)[0]
+sink = world.get_semantic_annotations_by_type(semantic_annotation_type=Sink)[0]
 sink_box = sink.root.collision.bounding_box_collection_in_frame(
     reference_frame=world.root
 ).bounding_box()

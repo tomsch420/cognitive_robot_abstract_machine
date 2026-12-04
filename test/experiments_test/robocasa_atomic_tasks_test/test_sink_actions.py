@@ -151,7 +151,7 @@ class SinkOfAnEpisode:
         :return: The sink's basin.
         """
         return self.episode.world.get_body_by_name(
-            self.episode.environment.sink.root_body
+            name=self.episode.environment.sink.root_body
         )
 
     @property

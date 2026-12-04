@@ -90,7 +90,7 @@ class GraspDatabase:
 
         :param attempts: The attempts to store.
         """
-        self.session.add_all([to_dao(attempt) for attempt in attempts])
+        self.session.add_all(requests=[to_dao(attempt) for attempt in attempts])
         self.session.commit()
 
     def attempts(self, task: GraspLearningTask) -> List[GraspAttempt]:

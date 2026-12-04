@@ -227,5 +227,8 @@ class KitchenGrasps:
             position=position, approach=approach, closing=closing
         ).in_reference_frame(world.root)
         return GraspCandidate(
-            graspable, world.transform(world_T_grasp.pose, graspable.root)
+            graspable=graspable,
+            grasp_pose=world.transform(
+                spatial_object=world_T_grasp.pose, target_frame=graspable.root
+            ),
         )

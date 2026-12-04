@@ -61,15 +61,17 @@ def block_above_a_base(gap: float) -> BlockAboveABase:
     """
     world = World()
     with world.modify_world():
-        root = Body(name=PrefixedName("root"))
-        world.add_kinematic_structure_entity(root)
-        base = box_body(world, root, "base", Scale(0.3, 0.3, 0.1), np.zeros(3))
+        root = Body(name=PrefixedName(name="root"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=root)
+        base = box_body(world, root, "base", Scale(x=0.3, y=0.3, z=0.1), np.zeros(3))
         block = Body(
-            name=PrefixedName("block"),
-            collision=ShapeCollection([Box(scale=Scale(0.04, 0.04, 0.04))]),
+            name=PrefixedName(name="block"),
+            collision=ShapeCollection(
+                shapes=[Box(scale=Scale(x=0.04, y=0.04, z=0.04))]
+            ),
         )
         drive = Connection6DoF.create_with_dofs(world=world, parent=root, child=block)
-        world.add_connection(drive)
+        world.add_connection(connection=drive)
     drive.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
         z=0.05 + gap + 0.02, reference_frame=root
     )

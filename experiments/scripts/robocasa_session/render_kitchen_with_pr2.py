@@ -73,7 +73,7 @@ counter_center_x = (
 robot_x, robot_y = counter_center_x, counter_front_y - 0.6
 
 pr2_world = URDFParser.from_file(
-    "package://iai_pr2_description/robots/pr2_with_ft2_cableguide.xacro"
+    file_path="package://iai_pr2_description/robots/pr2_with_ft2_cableguide.xacro"
 ).create_world()
 with world.modify_world():
     # a fixed connection, because the MuJoCo mirror does not take over the OmniDrive's degrees of freedom
@@ -84,7 +84,7 @@ with world.modify_world():
             robot_x, robot_y, 0.0, 0.0, 0.0, math.pi / 2
         ),
     )
-    world.merge_world(pr2_world, placement)
+    world.merge_world(other=pr2_world, root_connection=placement)
 PR2.from_world(world)
 print(
     "with PR2 bodies",
@@ -101,8 +101,8 @@ def attach_camera(
     name: str, position: np.ndarray, target: np.ndarray, fovy: float
 ) -> MujocoCamera:
     rotation = MujocoCamera._look_at_rotation(
-        Point3Dimensional.from_iterable(data=position),
-        Point3Dimensional.from_iterable(data=target),
+        camera_position=Point3Dimensional.from_iterable(data=position),
+        target_position=Point3Dimensional.from_iterable(data=target),
     )
     quaternion_xyzw = rotation.quaternion.to_np().tolist()
     camera = MujocoCamera(
@@ -113,7 +113,7 @@ def attach_camera(
         fovy=fovy,
         resolution=[float(resolution.width), float(resolution.height)],
     )
-    world.root.add_simulator_property(camera)
+    world.root.add_simulator_property(simulator_property=camera)
     return camera
 
 

@@ -47,7 +47,11 @@ def directory(tmp_path: Path, mesh: trimesh.Trimesh) -> Path:
 def test_a_query_of_a_stored_mesh_is_answered_with_the_stored_parts(directory, mesh):
     locator = StoredPartLocator(directory=directory)
 
-    [part] = locator.locate(PartQuery.from_mesh(mesh, Mug, ["handle", "rim"]))
+    [part] = locator.locate(
+        PartQuery.from_mesh(
+            mesh=mesh, whole_type=Mug, relationship_names=["handle", "rim"]
+        )
+    )
 
     assert part.relationship_name == "handle"
     np.testing.assert_array_equal(part.faces, [0, 1, 2, 3])
@@ -60,7 +64,9 @@ def test_a_stored_mesh_is_answered_also_once_it_is_turned(directory, mesh):
         trimesh.transformations.rotation_matrix(0.7, [0.0, 0.0, 1.0])
     )
 
-    [part] = locator.locate(PartQuery.from_mesh(turned, Mug, ["handle"]))
+    [part] = locator.locate(
+        PartQuery.from_mesh(mesh=turned, whole_type=Mug, relationship_names=["handle"])
+    )
 
     np.testing.assert_array_equal(part.faces, [0, 1, 2, 3])
 
@@ -71,7 +77,9 @@ def test_a_stored_mesh_is_answered_also_once_its_vertices_are_rounded(directory,
         vertices=mesh.vertices.astype(np.float32), faces=mesh.faces, process=False
     )
 
-    [part] = locator.locate(PartQuery.from_mesh(rounded, Mug, ["handle"]))
+    [part] = locator.locate(
+        PartQuery.from_mesh(mesh=rounded, whole_type=Mug, relationship_names=["handle"])
+    )
 
     np.testing.assert_array_equal(part.faces, [0, 1, 2, 3])
 
@@ -86,7 +94,11 @@ def test_a_stored_mesh_is_answered_also_once_its_duplicate_vertices_are_merged(
         process=False,
     )
 
-    [part] = locator.locate(PartQuery.from_mesh(unmerged, Mug, ["handle"]))
+    [part] = locator.locate(
+        PartQuery.from_mesh(
+            mesh=unmerged, whole_type=Mug, relationship_names=["handle"]
+        )
+    )
 
     np.testing.assert_array_equal(part.faces, [0, 1, 2, 3])
 
@@ -94,7 +106,12 @@ def test_a_stored_mesh_is_answered_also_once_its_duplicate_vertices_are_merged(
 def test_only_the_parts_asked_for_are_answered(directory, mesh):
     locator = StoredPartLocator(directory=directory)
 
-    assert locator.locate(PartQuery.from_mesh(mesh, Mug, ["rim"])) == []
+    assert (
+        locator.locate(
+            PartQuery.from_mesh(mesh=mesh, whole_type=Mug, relationship_names=["rim"])
+        )
+        == []
+    )
 
 
 def test_a_mesh_without_a_stored_answer_cannot_be_answered(directory):
@@ -102,7 +119,11 @@ def test_a_mesh_without_a_stored_answer_cannot_be_answered(directory):
     other_mesh = trimesh.creation.box(extents=(0.2, 0.1, 0.1))
 
     with pytest.raises(NoStoredPartsError):
-        locator.locate(PartQuery.from_mesh(other_mesh, Mug, ["handle"]))
+        locator.locate(
+            PartQuery.from_mesh(
+                mesh=other_mesh, whole_type=Mug, relationship_names=["handle"]
+            )
+        )
 
 
 def test_a_mesh_without_a_stored_answer_has_no_parts_unless_an_answer_is_required(
@@ -111,4 +132,11 @@ def test_a_mesh_without_a_stored_answer_has_no_parts_unless_an_answer_is_require
     locator = StoredPartLocator(directory=directory, require_stored_answer=False)
     other_mesh = trimesh.creation.box(extents=(0.2, 0.1, 0.1))
 
-    assert locator.locate(PartQuery.from_mesh(other_mesh, Mug, ["handle"])) == []
+    assert (
+        locator.locate(
+            PartQuery.from_mesh(
+                mesh=other_mesh, whole_type=Mug, relationship_names=["handle"]
+            )
+        )
+        == []
+    )

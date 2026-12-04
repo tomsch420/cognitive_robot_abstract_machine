@@ -84,7 +84,7 @@ def synthetic_attempts(scene: PickUpScene, number: int) -> List[GraspAttempt]:
     task = task_of(scene)
     grasps = draw_grasps(
         scene.graspable.grasped_part().grasp_strategy.statement(
-            scene.graspable.grasped_part()
+            graspable=scene.graspable.grasped_part()
         ),
         number,
     )
@@ -179,7 +179,7 @@ def test_a_learned_model_asks_for_lifting_grasps_after_storage(milk_scene, datab
     [model] = database.model_library().models
     grasps = draw_grasps(
         milk_scene.graspable.grasp_strategy.statement(
-            milk_scene.graspable, GraspResult.lifting_pattern
+            graspable=milk_scene.graspable, result_pattern=GraspResult.lifting_pattern
         ),
         30,
         model.model_registry(),

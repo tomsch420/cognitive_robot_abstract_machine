@@ -10,7 +10,7 @@ from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 
 world = load_kitchen(LayoutType.LAYOUT001, StyleType.STYLE001)
 print("counter", _counter_top_surface(world, _largest_counter_top(world)))
-print("scene bounds", RayTracer(world).scene.bounds.round(2).tolist())
+print("scene bounds", RayTracer(world=world).scene.bounds.round(2).tolist())
 for body in world.bodies:
     name = body.name.name
     if (

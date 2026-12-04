@@ -112,14 +112,14 @@ class KitchenAroundTheObject:
         removed_entities = {
             part
             for entity in removed
-            for part in world.get_kinematic_structure_entities_of_branch(entity)
+            for part in world.get_kinematic_structure_entities_of_branch(root=entity)
         }
         with world.modify_world():
             for annotation in list(world.semantic_annotations):
                 if annotation.root in removed_entities:
-                    world.remove_semantic_annotation(annotation)
+                    world.remove_semantic_annotation(semantic_annotation=annotation)
             for entity in removed:
-                world.remove_branch_from_world(entity)
+                world.remove_branch_from_world(root=entity)
         logger.info(
             "Kept %d of the kitchen's bodies for: %s",
             len(world.bodies),
@@ -165,7 +165,9 @@ class KitchenAroundTheObject:
         """
         return any(
             isinstance(part, Body) and part.has_collision()
-            for part in episode.world.get_kinematic_structure_entities_of_branch(entity)
+            for part in episode.world.get_kinematic_structure_entities_of_branch(
+                root=entity
+            )
         )
 
     def stays_with(

@@ -145,7 +145,9 @@ class RobotSetup(ABC):
         :param robot: The robot.
         """
         for arm in robot.all_arms:
-            arm.get_joint_state_by_type(StaticJointState.PARK).apply_to(world)
+            arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+                world=world
+            )
         world.notify_state_change()
 
     @abstractmethod
@@ -171,7 +173,7 @@ class PR2Setup(RobotSetup):
     The torque the finger servos press an object with, in newton meters.
     """
 
-    table_scale: Scale = field(default_factory=lambda: Scale(0.6, 1.0, 0.72))
+    table_scale: Scale = field(default_factory=lambda: Scale(x=0.6, y=1.0, z=0.72))
     """
     Depth, width and height of the table.
     """
@@ -198,11 +200,13 @@ class PR2Setup(RobotSetup):
     """
 
     def spawn(self, world: World) -> PR2:
-        robot = RobotSpecification(PR2).spawn(world)
+        robot = RobotSpecification(semantic_annotation_type=PR2).spawn(world)
         PR2PhysicalSimulationPreparation(
             robot=robot, grip_torque=self.grip_torque
         ).apply()
-        robot.mobile_base.torso.get_joint_state_by_type(TorsoState.HIGH).apply_to(world)
+        robot.mobile_base.torso.get_joint_state_by_type(
+            state_type=TorsoState.HIGH
+        ).apply_to(world=world)
         self._park_arms(world, robot)
         return robot
 
@@ -210,7 +214,7 @@ class PR2Setup(RobotSetup):
         return robot.left_arm
 
     def add_pick_up_area(self, world: World, robot: PR2) -> PickUpArea:
-        body = Body(name=PrefixedName("table"))
+        body = Body(name=PrefixedName(name="table"))
         box = Box(
             origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
                 reference_frame=body
@@ -218,12 +222,12 @@ class PR2Setup(RobotSetup):
             scale=self.table_scale,
             color=Color(0.6, 0.45, 0.3, 1.0),
         )
-        body.collision = ShapeCollection([box], reference_frame=body)
-        body.visual = ShapeCollection([box], reference_frame=body)
+        body.collision = ShapeCollection(shapes=[box], reference_frame=body)
+        body.visual = ShapeCollection(shapes=[box], reference_frame=body)
         x, y, _ = self.table_position.to_np()[:3]
         with world.modify_world():
             world.add_connection(
-                FixedConnection(
+                connection=FixedConnection(
                     parent=world.root,
                     child=body,
                     parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
@@ -234,7 +238,7 @@ class PR2Setup(RobotSetup):
                     ),
                 )
             )
-            world.add_semantic_annotation(Table(root=body))
+            world.add_semantic_annotation(semantic_annotation=Table(root=body))
         return PickUpArea(
             height=self.table_scale.z, x=self.reachable_x, y=self.reachable_y
         )
@@ -283,11 +287,11 @@ class TracySetup(RobotSetup):
         holds the shoulder and the elbow away from where their servos drive them; so
         the two bodies are allowed to collide, which MuJoCo then does not check.
         """
-        robot = RobotSpecification(Tracy).spawn(world)
+        robot = RobotSpecification(semantic_annotation_type=Tracy).spawn(world)
         with world.modify_world():
             for arm in robot.all_arms:
                 world.collision_manager.add_ignore_collision_rule(
-                    AllowCollisionBetweenGroups(
+                    rule=AllowCollisionBetweenGroups(
                         body_group_a=[self._arm_body(arm, ArmBody.BASE)],
                         body_group_b=[self._arm_body(arm, ArmBody.FOREARM)],
                     )

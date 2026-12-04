@@ -106,7 +106,7 @@ class LiftProbability:
     def __post_init__(self):
         parameters = UnderspecifiedParameters(
             statement=self.part.grasp_strategy.statement(
-                self.part, GraspResult.lifting_pattern
+                graspable=self.part, result_pattern=GraspResult.lifting_pattern
             )
         )
         circuit = self.model.model_registry().get_model(parameters=parameters)
@@ -179,7 +179,9 @@ class GraspSelection:
             if the model draws none.
         """
         drawn = draw_grasps(
-            part.grasp_strategy.statement(part, GraspResult.lifting_pattern),
+            part.grasp_strategy.statement(
+                graspable=part, result_pattern=GraspResult.lifting_pattern
+            ),
             self.candidates if self.minimum_lift_probability > 0 else 1,
             model.model_registry(),
         )

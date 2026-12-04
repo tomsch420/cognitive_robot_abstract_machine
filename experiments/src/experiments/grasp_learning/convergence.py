@@ -151,13 +151,13 @@ class SamplingDensities:
         part = self.parts[object_name]
         if model_index is None:
             parameters = UnderspecifiedParameters(
-                statement=part.grasp_strategy.statement(part)
+                statement=part.grasp_strategy.statement(graspable=part)
             )
             model = UniformPriorRegistry().get_model(parameters=parameters)
         else:
             parameters = UnderspecifiedParameters(
                 statement=part.grasp_strategy.statement(
-                    part, GraspResult.lifting_pattern
+                    graspable=part, result_pattern=GraspResult.lifting_pattern
                 )
             )
             model = (
@@ -495,7 +495,7 @@ class ConvergenceMeter:
         part = self.densities.parts[self.main_object]
         return model.model_registry().get_model(
             parameters=UnderspecifiedParameters(
-                statement=part.grasp_strategy.statement(part)
+                statement=part.grasp_strategy.statement(graspable=part)
             )
         )
 

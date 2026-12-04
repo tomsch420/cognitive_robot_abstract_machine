@@ -221,9 +221,11 @@ class PandaOmronLeftFinger(Finger):
     ) -> Self:
         world = robot_root._world
         return cls(
-            root=world.get_body_in_branch_by_name(robot_root, PandaOmronBody.GRIPPER),
+            root=world.get_body_in_branch_by_name(
+                branch_root=robot_root, name=PandaOmronBody.GRIPPER
+            ),
             tip=world.get_body_in_branch_by_name(
-                robot_root, PandaOmronBody.LEFT_FINGERTIP
+                branch_root=robot_root, name=PandaOmronBody.LEFT_FINGERTIP
             ),
         )
 
@@ -251,9 +253,11 @@ class PandaOmronRightFinger(Finger):
     ) -> Self:
         world = robot_root._world
         return cls(
-            root=world.get_body_in_branch_by_name(robot_root, PandaOmronBody.GRIPPER),
+            root=world.get_body_in_branch_by_name(
+                branch_root=robot_root, name=PandaOmronBody.GRIPPER
+            ),
             tip=world.get_body_in_branch_by_name(
-                robot_root, PandaOmronBody.RIGHT_FINGERTIP
+                branch_root=robot_root, name=PandaOmronBody.RIGHT_FINGERTIP
             ),
         )
 
@@ -294,32 +298,34 @@ class PandaOmronGripper(
 
     def setup_hardware_interfaces(self) -> None:
         self._world.set_dofs_has_hardware_interface(
-            [
+            dofs=[
                 dof
                 for joint_name in (
                     PandaOmronJoint.LEFT_FINGER,
                     PandaOmronJoint.RIGHT_FINGER,
                 )
-                for dof in self._world.get_connection_by_name(joint_name).active_dofs
+                for dof in self._world.get_connection_by_name(
+                    name=joint_name
+                ).active_dofs
             ],
-            True,
+            value=True,
         )
 
     def setup_joint_states(self) -> list[JointState]:
         """
         Open and closed, the second finger's joint sliding the other way.
         """
-        left = self._world.get_connection_by_name(PandaOmronJoint.LEFT_FINGER)
-        right = self._world.get_connection_by_name(PandaOmronJoint.RIGHT_FINGER)
+        left = self._world.get_connection_by_name(name=PandaOmronJoint.LEFT_FINGER)
+        right = self._world.get_connection_by_name(name=PandaOmronJoint.RIGHT_FINGER)
         travel = self.open_finger_travel
         return [
             JointState.from_mapping(
-                name=PrefixedName("gripper_open", prefix=self.name.name),
+                name=PrefixedName(name="gripper_open", prefix=self.name.name),
                 mapping={left: travel, right: -travel},
                 state_type=GripperState.OPEN,
             ),
             JointState.from_mapping(
-                name=PrefixedName("gripper_close", prefix=self.name.name),
+                name=PrefixedName(name="gripper_close", prefix=self.name.name),
                 mapping={left: 0.0, right: 0.0},
                 state_type=GripperState.CLOSE,
             ),
@@ -359,9 +365,11 @@ class PandaOmronGripper(
     ) -> Self:
         world = robot_root._world
         return cls(
-            root=world.get_body_in_branch_by_name(robot_root, PandaOmronBody.HAND),
+            root=world.get_body_in_branch_by_name(
+                branch_root=robot_root, name=PandaOmronBody.HAND
+            ),
             tool_frame=world.get_body_in_branch_by_name(
-                robot_root, PandaOmronBody.TOOL_FRAME
+                branch_root=robot_root, name=PandaOmronBody.TOOL_FRAME
             ),
         )
 
@@ -398,12 +406,14 @@ class PandaOmronArm(Arm[PandaOmronGripper], ServoedRobotPart):
 
     def setup_hardware_interfaces(self) -> None:
         self._world.set_dofs_has_hardware_interface(
-            [
+            dofs=[
                 dof
                 for joint_name in PandaOmronJoint.arm()
-                for dof in self._world.get_connection_by_name(joint_name).active_dofs
+                for dof in self._world.get_connection_by_name(
+                    name=joint_name
+                ).active_dofs
             ],
-            True,
+            value=True,
         )
 
     def setup_joint_states(self) -> list[JointState]:
@@ -413,9 +423,9 @@ class PandaOmronArm(Arm[PandaOmronGripper], ServoedRobotPart):
         model = create_robot(RobosuiteModelName.ROBOT)
         return [
             JointState.from_mapping(
-                name=PrefixedName("park", prefix=self.name.name),
+                name=PrefixedName(name="park", prefix=self.name.name),
                 mapping={
-                    self._world.get_connection_by_name(joint_name): float(position)
+                    self._world.get_connection_by_name(name=joint_name): float(position)
                     for joint_name, position in zip(
                         PandaOmronJoint.arm(), model.init_qpos
                     )
@@ -430,8 +440,12 @@ class PandaOmronArm(Arm[PandaOmronGripper], ServoedRobotPart):
     ) -> Self:
         world = robot_root._world
         return cls(
-            root=world.get_body_in_branch_by_name(robot_root, PandaOmronBody.ARM_BASE),
-            tip=world.get_body_in_branch_by_name(robot_root, PandaOmronBody.HAND),
+            root=world.get_body_in_branch_by_name(
+                branch_root=robot_root, name=PandaOmronBody.ARM_BASE
+            ),
+            tip=world.get_body_in_branch_by_name(
+                branch_root=robot_root, name=PandaOmronBody.HAND
+            ),
         )
 
 
@@ -460,19 +474,22 @@ class PandaOmronLift(Torso, HasOneArm[PandaOmronArm], ServoedRobotPart):
 
     def setup_hardware_interfaces(self) -> None:
         self._world.set_dofs_has_hardware_interface(
-            self._world.get_connection_by_name(PandaOmronJoint.LIFT).active_dofs, True
+            dofs=self._world.get_connection_by_name(
+                name=PandaOmronJoint.LIFT
+            ).active_dofs,
+            value=True,
         )
 
     def setup_joint_states(self) -> list[JointState]:
         """
         Low, middle and high: the bottom, the middle and the top of the lift's travel.
         """
-        lift = self._world.get_connection_by_name(PandaOmronJoint.LIFT)
+        lift = self._world.get_connection_by_name(name=PandaOmronJoint.LIFT)
         lower = lift.dof.limits.lower.position
         upper = lift.dof.limits.upper.position
         return [
             JointState.from_mapping(
-                name=PrefixedName(name, prefix=self.name.name),
+                name=PrefixedName(name=name, prefix=self.name.name),
                 mapping={lift: position},
                 state_type=state_type,
             )
@@ -489,8 +506,12 @@ class PandaOmronLift(Torso, HasOneArm[PandaOmronArm], ServoedRobotPart):
     ) -> Self:
         world = robot_root._world
         return cls(
-            root=world.get_body_in_branch_by_name(robot_root, PandaOmronBody.LIFT_BASE),
-            tip=world.get_body_in_branch_by_name(robot_root, PandaOmronBody.ARM_MOUNT),
+            root=world.get_body_in_branch_by_name(
+                branch_root=robot_root, name=PandaOmronBody.LIFT_BASE
+            ),
+            tip=world.get_body_in_branch_by_name(
+                branch_root=robot_root, name=PandaOmronBody.ARM_MOUNT
+            ),
         )
 
 
@@ -512,7 +533,7 @@ class PandaOmronMobileBase(MobileBase[OmniDrive], HasTorso[PandaOmronLift]):
         """
         return (
             self._world.get_body_in_branch_by_name(
-                self.root, PandaOmronBody.WHEELED_BASE
+                branch_root=self.root, name=PandaOmronBody.WHEELED_BASE
             )
             .collision.bounding_box_collection_in_frame(
                 reference_frame=self._world.root
@@ -560,7 +581,7 @@ class PandaOmronMobileBase(MobileBase[OmniDrive], HasTorso[PandaOmronLift]):
     ) -> Self:
         return cls(
             root=robot_root._world.get_body_in_branch_by_name(
-                robot_root, PandaOmronBody.BASE
+                branch_root=robot_root, name=PandaOmronBody.BASE
             ),
             full_body_controlled=True,
         )
@@ -591,10 +612,12 @@ class PandaOmron(AbstractRobot, HasMobileBase[PandaOmronMobileBase]):
             body MJCF puts above every robot's root.
         """
         world = MJCFParser.from_xml_string(
-            PandaOmronDescription().document()
+            xml_string=PandaOmronDescription().document()
         ).create_world()
         with world.modify_world():
-            world.remove_kinematic_structure_entity(world.root)
+            world.remove_kinematic_structure_entity(
+                kinematic_structure_entity=world.root
+            )
         return cls.from_world(world)
 
     @classmethod
@@ -607,7 +630,7 @@ class PandaOmron(AbstractRobot, HasMobileBase[PandaOmronMobileBase]):
         which of its own bodies may touch.
         """
         self._world.collision_manager.extend_default_rules(
-            [
+            rules=[
                 AvoidExternalCollisions(
                     buffer_zone_distance=0.05, violated_distance=0.0, robot=self
                 ),

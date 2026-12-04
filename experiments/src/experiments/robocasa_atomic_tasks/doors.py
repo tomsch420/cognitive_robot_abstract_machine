@@ -45,7 +45,9 @@ class ManipulateFixtureDoors(DoorShareTask):
         joint_names = self.joint_names(episode)
         return [
             door
-            for door in episode.world.get_semantic_annotations_by_type(Door)
+            for door in episode.world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Door
+            )
             if door.root.parent_connection.name.name in joint_names
         ]
 

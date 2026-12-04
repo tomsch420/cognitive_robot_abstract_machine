@@ -15,10 +15,10 @@ from semantic_digital_twin.world_description.geometry import Scale
 
 
 def test_a_spot_in_the_free_space_of_a_raised_floor_surface_is_its_own_nearest_free_spot():
-    world = World.create_with_root_body("root")
+    world = World.create_with_root_body(root_body_name="root")
     with world.modify_world():
         floor = Floor.create_with_new_body_in_world(
-            name="floor", world=world, scale=Scale(4, 4, 0.01)
+            name="floor", world=world, scale=Scale(x=4, y=4, z=0.01)
         )
     free_space = floor.planar_free_space(max_height=2.0)
     spot = np.array([0.5, 0.5])

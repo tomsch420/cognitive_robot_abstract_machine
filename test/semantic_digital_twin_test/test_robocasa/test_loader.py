@@ -63,7 +63,7 @@ def bread_and_cheese_environment(robocasa_loader):
     The environment RoboCasa composes ``BreadAndCheese`` in, sampled from a fixed seed.
     """
     return robocasa_loader.build_task_environment(
-        "BreadAndCheese",
+        task_name="BreadAndCheese",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
         seed=6,
@@ -95,13 +95,16 @@ def test_load_kitchen_annotates_its_floors(robocasa_loader):
     )
 
     assert {
-        floor.root.name.name for floor in world.get_semantic_annotations_by_type(Floor)
+        floor.root.name.name
+        for floor in world.get_semantic_annotations_by_type(
+            semantic_annotation_type=Floor
+        )
     } == {"floor_room_main", "floor_backing_room_main"}
 
 
 def test_load_kitchen_appliance(robocasa_loader):
     world = robocasa_loader.load_kitchen_appliance(
-        RoboCasaKitchenApplianceCategory.CABINET
+        category=RoboCasaKitchenApplianceCategory.CABINET
     )
     assert len(world.bodies) > 0
     assert len(world.semantic_annotations) >= 1
@@ -112,7 +115,7 @@ def test_load_kitchen_appliance_attaches_matching_annotation(robocasa_loader):
     The loaded appliance is annotated with the semantic type of the requested category.
     """
     world = robocasa_loader.load_kitchen_appliance(
-        RoboCasaKitchenApplianceCategory.DISHWASHER
+        category=RoboCasaKitchenApplianceCategory.DISHWASHER
     )
     assert any(
         isinstance(annotation, Dishwasher) for annotation in world.semantic_annotations
@@ -120,7 +123,7 @@ def test_load_kitchen_appliance_attaches_matching_annotation(robocasa_loader):
 
 
 def test_load_object(robocasa_loader):
-    world = robocasa_loader.load_object(RoboCasaObjectCategory.APPLE)
+    world = robocasa_loader.load_object(category=RoboCasaObjectCategory.APPLE)
     assert len(world.bodies) > 0
     annotations = world.semantic_annotations
     assert len(annotations) == 1
@@ -137,10 +140,10 @@ def test_load_object_is_scaled_as_robocasa_scales_its_category(robocasa_loader):
     model_file = (
         robocasa_loader.directory / "objects" / "objaverse" / "pan" / "pan_0"
     ) / "model.xml"
-    unscaled = _parse_robosuite_mjcf(MJCFParser.from_file(str(model_file)))
+    unscaled = _parse_robosuite_mjcf(MJCFParser.from_file(file_path=str(model_file)))
     scale = OBJ_CATEGORIES[RoboCasaObjectCategory.PAN]["objaverse"].scale
 
-    loaded = robocasa_loader.load_object(RoboCasaObjectCategory.PAN)
+    loaded = robocasa_loader.load_object(category=RoboCasaObjectCategory.PAN)
 
     assert extent_of(loaded) == pytest.approx(
         [length * scale for length in extent_of(unscaled)], abs=1e-6
@@ -163,7 +166,7 @@ def test_load_object_from_group_without_objaverse_assets(robocasa_loader):
     """
     A category with no objaverse assets still loads from another self-contained group.
     """
-    world = robocasa_loader.load_object(RoboCasaObjectCategory.POT)
+    world = robocasa_loader.load_object(category=RoboCasaObjectCategory.POT)
     assert len(world.bodies) > 0
 
 
@@ -190,7 +193,7 @@ def test_load_task_binds_instruction_and_world(robocasa_loader):
     from robocasa.models.scenes.scene_registry import LayoutType, StyleType
 
     task = robocasa_loader.load_task(
-        "TurnOnMicrowave",
+        task_name="TurnOnMicrowave",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
     )
@@ -206,7 +209,7 @@ def test_load_task_omits_robot(robocasa_loader):
     from robocasa.models.scenes.scene_registry import LayoutType, StyleType
 
     task = robocasa_loader.load_task(
-        "TurnOnMicrowave",
+        task_name="TurnOnMicrowave",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
     )
@@ -223,7 +226,7 @@ def test_load_task_manipulated_objects_are_in_world(robocasa_loader):
     from robocasa.models.scenes.scene_registry import LayoutType, StyleType
 
     task = robocasa_loader.load_task(
-        "TurnOnMicrowave",
+        task_name="TurnOnMicrowave",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
     )
@@ -241,7 +244,7 @@ def test_load_task_with_a_seed_places_the_same_objects_every_time(robocasa_loade
 
     first, second = (
         robocasa_loader.load_task(
-            "PickPlaceCounterToStove",
+            task_name="PickPlaceCounterToStove",
             layout_id=LayoutType.LAYOUT001,
             style_id=StyleType.STYLE001,
             seed=0,
@@ -283,7 +286,7 @@ def test_load_task_applies_the_fixture_updates_it_is_given(robocasa_loader):
     }
 
     task = robocasa_loader.load_task(
-        "PickPlaceCounterToStove",
+        task_name="PickPlaceCounterToStove",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
         seed=1,
@@ -309,7 +312,7 @@ def test_load_task_passes_its_task_parameters_to_the_task(robocasa_loader):
     from robocasa.models.scenes.scene_registry import LayoutType, StyleType
 
     task = robocasa_loader.load_task(
-        "PickPlaceSinkToCounter",
+        task_name="PickPlaceSinkToCounter",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
         seed=11,
@@ -334,7 +337,7 @@ def test_load_task_opens_a_drawer_towards_positive_positions(robocasa_loader):
     from robocasa.models.scenes.scene_registry import LayoutType, StyleType
 
     environment = robocasa_loader.build_task_environment(
-        "CloseDrawer",
+        task_name="CloseDrawer",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
         seed=0,
@@ -348,9 +351,9 @@ def test_load_task_opens_a_drawer_towards_positive_positions(robocasa_loader):
     robocasa_lower, robocasa_upper = model.jnt_range[joint]
     robocasa_position = float(data.qpos[model.jnt_qposadr[joint]])
 
-    task = robocasa_loader.load_task_from_environment(environment)
+    task = robocasa_loader.load_task_from_environment(environment=environment)
 
-    connection = task.world.get_connection_by_name(model.joint_id2name(joint))
+    connection = task.world.get_connection_by_name(name=model.joint_id2name(joint))
     assert (
         connection.dof.limits.lower.position,
         connection.dof.limits.upper.position,
@@ -366,13 +369,13 @@ def test_load_task_names_the_fixtures_the_task_refers_to(robocasa_loader):
     from robocasa.models.scenes.scene_registry import LayoutType, StyleType
 
     environment = robocasa_loader.build_task_environment(
-        "OpenDrawer",
+        task_name="OpenDrawer",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
         seed=0,
     )
 
-    task = robocasa_loader.load_task_from_environment(environment)
+    task = robocasa_loader.load_task_from_environment(environment=environment)
 
     assert task.referenced_fixtures["drawer"].name.name.startswith(
         environment.drawer.name
@@ -387,7 +390,7 @@ def test_load_task_puts_a_drawer_on_its_rails_with_its_handle(robocasa_loader):
     from robocasa.models.scenes.scene_registry import LayoutType, StyleType
 
     task = robocasa_loader.load_task(
-        "OpenDrawer",
+        task_name="OpenDrawer",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
         seed=0,
@@ -395,14 +398,20 @@ def test_load_task_puts_a_drawer_on_its_rails_with_its_handle(robocasa_loader):
     housing = task.referenced_fixtures["drawer"]
     [drawer] = [
         annotation
-        for annotation in task.world.get_semantic_annotations_by_type(Drawer)
+        for annotation in task.world.get_semantic_annotations_by_type(
+            semantic_annotation_type=Drawer
+        )
         if annotation.root
-        in task.world.compute_descendent_child_kinematic_structure_entities(housing)
+        in task.world.compute_descendent_child_kinematic_structure_entities(
+            kinematic_structure_entity=housing
+        )
     ]
 
     assert drawer.movable_joint is drawer.root.parent_connection
     assert (
-        drawer.handle.root.get_first_parent_connection_of_type(ActiveConnection1DOF)
+        drawer.handle.root.get_first_parent_connection_of_type(
+            connection_type=ActiveConnection1DOF
+        )
         is drawer.movable_joint
     )
 
@@ -415,18 +424,20 @@ def test_load_task_reads_a_sink_handle_as_a_mixer_lever(robocasa_loader):
     from robocasa.models.scenes.scene_registry import LayoutType, StyleType
 
     task = robocasa_loader.load_task(
-        "TurnOnSinkFaucet",
+        task_name="TurnOnSinkFaucet",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
         seed=0,
     )
-    [sink] = task.world.get_semantic_annotations_by_type(Sink)
-    [lever] = task.world.get_semantic_annotations_by_type(MixerLever)
+    [sink] = task.world.get_semantic_annotations_by_type(semantic_annotation_type=Sink)
+    [lever] = task.world.get_semantic_annotations_by_type(
+        semantic_annotation_type=MixerLever
+    )
 
     assert lever.root in [
         sink.handle.root,
         *task.world.compute_descendent_child_kinematic_structure_entities(
-            sink.handle.root
+            kinematic_structure_entity=sink.handle.root
         ),
     ]
     assert lever.root.collision.shapes
@@ -442,7 +453,7 @@ def test_load_task_weighs_a_body_as_robocasa_weighs_it(robocasa_loader):
     from robocasa.models.scenes.scene_registry import LayoutType, StyleType
 
     environment = robocasa_loader.build_task_environment(
-        "OpenDrawer",
+        task_name="OpenDrawer",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
         seed=0,
@@ -455,9 +466,9 @@ def test_load_task_weighs_a_body_as_robocasa_weighs_it(robocasa_loader):
     ]
     drawer = model.jnt_bodyid[joint]
 
-    task = robocasa_loader.load_task_from_environment(environment)
+    task = robocasa_loader.load_task_from_environment(environment=environment)
 
-    inertial = task.world.get_body_by_name(model.body_id2name(drawer)).inertial
+    inertial = task.world.get_body_by_name(name=model.body_id2name(drawer)).inertial
     assert inertial.mass == pytest.approx(model.body_mass[drawer])
 
 
@@ -467,11 +478,11 @@ def test_load_object_weighs_a_body_as_its_model_weighs_it(robocasa_loader):
     geoms, which a world keeps no record of: weighed at MuJoCo's default density once
     simulated again, a pan or a whisk would weigh kilograms.
     """
-    world = robocasa_loader.load_object(RoboCasaObjectCategory.PAN)
+    world = robocasa_loader.load_object(category=RoboCasaObjectCategory.PAN)
     [model_file] = robocasa_loader.object_model_files(RoboCasaObjectCategory.PAN)[:1]
     group = model_file.relative_to(robocasa_loader.directory / "objects").parts[0]
     model = mujoco.MjModel.from_xml_string(
-        _mjcf_document_from_robocasa_object(
+        xml_string=_mjcf_document_from_robocasa_object(
             MJCFObject(
                 name=RoboCasaObjectCategory.PAN,
                 mjcf_path=str(model_file),
@@ -505,7 +516,7 @@ def test_load_task_unknown_name_raises(robocasa_loader):
 
     with pytest.raises(RoboCasaTaskNotFoundError):
         robocasa_loader.load_task(
-            "ThisTaskDoesNotExist",
+            task_name="ThisTaskDoesNotExist",
             layout_id=LayoutType.LAYOUT001,
             style_id=StyleType.STYLE001,
         )
@@ -522,7 +533,7 @@ def test_task_environments_built_with_the_same_seed_compose_the_same_scene(
 
     first, second = (
         robocasa_loader.build_task_environment(
-            "PickPlaceCounterToSink",
+            task_name="PickPlaceCounterToSink",
             layout_id=LayoutType.LAYOUT001,
             style_id=StyleType.STYLE001,
             seed=7,
@@ -548,7 +559,7 @@ def test_a_loaded_object_is_preprocessed(robocasa_loader):
         directory=robocasa_loader.directory, preprocessing=Pipeline(steps=[step])
     )
 
-    world = loader.load_object(RoboCasaObjectCategory.APPLE)
+    world = loader.load_object(category=RoboCasaObjectCategory.APPLE)
 
     assert step.worlds == [world]
 
@@ -559,7 +570,9 @@ def test_a_loaded_kitchen_appliance_is_preprocessed(robocasa_loader):
         directory=robocasa_loader.directory, preprocessing=Pipeline(steps=[step])
     )
 
-    world = loader.load_kitchen_appliance(RoboCasaKitchenApplianceCategory.DISHWASHER)
+    world = loader.load_kitchen_appliance(
+        category=RoboCasaKitchenApplianceCategory.DISHWASHER
+    )
 
     assert step.worlds == [world]
 
@@ -575,7 +588,7 @@ def test_a_loaded_task_is_preprocessed_before_its_objects_are_resolved(
     )
 
     task = loader.load_task(
-        "TurnOnMicrowave",
+        task_name="TurnOnMicrowave",
         layout_id=LayoutType.LAYOUT001,
         style_id=StyleType.STYLE001,
     )
@@ -590,9 +603,9 @@ def _object_positions(task) -> dict[str, list[float]]:
     :return: Where each manipulated object of ``task`` stands, by its name.
     """
     return {
-        body.name.name: task.world.compute_forward_kinematics_np(task.world.root, body)[
-            :3, 3
-        ].tolist()
+        body.name.name: task.world.compute_forward_kinematics_np(
+            root=task.world.root, tip=body
+        )[:3, 3].tolist()
         for body in task.manipulated_objects
     }
 
@@ -602,7 +615,7 @@ def test_a_task_composed_with_the_same_seed_places_its_objects_the_same(
 ):
     first, second = (
         robocasa_loader.load_task(
-            "BreadAndCheese",
+            task_name="BreadAndCheese",
             layout_id=LayoutType.LAYOUT001,
             style_id=StyleType.STYLE001,
             seed=6,
@@ -625,7 +638,9 @@ def test_a_task_world_weighs_its_objects_as_robocasa_simulates_them(
     """
     model = bread_and_cheese_environment.sim.model
 
-    task = robocasa_loader.load_task_from_environment(bread_and_cheese_environment)
+    task = robocasa_loader.load_task_from_environment(
+        environment=bread_and_cheese_environment
+    )
 
     assert {
         body.name.name: body.inertial.mass for body in task.manipulated_objects
@@ -653,10 +668,14 @@ def test_a_task_world_marks_the_kitchen_floor_as_a_floor(
         if isinstance(fixture, RoboCasaFloor)
     }
 
-    task = robocasa_loader.load_task_from_environment(bread_and_cheese_environment)
+    task = robocasa_loader.load_task_from_environment(
+        environment=bread_and_cheese_environment
+    )
 
     assert floor_names
     assert {
         annotation.root.name.name
-        for annotation in task.world.get_semantic_annotations_by_type(Floor)
+        for annotation in task.world.get_semantic_annotations_by_type(
+            semantic_annotation_type=Floor
+        )
     } == floor_names

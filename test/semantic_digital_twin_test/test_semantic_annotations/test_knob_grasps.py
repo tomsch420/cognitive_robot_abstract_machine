@@ -61,16 +61,16 @@ def knob_on_a_panel() -> KnobOnAPanel:
     A knob 2.2 cm high and 5.2 cm wide with a bar 1.3 cm high on its face, as an oven's.
     """
     knob_width, knob_height = 0.052, 0.022
-    bar_scale = Scale(0.014, 0.037, 0.013)
+    bar_scale = Scale(x=0.014, y=0.037, z=0.013)
     face_height = knob_height / 2
     bar_height = face_height + bar_scale.z / 2
     world = World()
     with world.modify_world():
-        panel = Body(name=PrefixedName("panel"))
-        world.add_kinematic_structure_entity(panel)
-        body = Body(name=PrefixedName("knob"))
+        panel = Body(name=PrefixedName(name="panel"))
+        world.add_kinematic_structure_entity(kinematic_structure_entity=panel)
+        body = Body(name=PrefixedName(name="knob"))
         body.collision = ShapeCollection(
-            [
+            shapes=[
                 Cylinder(
                     width=knob_width,
                     height=knob_height,
@@ -88,7 +88,7 @@ def knob_on_a_panel() -> KnobOnAPanel:
             reference_frame=body,
         )
         world.add_connection(
-            ScrewAxisConnection.create_with_dofs(
+            connection=ScrewAxisConnection.create_with_dofs(
                 world=world,
                 parent=panel,
                 child=body,
@@ -102,7 +102,7 @@ def knob_on_a_panel() -> KnobOnAPanel:
         )
     knob = KnobWithHandle.split_from(body)
     with world.modify_world():
-        world.add_semantic_annotation(knob)
+        world.add_semantic_annotation(semantic_annotation=knob)
     return KnobOnAPanel(
         knob=knob, face_height=face_height, bar_height=bar_height, bar_scale=bar_scale
     )
@@ -117,7 +117,11 @@ def grasp_height(knob: KnobWithHandle, **placement: float) -> float:
     """
     grasp = knob.turning_grasp_candidates(**placement)[0]
     world = knob.root._world
-    return float(world.transform(grasp.grasp_pose, world.root).to_np()[2, 3])
+    return float(
+        world.transform(
+            spatial_object=grasp.grasp_pose, target_frame=world.root
+        ).to_np()[2, 3]
+    )
 
 
 # %% keeping the fingers off the face

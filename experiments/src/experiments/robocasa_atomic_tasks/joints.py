@@ -172,14 +172,16 @@ class FixtureJoints:
             part = next(
                 body
                 for body in self.world.compute_descendent_child_kinematic_structure_entities(
-                    part
+                    kinematic_structure_entity=part
                 )
                 if isinstance(body, Body) and body.has_collision()
             )
         handle = next(
             (
                 handle
-                for handle in self.world.get_semantic_annotations_by_type(Handle)
+                for handle in self.world.get_semantic_annotations_by_type(
+                    semantic_annotation_type=Handle
+                )
                 if handle.root.has_collision()
                 and (
                     handle.root is part
@@ -192,7 +194,7 @@ class FixtureJoints:
             return handle
         handle = Handle(root=part)
         with self.world.modify_world():
-            self.world.add_semantic_annotation(handle)
+            self.world.add_semantic_annotation(semantic_annotation=handle)
         return handle
 
     def knob_turned_by(self, joint: ActiveConnection1DOF) -> KnobWithHandle | None:
@@ -203,7 +205,9 @@ class FixtureJoints:
         return next(
             (
                 knob
-                for knob in self.world.get_semantic_annotations_by_type(KnobWithHandle)
+                for knob in self.world.get_semantic_annotations_by_type(
+                    semantic_annotation_type=KnobWithHandle
+                )
                 if knob.turning_joint is joint
             ),
             None,

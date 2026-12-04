@@ -75,12 +75,16 @@ class RobotClearance:
         base = self.robot.mobile_base.root
 
         def required_distance(body_a: Body, body_b: Body) -> float:
-            violated = collision_manager.get_violated_distance(body_a, body_b)
+            violated = collision_manager.get_violated_distance(
+                body_a=body_a, body_b=body_b
+            )
             if base in (body_a, body_b):
                 return violated + base_margin
             if arm_margin is not None:
                 return violated + arm_margin
-            return collision_manager.get_buffer_zone_distance(body_a, body_b)
+            return collision_manager.get_buffer_zone_distance(
+                body_a=body_a, body_b=body_b
+            )
 
         return not any(
             contact.distance < required_distance(contact.body_a, contact.body_b)
@@ -104,7 +108,9 @@ class RobotClearance:
                 if body_b not in own:
                     continue
                 body_a, body_b = body_b, body_a
-            violated = collision_manager.get_violated_distance(body_a, body_b)
+            violated = collision_manager.get_violated_distance(
+                body_a=body_a, body_b=body_b
+            )
             if contact.distance < violated + margin:
                 pairs.append(BodiesTooClose(robot_body=body_a, other=body_b))
         return pairs
