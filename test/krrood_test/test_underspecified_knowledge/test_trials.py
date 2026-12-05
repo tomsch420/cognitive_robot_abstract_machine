@@ -4,6 +4,7 @@ Tests of finding out by trials what makes a behaviour succeed.
 
 from __future__ import annotations
 
+import itertools
 from collections import Counter
 from pathlib import Path
 
@@ -44,6 +45,18 @@ from krrood_compute_resources.exceptions import NotEnoughMemoryForWorkers
 from krrood_compute_resources.workers import WorkerPool
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_mixture import (
     OpenStructureLimits,
+)
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
+from krrood.probabilistic_models.learning.structure.region_graph.random_region_graph_learning import (
+    RandomRegionGraphLearning,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
+    PartLearningMethods,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+    RelationalProbabilisticCircuit,
 )
 from ..dataset.throwing_trials import (
     Court,
@@ -1090,6 +1103,83 @@ def test_a_full_exploration_share_ignores_the_model(explored_throws):
         len({tuple(type(step) for step in parameters.steps) for parameters in drawn})
         > 3
     )
+
+
+# %% drawing from RAT-SPNs
+
+
+@pytest.fixture(scope="module")
+def random_sum_product_network_model(explored_throws) -> ModelOfThrowsWithSteps:
+    """
+    The model of the explored throws whose class and part circuits are RAT-SPNs.
+    """
+    method = RandomRegionGraphLearning(convergence=Convergence(maximum_epochs=30))
+    return ModelOfThrowsWithSteps(
+        trials=explored_throws,
+        learning_method=method,
+        part_learning_methods=PartLearningMethods(method),
+    )
+
+
+def test_a_relational_circuit_of_rat_spns_allows_the_counts_of_its_trials_and_their_mixes(
+    explored_throws, random_sum_product_network_model
+):
+    circuit = random_sum_product_network_model.circuit
+    template = circuit.exchangeable_distribution_templates[steps_field_name()]
+    counts_of_trials = {
+        tuple(
+            [type(step) for step in trial.steps].count(part_class)
+            for part_class in template.relation.counted_part_classes
+        )
+        for trial in explored_throws
+    }
+    allowed = template.counts_in_support(
+        class_circuit=circuit.class_probabilistic_circuit
+    )
+    assert counts_of_trials <= allowed
+    assert allowed <= set(itertools.product(*map(set, zip(*counts_of_trials))))
+
+
+def test_a_relational_circuit_of_rat_spns_grounds_the_variables_of_one_of_jpts(
+    explored_throws, random_sum_product_network_model
+):
+    def statement() -> Match[ThrowWithSteps]:
+        query = underspecified_pattern(
+            pattern_type=ThrowWithSteps,
+            stated_values={
+                steps_field_name(): [
+                    underspecified_pattern(pattern_type=WindUp),
+                    underspecified_pattern(pattern_type=Release),
+                ]
+            },
+        )
+        query.resolve()
+        return query
+
+    def variable_names(circuit: RelationalProbabilisticCircuit) -> list[str]:
+        return sorted(
+            variable.name for variable in circuit.ground(statement()).variables
+        )
+
+    assert variable_names(random_sum_product_network_model.circuit) == variable_names(
+        ModelOfThrowsWithSteps(trials=explored_throws).circuit
+    )
+
+
+def test_drawing_from_rat_spns_finds_the_structure_that_works(
+    random_sum_product_network_model,
+):
+    source = StructureThenParameters(
+        structure_space=steep_structure_space(),
+        trial_model=random_sum_product_network_model,
+        number_of_draws=50,
+        exploration_share=0.0,
+    )
+    drawn = source.parameters_to_try()
+    structures = Counter(
+        tuple(type(step) for step in parameters.steps) for parameters in drawn
+    )
+    assert structures.most_common(1)[0][0] == (WindUp, Release)
 
 
 def test_a_campaign_tries_the_structures_its_source_draws(database_url, court_id):
