@@ -148,7 +148,7 @@ class ClusteredSamplesFactory:
         """
         return GaussianMixtureModel(
             model=GaussianMixture(n_components=number_of_components, random_state=0)
-        ).fit(self.samples(number_of_components))
+        ).fit(data=self.samples(number_of_components))
 
 
 @dataclass

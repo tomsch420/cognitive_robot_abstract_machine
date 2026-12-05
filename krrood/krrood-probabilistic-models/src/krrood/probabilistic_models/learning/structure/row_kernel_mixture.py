@@ -12,7 +12,6 @@ import pandas as pd
 from krrood.random_events.variable import Continuous, Integer
 from typing_extensions import Any, Iterable
 
-from krrood.patterns.called_positionally import called_positionally
 from krrood.probabilistic_models.distributions.binomial import BinomialDistribution
 from krrood.probabilistic_models.distributions.distributions import (
     SymbolicDistribution,
@@ -53,9 +52,9 @@ class RowKernelMixture(LearningMethod):
     (d + 4)`` for ``d`` variables.
     """
 
-    @called_positionally
     def fit(
         self,
+        *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> ProbabilisticCircuit:

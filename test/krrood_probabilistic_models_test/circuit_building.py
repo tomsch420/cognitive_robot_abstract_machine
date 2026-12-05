@@ -155,4 +155,4 @@ def fit_joint_probability_tree(
     )
     return JointProbabilityTree(
         annotated_variables=variables, minimum_samples_per_leaf=0.1
-    ).fit(data)
+    ).fit(data=data)

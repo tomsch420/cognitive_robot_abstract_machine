@@ -699,7 +699,7 @@ class JointProbabilityTreeBaseline(BenchmarkMethod):
         )
         tree = JointProbabilityTree(
             minimum_samples_per_leaf=self.minimum_samples_per_leaf
-        ).fit(dataset.train, variables)
+        ).fit(data=dataset.train, variables=variables)
         return LearnedCircuit(
             circuit=setting.placed(
                 circuit=CircuitRepresentations().convert(

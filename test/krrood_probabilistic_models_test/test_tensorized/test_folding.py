@@ -345,11 +345,11 @@ def test_a_learning_method_that_folds_gives_the_likelihoods_of_one_that_does_not
         {"x": generator.normal(size=200), "y": generator.normal(size=200)}
     )
     unfolded = LayeredLearning(JointProbabilityTree(minimum_samples_per_leaf=20)).fit(
-        data
+        data=data
     )
     folded = LayeredLearning(
         JointProbabilityTree(minimum_samples_per_leaf=20), folds_layers=True
-    ).fit(data)
+    ).fit(data=data)
     samples = data[[variable.name for variable in unfolded.variables]].to_numpy()
     assert len(folded.layers) < len(unfolded.layers)
     np.testing.assert_allclose(

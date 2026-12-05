@@ -200,7 +200,7 @@ def test_leaf_node_splits_continuous_variables_with_their_split_penalty(mixed_da
 
 def test_fit_without_an_improving_split_is_one_leaf(tree, mixed_data):
     tree.minimum_impurity_improvement = 1
-    tree.fit(mixed_data)
+    tree.fit(data=mixed_data)
     assert len(tree.root.subcircuits) == 1
     assert tree.root.log_weighted_subcircuits[0][0] == 0.0
     assert len(tree.root.subcircuits[0].subcircuits) == 3
@@ -208,7 +208,7 @@ def test_fit_without_an_improving_split_is_one_leaf(tree, mixed_data):
 
 def test_fit_has_at_most_one_leaf_per_minimal_number_of_samples(tree, mixed_data):
     tree.minimum_samples_per_leaf = 10
-    circuit = tree.fit(mixed_data)
+    circuit = tree.fit(data=mixed_data)
     assert len(circuit.root.subcircuits) <= math.floor(
         len(mixed_data) / tree.minimum_samples_leaf
     )
@@ -241,7 +241,7 @@ def test_the_leaves_of_a_tree_partition_its_training_rows(seed):
         minimum_samples_per_leaf=10,
         keep_sample_indices=True,
     )
-    tree.fit(data)
+    tree.fit(data=data)
 
     rows = np.concatenate([leaf.sample_indices for leaf in tree.root.subcircuits])
     assert np.array_equal(np.sort(rows), np.arange(len(data)))
@@ -266,7 +266,7 @@ def test_every_training_row_is_likely_under_the_fitted_tree(seed, columns):
         annotated_variables=infer_variables_from_dataframe(data),
         minimum_samples_per_leaf=10,
     )
-    circuit = tree.fit(data)
+    circuit = tree.fit(data=data)
 
     assert np.all(circuit.likelihood(data.to_numpy()) > 0)
 
@@ -276,7 +276,7 @@ def test_a_tree_over_one_variable_is_one_leaf(mixed_data, column):
     data = mixed_data[[column]]
     circuit = JointProbabilityTree(
         annotated_variables=infer_variables_from_dataframe(data)
-    ).fit(data)
+    ).fit(data=data)
     assert len(circuit.root.subcircuits) == 1
 
 
@@ -287,7 +287,7 @@ def test_variable_dependencies_to_json(tree):
 
 def test_serialization_round_trip(tree, mixed_data):
     tree.minimum_samples_per_leaf = 10
-    tree.fit(mixed_data)
+    tree.fit(data=mixed_data)
     assert from_json(to_json(tree)) == tree
 
 
@@ -335,7 +335,7 @@ def test_dependent_continuous_variables_are_split_apart():
             "y": np.concatenate([np.linspace(5, 6, 50), np.linspace(-5, -4, 50)]),
         }
     )
-    circuit = JointProbabilityTree(minimum_samples_per_leaf=10).fit(data)
+    circuit = JointProbabilityTree(minimum_samples_per_leaf=10).fit(data=data)
     assert len(circuit.root.subcircuits) > 1
 
 
@@ -353,8 +353,8 @@ def test_splitting_stops_once_every_leaf_is_precise_enough():
 
     circuit = JointProbabilityTree(
         minimum_samples_per_leaf=20, keep_sample_indices=True
-    ).fit(data, variables)
-    unlimited = JointProbabilityTree(minimum_samples_per_leaf=20).fit(data)
+    ).fit(data=data, variables=variables)
+    unlimited = JointProbabilityTree(minimum_samples_per_leaf=20).fit(data=data)
 
     for leaf_node in circuit.root.subcircuits:
         assert data.iloc[leaf_node.sample_indices].std().max() <= 5
@@ -389,7 +389,7 @@ def breast_cancer_tree(breast_cancer_data) -> JointProbabilityTree:
         ),
         minimum_samples_per_leaf=0.4,
     )
-    tree.fit(breast_cancer_data)
+    tree.fit(data=breast_cancer_data)
     return tree
 
 
@@ -485,7 +485,7 @@ def tree_of_gaussian_samples(product_of_gaussians) -> ProbabilisticCircuit:
     variables = infer_variables_from_dataframe(data, minimum_samples_per_quantile=20)
     return JointProbabilityTree(
         annotated_variables=variables, minimum_samples_per_leaf=0.9
-    ).fit(data)
+    ).fit(data=data)
 
 
 @pytest.mark.parametrize(

@@ -865,7 +865,7 @@ class RelationalProbabilisticCircuit:
         )
         variables = infer_variables_from_dataframe(class_dataframe)
         self.class_probabilistic_circuit = self.learning_method.fit(
-            class_dataframe, variables
+            data=class_dataframe, variables=variables
         )
         self.schema_information = get_dao_schema(
             get_data_access_object_class(type(instances[0]))

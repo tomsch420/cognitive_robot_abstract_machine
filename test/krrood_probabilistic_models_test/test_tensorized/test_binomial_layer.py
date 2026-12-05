@@ -414,7 +414,7 @@ def test_a_circuit_of_binomial_leaves_converts_to_binomial_layers():
     layer with the likelihoods of the circuit it was converted from.
     """
     rows = pd.DataFrame({"count": [1, 3, 5, 8], "angle": [0.1, 0.5, 2.0, 3.0]})
-    circuit = RowKernelMixture(bandwidth=0.5).fit(rows)
+    circuit = RowKernelMixture(bandwidth=0.5).fit(data=rows)
     events = np.array([[0.2, 1], [1.0, 4], [3.0, 8], [0.0, 20]], dtype=float)
 
     layered = RustworkxCircuitToLayeredCircuitConverter.convert(circuit)
@@ -431,7 +431,7 @@ def test_a_truncated_circuit_of_binomial_leaves_converts_to_binomial_layers():
     converts to a layered circuit with its likelihoods.
     """
     rows = pd.DataFrame({"count": [1, 3, 5, 8], "angle": [0.1, 0.5, 2.0, 3.0]})
-    circuit = RowKernelMixture(bandwidth=0.5).fit(rows)
+    circuit = RowKernelMixture(bandwidth=0.5).fit(data=rows)
     count = next(each for each in circuit.variables if each.name == "count")
     truncated = circuit.truncated(
         SimpleEvent.from_data({count: closed(0, 2) | closed(5, 6)}).as_composite_set()

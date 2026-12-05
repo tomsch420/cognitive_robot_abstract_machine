@@ -103,7 +103,7 @@ class CorrelatedNormalTreeFactory:
         return JointProbabilityTree(
             annotated_variables=variables,
             minimum_samples_per_leaf=self.minimum_samples_per_leaf,
-        ).fit(frame)
+        ).fit(data=frame)
 
 
 @dataclass
