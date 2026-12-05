@@ -245,7 +245,7 @@ def test_a_learned_gaussian_mixture_converts():
         ),
         columns=["y", "x"],
     )
-    rx_circuit = GaussianMixtureModel().fit(data)
+    rx_circuit = GaussianMixtureModel().fit(data=data)
     samples = rx_circuit.sample(300)
     np.testing.assert_allclose(
         RustworkxCircuitToLayeredCircuitConverter.convert(rx_circuit).log_likelihood(

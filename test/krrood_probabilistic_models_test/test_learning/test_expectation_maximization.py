@@ -219,7 +219,7 @@ def test_fit_returns_starting_circuit_with_learned_parameters():
 
     circuit = ExpectationMaximizationLearning(
         _make_gaussian_leaf_circuit(), iterations=1
-    ).fit(data)
+    ).fit(data=data)
 
     [gaussian_leaf] = circuit.leaves
     assert gaussian_leaf.distribution.location == pytest.approx(data["x"].mean())
@@ -233,7 +233,7 @@ def test_fit_leaves_starting_circuit_unchanged():
     starting_scale = starting_leaf.distribution.scale
     data = pd.DataFrame({"x": np.random.default_rng(42).normal(loc=5.0, size=100)})
 
-    ExpectationMaximizationLearning(starting_circuit, iterations=1).fit(data)
+    ExpectationMaximizationLearning(starting_circuit, iterations=1).fit(data=data)
 
     assert starting_leaf.distribution.location == starting_location
     assert starting_leaf.distribution.scale == starting_scale
@@ -250,7 +250,7 @@ def test_fit_reads_columns_by_variable_name():
 
     circuit = ExpectationMaximizationLearning(
         fully_factorized([Continuous(name="x"), Continuous(name="y")]), iterations=1
-    ).fit(data)
+    ).fit(data=data)
 
     assert _leaf_of(circuit, "x").distribution.location == pytest.approx(
         data["x"].mean()
@@ -266,7 +266,7 @@ def test_fit_rejects_variables_other_than_those_of_starting_circuit():
     with pytest.raises(StartingCircuitVariablesMismatchError):
         ExpectationMaximizationLearning(
             _make_gaussian_leaf_circuit(), iterations=1
-        ).fit(data, infer_variables_from_dataframe(data))
+        ).fit(data=data, variables=infer_variables_from_dataframe(data))
 
 
 @pytest.mark.filterwarnings("ignore::sklearn.exceptions.ConvergenceWarning")
@@ -293,7 +293,7 @@ def test_fit_matches_diagonal_gaussian_mixture_of_scikit_learn(
 
     circuit = ExpectationMaximizationLearning(
         iris_starting_circuit, iterations=iterations
-    ).fit(iris)
+    ).fit(data=iris)
 
     data = iris[[variable.name for variable in circuit.variables]]
     assert circuit.log_likelihood(events=data.to_numpy()).mean() == pytest.approx(

@@ -80,7 +80,7 @@ def test_the_circuit_has_the_density_of_the_fitted_mixture(
         GaussianMixture(n_components=2, covariance_type=covariance_type, random_state=0)
     )
 
-    circuit = method.fit(two_clusters)
+    circuit = method.fit(data=two_clusters)
 
     assert circuit.log_likelihood(
         events=_circuit_columns(circuit, two_clusters)
@@ -90,7 +90,7 @@ def test_the_circuit_has_the_density_of_the_fitted_mixture(
 def test_the_root_weighs_one_component_per_mixture_component(two_clusters):
     method = GaussianMixtureModel(GaussianMixture(n_components=3, random_state=0))
 
-    circuit = method.fit(two_clusters)
+    circuit = method.fit(data=two_clusters)
 
     assert isinstance(circuit.root, SumUnit)
     assert len(circuit.root.subcircuits) == 3
@@ -105,7 +105,7 @@ def test_every_component_is_one_multivariate_gaussian_leaf(
 ):
     circuit = GaussianMixtureModel(
         GaussianMixture(n_components=2, covariance_type=covariance_type, random_state=0)
-    ).fit(two_clusters)
+    ).fit(data=two_clusters)
 
     for component in circuit.root.subcircuits:
         assert isinstance(component, MultivariateLeaf)
@@ -114,7 +114,7 @@ def test_every_component_is_one_multivariate_gaussian_leaf(
 
 def test_a_single_variable_is_fitted_into_one_dimensional_gaussians(two_clusters):
     circuit = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0)).fit(
-        two_clusters[["y"]]
+        data=two_clusters[["y"]]
     )
 
     for component in circuit.root.subcircuits:
@@ -123,14 +123,16 @@ def test_a_single_variable_is_fitted_into_one_dimensional_gaussians(two_clusters
 
 
 def test_a_single_component_is_simplified_into_its_leaf(two_clusters):
-    circuit = GaussianMixtureModel(GaussianMixture(n_components=1)).fit(two_clusters)
+    circuit = GaussianMixtureModel(GaussianMixture(n_components=1)).fit(
+        data=two_clusters
+    )
 
     assert isinstance(circuit.root, MultivariateLeaf)
 
 
 def test_the_circuit_puts_all_probability_on_the_reals(two_clusters):
     circuit = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0)).fit(
-        two_clusters
+        data=two_clusters
     )
 
     assert circuit.probability(
@@ -140,7 +142,7 @@ def test_the_circuit_puts_all_probability_on_the_reals(two_clusters):
 
 def test_a_box_is_as_probable_as_the_fraction_of_samples_in_it(two_clusters):
     circuit = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0)).fit(
-        two_clusters
+        data=two_clusters
     )
     x, y = circuit.variables
     event = SimpleEvent.from_data(
@@ -161,7 +163,7 @@ def test_only_the_given_variables_are_fitted(two_clusters):
     ]
 
     circuit = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0)).fit(
-        two_clusters, variables
+        data=two_clusters, variables=variables
     )
 
     assert [variable.name for variable in circuit.variables] == ["x"]
@@ -187,8 +189,8 @@ def test_a_mixture_fitted_outside_is_converted(two_clusters):
 def test_each_fit_is_a_circuit_of_its_own(two_clusters):
     method = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0))
 
-    first = method.fit(two_clusters)
-    second = method.fit(two_clusters)
+    first = method.fit(data=two_clusters)
+    second = method.fit(data=two_clusters)
 
     assert first is not second
     assert len(first.nodes()) == len(second.nodes())
@@ -206,10 +208,10 @@ def test_refitting_leaves_an_earlier_circuit_unchanged(two_clusters, method):
     """
     Fitting a learning method again leaves the circuit it fitted earlier unchanged.
     """
-    first = method.fit(two_clusters)
+    first = method.fit(data=two_clusters)
     before = first.log_likelihood(events=_circuit_columns(first, two_clusters))
 
-    method.fit(two_clusters.iloc[:200] * 3.0)
+    method.fit(data=two_clusters.iloc[:200] * 3.0)
 
     assert first.log_likelihood(
         events=_circuit_columns(first, two_clusters)
@@ -235,7 +237,7 @@ def _two_component_stepmix() -> StepMixModel:
 
 
 def _two_component_fit(data: pd.DataFrame):
-    return _two_component_stepmix().fit(data)
+    return _two_component_stepmix().fit(data=data)
 
 
 def _variable(circuit, name: str):
@@ -260,7 +262,7 @@ def test_scikit_learn_rejects_discrete_variables(labelled_clusters):
     method = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0))
 
     with pytest.raises(NonContinuousVariableError):
-        method.fit(labelled_clusters)
+        method.fit(data=labelled_clusters)
 
 
 def test_stepmix_fits_continuous_data_with_the_density_of_its_mixture(two_clusters):
@@ -269,7 +271,7 @@ def test_stepmix_fits_continuous_data_with_the_density_of_its_mixture(two_cluste
     """
     method = _two_component_stepmix()
 
-    circuit = method.fit(two_clusters)
+    circuit = method.fit(data=two_clusters)
 
     assert circuit.log_likelihood(
         events=_circuit_columns(circuit, two_clusters)
@@ -282,7 +284,7 @@ def test_the_circuit_has_the_density_of_the_fitted_mixed_mixture(labelled_cluste
     mixture.
     """
     method = _two_component_stepmix()
-    circuit = method.fit(labelled_clusters)
+    circuit = method.fit(data=labelled_clusters)
     cluster = _variable(circuit, "cluster")
     elements = list(cluster.domain.all_elements)
     stepmix_data = np.column_stack(
@@ -330,7 +332,7 @@ def test_stratifying_on_a_symbolic_variable_keeps_each_value_in_one_branch(
     circuit = StratifiedLearning(
         variables=["cluster"],
         method=_two_component_stepmix(),
-    ).fit(labelled_clusters)
+    ).fit(data=labelled_clusters)
     cluster = _variable(circuit, "cluster")
 
     for value in ("first", "second"):
@@ -360,7 +362,7 @@ def test_data_without_a_continuous_column_is_a_mixture_of_categoricals(
 
 def test_the_weights_sum_to_one(two_clusters):
     circuit = GaussianMixtureModel(GaussianMixture(n_components=4, random_state=0)).fit(
-        two_clusters
+        data=two_clusters
     )
 
     assert math.fsum(np.exp(circuit.root.log_weights)) == pytest.approx(1.0)

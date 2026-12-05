@@ -57,6 +57,7 @@ class RowKernelMixture(LearningMethod):
     @called_positionally
     def fit(
         self,
+        *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> ProbabilisticCircuit:

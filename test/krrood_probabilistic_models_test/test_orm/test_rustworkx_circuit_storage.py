@@ -38,7 +38,7 @@ def circuit() -> ProbabilisticCircuit:
             ),
         }
     )
-    return JointProbabilityTree(minimum_samples_per_leaf=5).fit(data)
+    return JointProbabilityTree(minimum_samples_per_leaf=5).fit(data=data)
 
 
 @pytest.fixture

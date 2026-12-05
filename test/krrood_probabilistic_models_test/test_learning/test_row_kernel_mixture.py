@@ -41,7 +41,7 @@ def test_samples_lie_near_the_rows_fitted_on(two_rows):
     """
     method = RowKernelMixture(bandwidth=0.01)
     variables = infer_variables_from_dataframe(two_rows)
-    circuit = method.fit(two_rows, variables)
+    circuit = method.fit(data=two_rows, variables=variables)
     np.random.seed(0)
     samples = circuit.sample(50)
     columns = [variable.name for variable in circuit.variables]
@@ -61,7 +61,7 @@ def test_every_row_gets_a_kernel_of_equal_weight(two_rows):
     """
     The mixture has one kernel per row, each as likely as the others.
     """
-    circuit = RowKernelMixture().fit(two_rows)
+    circuit = RowKernelMixture().fit(data=two_rows)
     weights = [weight for weight, _ in circuit.root.log_weighted_subcircuits]
 
     assert len(weights) == len(two_rows)
@@ -76,7 +76,7 @@ def test_kernels_are_as_wide_as_the_annotating_rows_vary(two_rows):
     method = RowKernelMixture(bandwidth=0.5)
     variables = infer_variables_from_dataframe(two_rows)
 
-    circuit = method.fit(two_rows.iloc[:1], variables)
+    circuit = method.fit(data=two_rows.iloc[:1], variables=variables)
 
     assert sorted(leaf.distribution.scale for leaf in circuit.leaves) == sorted(
         method.bandwidth * annotated.standard_deviation for annotated in variables
@@ -91,7 +91,7 @@ def test_a_dataframe_without_rows_is_refused(two_rows):
     There is nothing to put a kernel on without any row.
     """
     with pytest.raises(NoRowsToFitError):
-        RowKernelMixture().fit(two_rows.iloc[:0])
+        RowKernelMixture().fit(data=two_rows.iloc[:0])
 
 
 # %% kernels on integers and symbols
@@ -145,7 +145,7 @@ def test_rows_of_every_variable_type_are_fitted(two_rows):
     Continuous, integer and symbolic columns are fitted together, one kernel per row.
     """
     rows = two_rows.assign(count=[1, 4], thrower=["Alice", "Bob"])
-    circuit = RowKernelMixture().fit(rows)
+    circuit = RowKernelMixture().fit(data=rows)
     assert len(circuit.root.subcircuits) == len(rows)
 
 
