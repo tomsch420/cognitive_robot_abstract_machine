@@ -57,6 +57,26 @@ from krrood.probabilistic_models.learning.structure.region_graph.exceptions impo
 )
 
 
+# %% initial parameters
+
+
+@dataclass(kw_only=True)
+class InitialGaussians:
+    """
+    The parameters the Gaussians of a leaf region start from.
+    """
+
+    locations: np.ndarray
+    """
+    The mean of every Gaussian.
+    """
+
+    log_scales: np.ndarray
+    """
+    The logarithm of the standard deviation of every Gaussian.
+    """
+
+
 # %% nodes
 
 
@@ -454,18 +474,18 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
             else training_rows[:, self.variables.index(variable)]
         )
         if isinstance(variable, Continuous):
+            gaussians = self.initial_gaussians(
+                column=column,
+                input_units=input_units,
+                random_number_generator=random_number_generator,
+            )
             return GaussianLayer(
-                variable_indices,
-                *self.initial_locations_and_log_scales(
-                    column=column,
-                    input_units=input_units,
-                    random_number_generator=random_number_generator,
-                ),
+                variable_indices, gaussians.locations, gaussians.log_scales
             )
         if isinstance(variable, Integer):
             if column is None:
                 raise IntegerVariableWithoutTrainingRowsError(variable=variable)
-            states = np.unique(column).astype(np.int64)
+            states = np.unique(column[~np.isnan(column)]).astype(np.int64)
             return IntegerLayer(
                 variable_indices,
                 states,
@@ -486,19 +506,19 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
             )
         raise UnsupportedRegionVariableError(variable=variable)
 
-    def initial_locations_and_log_scales(
+    def initial_gaussians(
         self,
         *,
         column: np.ndarray | None,
         input_units: int,
         random_number_generator: np.random.Generator,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> InitialGaussians:
         """
-        :param column: The training values of a continuous variable, if any.
+        :param column: The training values of a continuous variable, if any; missing
+            values are left out.
         :param input_units: The number of Gaussians.
         :param random_number_generator: The generator that draws them.
-        :return: The means and the logarithms of the standard deviations of the
-            Gaussians, as :meth:`input_layer` draws them.
+        :return: The Gaussians as :meth:`input_layer` draws them.
         """
         if column is None:
             locations = random_number_generator.uniform(
@@ -508,12 +528,15 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
             )
             scale_factor = 1.0
         else:
-            locations = random_number_generator.choice(column, size=input_units)
-            scale_factor = float(np.std(column)) or 1.0
+            values = column[~np.isnan(column)]
+            locations = random_number_generator.choice(values, size=input_units)
+            scale_factor = float(np.std(values)) or 1.0
         scales = random_number_generator.uniform(
             self.initial_scale_range.lower, self.initial_scale_range.upper, input_units
         )
-        return locations, np.log(scale_factor * scales)
+        return InitialGaussians(
+            locations=locations, log_scales=np.log(scale_factor * scales)
+        )
 
     def initial_log_probabilities(
         self, *, shape: tuple[int, int], random_number_generator: np.random.Generator

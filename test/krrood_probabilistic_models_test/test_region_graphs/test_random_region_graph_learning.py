@@ -19,6 +19,7 @@ from krrood.probabilistic_models.learning.structure.jpt.variables import (
     encoded_rows,
     infer_variables_from_dataframe,
 )
+from krrood.probabilistic_models.learning.structure.exceptions import NoRowsToFitError
 from krrood.probabilistic_models.learning.structure.region_graph.exceptions import (
     IntegerVariableWithoutTrainingRowsError,
 )
@@ -115,6 +116,24 @@ def test_the_initial_gaussians_are_centered_on_training_values(
     assert np.isin(locations, counts_and_lengths["length"].to_numpy()).all()
 
 
+def test_missing_training_values_are_left_out_of_the_initial_gaussians(
+    count_and_length_variables,
+):
+    rows = np.array([[1.0, 2.0], [2.0, np.nan], [1.0, 4.0]])
+    circuit = (
+        RegionGraph(variables=count_and_length_variables, depth=1, repetitions=2)
+        .create_random_region_graph()
+        .to_probabilistic_circuit(input_units=3, sum_units=2, training_rows=rows)
+    )
+    gaussians = [
+        layer for layer in circuit.root.all_layers() if isinstance(layer, GaussianLayer)
+    ]
+    assert all(
+        np.isin(np.asarray(layer.location), [2.0, 4.0]).all() for layer in gaussians
+    )
+    assert all(np.isfinite(np.asarray(layer.log_scale)).all() for layer in gaussians)
+
+
 # %% encoding rows
 
 
@@ -177,3 +196,8 @@ def test_fitting_makes_the_training_rows_more_likely(
             events=encoded_rows(data=rows, variables=untrained.variables)
         )
     )
+
+
+def test_fitting_on_no_rows_is_refused(counts_and_lengths):
+    with pytest.raises(NoRowsToFitError):
+        RandomRegionGraphLearning().fit(data=counts_and_lengths.iloc[:0])
