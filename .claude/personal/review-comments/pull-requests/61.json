@@ -1,0 +1,180 @@
+{
+  "number": 61,
+  "read_at": "2026-12-05T15:58:28.353129Z",
+  "threads": {
+    "4775400508": {
+      "id": "PRRT_kwDOQhJLGM6-0EHy",
+      "isResolved": false,
+      "isOutdated": true,
+      "path": "cognitive_robot_abstract_machine/orm_interfaces.py",
+      "line": null,
+      "comments": [
+        {
+          "databaseId": 4775400508,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "no abbrivations",
+          "diffHunk": "@@ -173,7 +173,7 @@ def finish(self) -> None:\n # %% a single package's interface\n \n \n-@dataclass\n+@dataclass(kw_only=True)\n class OrmInterface:",
+          "createdAt": "2026-12-02T20:15:10Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4775400508"
+        },
+        {
+          "databaseId": 4782405758,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Done in 808463fa56: the four classes this module defines are spelled out: `ObjectRelationalMappingInterface`, `ObjectRelationalMappingPackage`, `WorkspaceObjectRelationalMappingInterfaces` and `ObjectRelationalMappingScriptFileName`, with every caller migrated. Touching the class also made `interfaces_needed_by_package` take `package_name` by keyword, as `krrood check` requires.\n\nQuestion before I resolve this: the same abbreviation lives on in names this module only imports: the exceptions `OrmGenerationFailedError`, `UnknownOrmPackageError`, `UnorderableOrmInterfacesError` (and `MissingOrmGeneratorError` in a docstring), the test helper `OrmBuild`, and the rule checker `ModuleLevelOrmInterfaceImportChecker`. Should I spell those out in this PR as well, or leave them for a separate cleanup?",
+          "diffHunk": "@@ -173,7 +173,7 @@ def finish(self) -> None:\n # %% a single package's interface\n \n \n-@dataclass\n+@dataclass(kw_only=True)\n class OrmInterface:",
+          "createdAt": "2026-12-03T09:16:58Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4782405758"
+        }
+      ]
+    },
+    "4775429915": {
+      "id": "PRRT_kwDOQhJLGM6-0IeA",
+      "isResolved": true,
+      "isOutdated": true,
+      "path": "domain_models/krrood_image/src/krrood_image/color.py",
+      "line": null,
+      "comments": [
+        {
+          "databaseId": 4775429915,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "no abbrivations also in the docstring",
+          "diffHunk": "@@ -0,0 +1,289 @@\n+\"\"\"\n+Colours, stored as hue, saturation and value with an independent opacity.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import re\n+from colorsys import hsv_to_rgb, rgb_to_hsv\n+from dataclasses import dataclass\n+\n+import numpy as np\n+from typing_extensions import Self, Sequence\n+\n+from krrood.patterns.classproperty import classproperty\n+from krrood_image.exceptions import InvalidColorChannelCount, MalformedHexColor\n+\n+# %% colours\n+\n+\n+@dataclass(unsafe_hash=True, kw_only=True)\n+class Color:\n+    \"\"\"\n+    A color stored in HSV with RGB channel access and independent opacity.",
+          "createdAt": "2026-12-02T20:17:39Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4775429915"
+        },
+        {
+          "databaseId": 4782406115,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Done in 808463fa56: the docstrings of `Color`, its methods and `krrood_image.exceptions` now say hue, saturation and value / red, green and blue / hexadecimal instead of HSV, RGB(A) and hex, and so do the docstrings and names of the krrood_image tests. OpenCV's `HSV_FULL` stays, since it names OpenCV's own conversion.",
+          "diffHunk": "@@ -0,0 +1,289 @@\n+\"\"\"\n+Colours, stored as hue, saturation and value with an independent opacity.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import re\n+from colorsys import hsv_to_rgb, rgb_to_hsv\n+from dataclasses import dataclass\n+\n+import numpy as np\n+from typing_extensions import Self, Sequence\n+\n+from krrood.patterns.classproperty import classproperty\n+from krrood_image.exceptions import InvalidColorChannelCount, MalformedHexColor\n+\n+# %% colours\n+\n+\n+@dataclass(unsafe_hash=True, kw_only=True)\n+class Color:\n+    \"\"\"\n+    A color stored in HSV with RGB channel access and independent opacity.",
+          "createdAt": "2026-12-03T09:17:00Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4782406115"
+        }
+      ]
+    },
+    "4775431772": {
+      "id": "PRRT_kwDOQhJLGM6-0IvY",
+      "isResolved": true,
+      "isOutdated": true,
+      "path": "domain_models/krrood_image/src/krrood_image/color.py",
+      "line": null,
+      "comments": [
+        {
+          "databaseId": 4775431772,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "no abbrivations",
+          "diffHunk": "@@ -0,0 +1,289 @@\n+\"\"\"\n+Colours, stored as hue, saturation and value with an independent opacity.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import re\n+from colorsys import hsv_to_rgb, rgb_to_hsv\n+from dataclasses import dataclass\n+\n+import numpy as np\n+from typing_extensions import Self, Sequence\n+\n+from krrood.patterns.classproperty import classproperty\n+from krrood_image.exceptions import InvalidColorChannelCount, MalformedHexColor\n+\n+# %% colours\n+\n+\n+@dataclass(unsafe_hash=True, kw_only=True)\n+class Color:\n+    \"\"\"\n+    A color stored in HSV with RGB channel access and independent opacity.\n+\n+    Channel values are normalized from zero to one. The default color is opaque white.\n+    Equality and hashing compare the stored hue, saturation, value, and opacity.\n+    \"\"\"\n+\n+    hue: float = 0.0\n+    \"\"\"\n+    Position around the hue wheel, from zero inclusive to one exclusive.\n+    \"\"\"\n+\n+    saturation: float = 0.0\n+    \"\"\"\n+    Color saturation from zero to one inclusive.\n+    \"\"\"\n+\n+    value: float = 1.0\n+    \"\"\"\n+    Color value from zero to one inclusive.\n+    \"\"\"\n+\n+    opacity: float = 1.0\n+    \"\"\"\n+    Opacity from zero to one inclusive.\n+    \"\"\"\n+\n+    def set_rgb(self, *, red: float, green: float, blue: float) -> None:",
+          "createdAt": "2026-12-02T20:17:47Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4775431772"
+        },
+        {
+          "databaseId": 4782406429,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Done in 808463fa56: `set_rgb` \u2192 `set_red_green_blue`, `to_rgb` \u2192 `to_red_green_blue`, `to_rgba` \u2192 `to_red_green_blue_opacity`, `to_rgb_bytes` \u2192 `to_red_green_blue_bytes`, `from_rgba` \u2192 `from_red_green_blue`, `to_hex`/`from_hex` \u2192 `to_hexadecimal`/`from_hexadecimal` (parameter `hexadecimal_color`), `MalformedHexColor` \u2192 `MalformedHexadecimalColor`. The properties `R`, `G`, `B` became `red`, `green`, `blue`; `A` is gone, since it only repeated the field `opacity`. Every caller in the workspace is migrated.",
+          "diffHunk": "@@ -0,0 +1,289 @@\n+\"\"\"\n+Colours, stored as hue, saturation and value with an independent opacity.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import re\n+from colorsys import hsv_to_rgb, rgb_to_hsv\n+from dataclasses import dataclass\n+\n+import numpy as np\n+from typing_extensions import Self, Sequence\n+\n+from krrood.patterns.classproperty import classproperty\n+from krrood_image.exceptions import InvalidColorChannelCount, MalformedHexColor\n+\n+# %% colours\n+\n+\n+@dataclass(unsafe_hash=True, kw_only=True)\n+class Color:\n+    \"\"\"\n+    A color stored in HSV with RGB channel access and independent opacity.\n+\n+    Channel values are normalized from zero to one. The default color is opaque white.\n+    Equality and hashing compare the stored hue, saturation, value, and opacity.\n+    \"\"\"\n+\n+    hue: float = 0.0\n+    \"\"\"\n+    Position around the hue wheel, from zero inclusive to one exclusive.\n+    \"\"\"\n+\n+    saturation: float = 0.0\n+    \"\"\"\n+    Color saturation from zero to one inclusive.\n+    \"\"\"\n+\n+    value: float = 1.0\n+    \"\"\"\n+    Color value from zero to one inclusive.\n+    \"\"\"\n+\n+    opacity: float = 1.0\n+    \"\"\"\n+    Opacity from zero to one inclusive.\n+    \"\"\"\n+\n+    def set_rgb(self, *, red: float, green: float, blue: float) -> None:",
+          "createdAt": "2026-12-03T09:17:02Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4782406429"
+        }
+      ]
+    },
+    "4775442045": {
+      "id": "PRRT_kwDOQhJLGM6-0KN_",
+      "isResolved": true,
+      "isOutdated": true,
+      "path": "domain_models/krrood_image/src/krrood_image/color.py",
+      "line": null,
+      "comments": [
+        {
+          "databaseId": 4775442045,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "dont make these classmethods, make an enum as subclass of Color that defines those",
+          "diffHunk": "@@ -0,0 +1,289 @@\n+\"\"\"\n+Colours, stored as hue, saturation and value with an independent opacity.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import re\n+from colorsys import hsv_to_rgb, rgb_to_hsv\n+from dataclasses import dataclass\n+\n+import numpy as np\n+from typing_extensions import Self, Sequence\n+\n+from krrood.patterns.classproperty import classproperty\n+from krrood_image.exceptions import InvalidColorChannelCount, MalformedHexColor\n+\n+# %% colours\n+\n+\n+@dataclass(unsafe_hash=True, kw_only=True)\n+class Color:\n+    \"\"\"\n+    A color stored in HSV with RGB channel access and independent opacity.\n+\n+    Channel values are normalized from zero to one. The default color is opaque white.\n+    Equality and hashing compare the stored hue, saturation, value, and opacity.\n+    \"\"\"\n+\n+    hue: float = 0.0\n+    \"\"\"\n+    Position around the hue wheel, from zero inclusive to one exclusive.\n+    \"\"\"\n+\n+    saturation: float = 0.0\n+    \"\"\"\n+    Color saturation from zero to one inclusive.\n+    \"\"\"\n+\n+    value: float = 1.0\n+    \"\"\"\n+    Color value from zero to one inclusive.\n+    \"\"\"\n+\n+    opacity: float = 1.0\n+    \"\"\"\n+    Opacity from zero to one inclusive.\n+    \"\"\"\n+\n+    def set_rgb(self, *, red: float, green: float, blue: float) -> None:\n+        \"\"\"\n+        Replace the color's RGB channels while preserving opacity.\n+        \"\"\"\n+        self.hue, self.saturation, self.value = rgb_to_hsv(\n+            float(red), float(green), float(blue)\n+        )\n+\n+    @property\n+    def R(self) -> float:\n+        \"\"\"\n+        Red intensity in the RGB representation.\n+        \"\"\"\n+        return self.to_rgb()[0]\n+\n+    @property\n+    def G(self) -> float:\n+        \"\"\"\n+        Green intensity in the RGB representation.\n+        \"\"\"\n+        return self.to_rgb()[1]\n+\n+    @property\n+    def B(self) -> float:\n+        \"\"\"\n+        Blue intensity in the RGB representation.\n+        \"\"\"\n+        return self.to_rgb()[2]\n+\n+    @property\n+    def A(self) -> float:\n+        \"\"\"\n+        Opacity of the color.\n+        \"\"\"\n+        return self.opacity\n+\n+    def to_rgba(self) -> tuple[float, float, float, float]:\n+        \"\"\"\n+        Return RGB channels followed by opacity.\n+        \"\"\"\n+        return (*self.to_rgb(), self.opacity)\n+\n+    def to_rgb(self) -> tuple[float, float, float]:\n+        \"\"\"\n+        Return RGB channels converted from the stored HSV coordinates.\n+        \"\"\"\n+        return hsv_to_rgb(self.hue, self.saturation, self.value)\n+\n+    @classproperty\n+    def opencv_maximum_channel_value(cls) -> int:\n+        \"\"\"\n+        Largest channel value in an 8-bit OpenCV HSV_FULL image.\n+        \"\"\"\n+        return np.iinfo(np.uint8).max\n+\n+    @classproperty\n+    def opencv_hue_channel_count(cls) -> int:\n+        \"\"\"\n+        Number of hue steps in one turn of an 8-bit OpenCV HSV_FULL image.\n+        \"\"\"\n+        return cls.opencv_maximum_channel_value + 1\n+\n+    @classmethod\n+    def from_opencv_hue_saturation_value_full(\n+        cls, *, hue: int, saturation: int, value: int\n+    ) -> Self:\n+        \"\"\"\n+        Create a color from OpenCV's 8-bit HSV_FULL channels.\n+        \"\"\"\n+        return cls(\n+            hue=hue / cls.opencv_hue_channel_count,\n+            saturation=saturation / cls.opencv_maximum_channel_value,\n+            value=value / cls.opencv_maximum_channel_value,\n+        )\n+\n+    def to_opencv_hue_saturation_value_full(self) -> tuple[int, int, int]:\n+        \"\"\"\n+        Return OpenCV's 8-bit HSV_FULL channels, excluding opacity.\n+        \"\"\"\n+        return (\n+            int(self.hue * self.opencv_hue_channel_count),\n+            round(self.saturation * self.opencv_maximum_channel_value),\n+            round(self.value * self.opencv_maximum_channel_value),\n+        )\n+\n+    def to_hex(self, *, prefix: str = \"#\") -> str:\n+        \"\"\"\n+        Return two hexadecimal digits per RGB channel, excluding opacity.\n+        \"\"\"\n+        return prefix + \"\".join(\n+            f\"{round(channel * 255):02X}\" for channel in self.to_rgb()\n+        )\n+\n+    def to_rgb_bytes(self) -> bytes:\n+        \"\"\"\n+        :return: The red, green and blue channels as one byte each, the way an 8-bit\n+            image stores a pixel; the opacity is not part of it.\n+        \"\"\"\n+        return bytes(round(channel * 255) for channel in self.to_rgb())\n+\n+    @classmethod\n+    def from_list(cls, *, color: Sequence[float]) -> Self:\n+        \"\"\"\n+        Create a color from three RGB or four RGBA channels.\n+        \"\"\"\n+        if len(color) not in (3, 4):\n+            raise InvalidColorChannelCount(channel_count=len(color))\n+        red, green, blue, *opacity = color\n+        if not opacity:\n+            return cls.from_rgba(red=red, green=green, blue=blue)\n+        return cls.from_rgba(red=red, green=green, blue=blue, opacity=opacity[0])\n+\n+    @classmethod\n+    def from_rgba(\n+        cls,\n+        *,\n+        red: float = 1.0,\n+        green: float = 1.0,\n+        blue: float = 1.0,\n+        opacity: float = 1.0,\n+    ) -> Self:\n+        \"\"\"\n+        Create a color from normalized RGB channels and independent opacity.\n+        \"\"\"\n+        color = cls(opacity=float(opacity))\n+        color.set_rgb(red=red, green=green, blue=blue)\n+        return color\n+\n+    @classmethod\n+    def from_hex(\n+        cls,\n+        *,\n+        hex_color: str,\n+        prefix: str = \"#\",\n+        pattern: str = \"(?:[0-9a-fA-F]{2}){3,4}\",\n+    ) -> Self:\n+        \"\"\"\n+        Read RGB or RGBA hexadecimal pairs, with an optional prefix.\n+\n+        :raises MalformedHexColor: If the supplied text is not hexadecimal color data.\n+        \"\"\"\n+        digits = hex_color.removeprefix(prefix)\n+        if re.fullmatch(pattern, digits) is None:\n+            raise MalformedHexColor(hex_color=hex_color)\n+        return cls.from_list(\n+            color=[\n+                int(digits[index : index + 2], 16) / 255\n+                for index in range(0, len(digits), 2)\n+            ]\n+        )\n+\n+    @classmethod\n+    def PINK(cls) -> Self:\n+        \"\"\"\n+        Create an opaque pink color.\n+        \"\"\"\n+        return cls.from_rgba(red=1, green=0, blue=1, opacity=1)\n+\n+    @classmethod\n+    def BLACK(cls) -> Self:\n+        \"\"\"\n+        Create an opaque black color.\n+        \"\"\"\n+        return cls.from_rgba(red=0, green=0, blue=0, opacity=1)\n+\n+    @classmethod\n+    def WHITE(cls) -> Self:\n+        \"\"\"\n+        Create an opaque white color.\n+        \"\"\"\n+        return cls.from_rgba(red=1, green=1, blue=1, opacity=1)\n+\n+    @classmethod\n+    def RED(cls) -> Self:\n+        \"\"\"\n+        Create an opaque red color.\n+        \"\"\"\n+        return cls.from_rgba(red=1, green=0, blue=0, opacity=1)\n+\n+    @classmethod\n+    def GREEN(cls) -> Self:\n+        \"\"\"\n+        Create an opaque green color.\n+        \"\"\"\n+        return cls.from_rgba(red=0, green=1, blue=0, opacity=1)\n+\n+    @classmethod\n+    def BLUE(cls) -> Self:\n+        \"\"\"\n+        Create an opaque blue color.\n+        \"\"\"\n+        return cls.from_rgba(red=0, green=0, blue=1, opacity=1)\n+\n+    @classmethod\n+    def YELLOW(cls) -> Self:\n+        \"\"\"\n+        Create an opaque yellow color.\n+        \"\"\"\n+        return cls.from_rgba(red=1, green=1, blue=0, opacity=1)\n+\n+    @classmethod\n+    def CYAN(cls) -> Self:\n+        \"\"\"\n+        Create an opaque cyan color.\n+        \"\"\"\n+        return cls.from_rgba(red=0, green=1, blue=1, opacity=1)\n+\n+    @classmethod\n+    def MAGENTA(cls) -> Self:",
+          "createdAt": "2026-12-02T20:18:39Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4775442045"
+        },
+        {
+          "databaseId": 4782406795,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Done in 808463fa56: the classmethods are gone; `NamedColor(Color, Enum)` holds the same thirteen colours, each given by its red, green and blue channels, so `Color.RED()` is now `NamedColor.RED`. Things to know:\n\n- `Color.__eq__` now compares hue, saturation, value and opacity across subclasses, so `NamedColor.RED == Color.from_red_green_blue(red=1, green=0, blue=0)` (the dataclass equality would have said no, since the classes differ). The hash already matched.\n- `NamedColor.GREY.value` is still the value channel (0.5); the enum's own value, `_value_`, is the plain `Color`.\n- `MAGENTA` and `PINK` have the same channels, so `MAGENTA` is an enum alias of `PINK`.\n- SemDT's ORM generator ignores `NamedColor`: a shape whose colour is a named colour stores its channels and reads back an equal plain `Color` (new test `test_a_shape_with_a_named_color_is_read_back_with_an_equal_color`). Without that, ormatic generated a `NamedColorDAO` and failed to rebuild an enum member from it.\n- JSON round-trips a named colour as the same member.",
+          "diffHunk": "@@ -0,0 +1,289 @@\n+\"\"\"\n+Colours, stored as hue, saturation and value with an independent opacity.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import re\n+from colorsys import hsv_to_rgb, rgb_to_hsv\n+from dataclasses import dataclass\n+\n+import numpy as np\n+from typing_extensions import Self, Sequence\n+\n+from krrood.patterns.classproperty import classproperty\n+from krrood_image.exceptions import InvalidColorChannelCount, MalformedHexColor\n+\n+# %% colours\n+\n+\n+@dataclass(unsafe_hash=True, kw_only=True)\n+class Color:\n+    \"\"\"\n+    A color stored in HSV with RGB channel access and independent opacity.\n+\n+    Channel values are normalized from zero to one. The default color is opaque white.\n+    Equality and hashing compare the stored hue, saturation, value, and opacity.\n+    \"\"\"\n+\n+    hue: float = 0.0\n+    \"\"\"\n+    Position around the hue wheel, from zero inclusive to one exclusive.\n+    \"\"\"\n+\n+    saturation: float = 0.0\n+    \"\"\"\n+    Color saturation from zero to one inclusive.\n+    \"\"\"\n+\n+    value: float = 1.0\n+    \"\"\"\n+    Color value from zero to one inclusive.\n+    \"\"\"\n+\n+    opacity: float = 1.0\n+    \"\"\"\n+    Opacity from zero to one inclusive.\n+    \"\"\"\n+\n+    def set_rgb(self, *, red: float, green: float, blue: float) -> None:\n+        \"\"\"\n+        Replace the color's RGB channels while preserving opacity.\n+        \"\"\"\n+        self.hue, self.saturation, self.value = rgb_to_hsv(\n+            float(red), float(green), float(blue)\n+        )\n+\n+    @property\n+    def R(self) -> float:\n+        \"\"\"\n+        Red intensity in the RGB representation.\n+        \"\"\"\n+        return self.to_rgb()[0]\n+\n+    @property\n+    def G(self) -> float:\n+        \"\"\"\n+        Green intensity in the RGB representation.\n+        \"\"\"\n+        return self.to_rgb()[1]\n+\n+    @property\n+    def B(self) -> float:\n+        \"\"\"\n+        Blue intensity in the RGB representation.\n+        \"\"\"\n+        return self.to_rgb()[2]\n+\n+    @property\n+    def A(self) -> float:\n+        \"\"\"\n+        Opacity of the color.\n+        \"\"\"\n+        return self.opacity\n+\n+    def to_rgba(self) -> tuple[float, float, float, float]:\n+        \"\"\"\n+        Return RGB channels followed by opacity.\n+        \"\"\"\n+        return (*self.to_rgb(), self.opacity)\n+\n+    def to_rgb(self) -> tuple[float, float, float]:\n+        \"\"\"\n+        Return RGB channels converted from the stored HSV coordinates.\n+        \"\"\"\n+        return hsv_to_rgb(self.hue, self.saturation, self.value)\n+\n+    @classproperty\n+    def opencv_maximum_channel_value(cls) -> int:\n+        \"\"\"\n+        Largest channel value in an 8-bit OpenCV HSV_FULL image.\n+        \"\"\"\n+        return np.iinfo(np.uint8).max\n+\n+    @classproperty\n+    def opencv_hue_channel_count(cls) -> int:\n+        \"\"\"\n+        Number of hue steps in one turn of an 8-bit OpenCV HSV_FULL image.\n+        \"\"\"\n+        return cls.opencv_maximum_channel_value + 1\n+\n+    @classmethod\n+    def from_opencv_hue_saturation_value_full(\n+        cls, *, hue: int, saturation: int, value: int\n+    ) -> Self:\n+        \"\"\"\n+        Create a color from OpenCV's 8-bit HSV_FULL channels.\n+        \"\"\"\n+        return cls(\n+            hue=hue / cls.opencv_hue_channel_count,\n+            saturation=saturation / cls.opencv_maximum_channel_value,\n+            value=value / cls.opencv_maximum_channel_value,\n+        )\n+\n+    def to_opencv_hue_saturation_value_full(self) -> tuple[int, int, int]:\n+        \"\"\"\n+        Return OpenCV's 8-bit HSV_FULL channels, excluding opacity.\n+        \"\"\"\n+        return (\n+            int(self.hue * self.opencv_hue_channel_count),\n+            round(self.saturation * self.opencv_maximum_channel_value),\n+            round(self.value * self.opencv_maximum_channel_value),\n+        )\n+\n+    def to_hex(self, *, prefix: str = \"#\") -> str:\n+        \"\"\"\n+        Return two hexadecimal digits per RGB channel, excluding opacity.\n+        \"\"\"\n+        return prefix + \"\".join(\n+            f\"{round(channel * 255):02X}\" for channel in self.to_rgb()\n+        )\n+\n+    def to_rgb_bytes(self) -> bytes:\n+        \"\"\"\n+        :return: The red, green and blue channels as one byte each, the way an 8-bit\n+            image stores a pixel; the opacity is not part of it.\n+        \"\"\"\n+        return bytes(round(channel * 255) for channel in self.to_rgb())\n+\n+    @classmethod\n+    def from_list(cls, *, color: Sequence[float]) -> Self:\n+        \"\"\"\n+        Create a color from three RGB or four RGBA channels.\n+        \"\"\"\n+        if len(color) not in (3, 4):\n+            raise InvalidColorChannelCount(channel_count=len(color))\n+        red, green, blue, *opacity = color\n+        if not opacity:\n+            return cls.from_rgba(red=red, green=green, blue=blue)\n+        return cls.from_rgba(red=red, green=green, blue=blue, opacity=opacity[0])\n+\n+    @classmethod\n+    def from_rgba(\n+        cls,\n+        *,\n+        red: float = 1.0,\n+        green: float = 1.0,\n+        blue: float = 1.0,\n+        opacity: float = 1.0,\n+    ) -> Self:\n+        \"\"\"\n+        Create a color from normalized RGB channels and independent opacity.\n+        \"\"\"\n+        color = cls(opacity=float(opacity))\n+        color.set_rgb(red=red, green=green, blue=blue)\n+        return color\n+\n+    @classmethod\n+    def from_hex(\n+        cls,\n+        *,\n+        hex_color: str,\n+        prefix: str = \"#\",\n+        pattern: str = \"(?:[0-9a-fA-F]{2}){3,4}\",\n+    ) -> Self:\n+        \"\"\"\n+        Read RGB or RGBA hexadecimal pairs, with an optional prefix.\n+\n+        :raises MalformedHexColor: If the supplied text is not hexadecimal color data.\n+        \"\"\"\n+        digits = hex_color.removeprefix(prefix)\n+        if re.fullmatch(pattern, digits) is None:\n+            raise MalformedHexColor(hex_color=hex_color)\n+        return cls.from_list(\n+            color=[\n+                int(digits[index : index + 2], 16) / 255\n+                for index in range(0, len(digits), 2)\n+            ]\n+        )\n+\n+    @classmethod\n+    def PINK(cls) -> Self:\n+        \"\"\"\n+        Create an opaque pink color.\n+        \"\"\"\n+        return cls.from_rgba(red=1, green=0, blue=1, opacity=1)\n+\n+    @classmethod\n+    def BLACK(cls) -> Self:\n+        \"\"\"\n+        Create an opaque black color.\n+        \"\"\"\n+        return cls.from_rgba(red=0, green=0, blue=0, opacity=1)\n+\n+    @classmethod\n+    def WHITE(cls) -> Self:\n+        \"\"\"\n+        Create an opaque white color.\n+        \"\"\"\n+        return cls.from_rgba(red=1, green=1, blue=1, opacity=1)\n+\n+    @classmethod\n+    def RED(cls) -> Self:\n+        \"\"\"\n+        Create an opaque red color.\n+        \"\"\"\n+        return cls.from_rgba(red=1, green=0, blue=0, opacity=1)\n+\n+    @classmethod\n+    def GREEN(cls) -> Self:\n+        \"\"\"\n+        Create an opaque green color.\n+        \"\"\"\n+        return cls.from_rgba(red=0, green=1, blue=0, opacity=1)\n+\n+    @classmethod\n+    def BLUE(cls) -> Self:\n+        \"\"\"\n+        Create an opaque blue color.\n+        \"\"\"\n+        return cls.from_rgba(red=0, green=0, blue=1, opacity=1)\n+\n+    @classmethod\n+    def YELLOW(cls) -> Self:\n+        \"\"\"\n+        Create an opaque yellow color.\n+        \"\"\"\n+        return cls.from_rgba(red=1, green=1, blue=0, opacity=1)\n+\n+    @classmethod\n+    def CYAN(cls) -> Self:\n+        \"\"\"\n+        Create an opaque cyan color.\n+        \"\"\"\n+        return cls.from_rgba(red=0, green=1, blue=1, opacity=1)\n+\n+    @classmethod\n+    def MAGENTA(cls) -> Self:",
+          "createdAt": "2026-12-03T09:17:04Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4782406795"
+        }
+      ]
+    },
+    "4775455238": {
+      "id": "PRRT_kwDOQhJLGM6-0MIF",
+      "isResolved": true,
+      "isOutdated": true,
+      "path": "domain_models/krrood_image/src/krrood_image/coordinates.py",
+      "line": null,
+      "comments": [
+        {
+          "databaseId": 4775455238,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "ImageResolution",
+          "diffHunk": "@@ -0,0 +1,346 @@\n+\"\"\"\n+The plane images lie on, and positions, displacements and boxes on an image, in pixels\n+from its top left corner.\n+\n+``x`` runs along the columns and ``y`` down the rows, so a box's lower corner is its top\n+left one.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+from dataclasses import dataclass\n+\n+from typing_extensions import Generic\n+\n+from krrood.bounds import Bounds\n+from krrood.patterns.classproperty import classproperty\n+from krrood.patterns.identifier_and_name import NameT\n+from krrood.patterns.interface import Interface\n+from krrood_spatial_math.coordinate_system import (\n+    AffineFrame,\n+    FrameAxis,\n+    GenericCoordinate,\n+)\n+from krrood_spatial_math.point import Point\n+from krrood_spatial_math.space import EuclideanSpace\n+from krrood_spatial_math.vector import Vector\n+\n+# %% the plane images lie on, and the coordinate systems on it\n+\n+\n+class ImagePlane(EuclideanSpace, Interface):\n+    \"\"\"\n+    The plane a camera shows its scene on; every image the camera takes, and every crop\n+    and resize of one, lies on the same plane.\n+    \"\"\"\n+\n+\n+class ImageCoordinateSystem(AffineFrame[ImagePlane, NameT], Interface):\n+    \"\"\"\n+    Pixel coordinates on an image plane, from the top left corner of one image of it,\n+    with ``x`` along the columns and ``y`` down the rows.\n+\n+    Its axes are one pixel long, so two image coordinate systems of one plane differ by\n+    scaling and shifting each axis.\n+    \"\"\"\n+\n+    @classproperty\n+    def axes(cls) -> tuple[FrameAxis, ...]:\n+        return (FrameAxis.X, FrameAxis.Y)\n+\n+\n+# %% the size of an image\n+\n+\n+@dataclass(frozen=True, kw_only=True)\n+class Resolution:",
+          "createdAt": "2026-12-02T20:19:45Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4775455238"
+        },
+        {
+          "databaseId": 4782407125,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Done in 808463fa56: `Resolution` \u2192 `ImageResolution`, in the module, `ColorImage`, the README and the tests.",
+          "diffHunk": "@@ -0,0 +1,346 @@\n+\"\"\"\n+The plane images lie on, and positions, displacements and boxes on an image, in pixels\n+from its top left corner.\n+\n+``x`` runs along the columns and ``y`` down the rows, so a box's lower corner is its top\n+left one.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+from dataclasses import dataclass\n+\n+from typing_extensions import Generic\n+\n+from krrood.bounds import Bounds\n+from krrood.patterns.classproperty import classproperty\n+from krrood.patterns.identifier_and_name import NameT\n+from krrood.patterns.interface import Interface\n+from krrood_spatial_math.coordinate_system import (\n+    AffineFrame,\n+    FrameAxis,\n+    GenericCoordinate,\n+)\n+from krrood_spatial_math.point import Point\n+from krrood_spatial_math.space import EuclideanSpace\n+from krrood_spatial_math.vector import Vector\n+\n+# %% the plane images lie on, and the coordinate systems on it\n+\n+\n+class ImagePlane(EuclideanSpace, Interface):\n+    \"\"\"\n+    The plane a camera shows its scene on; every image the camera takes, and every crop\n+    and resize of one, lies on the same plane.\n+    \"\"\"\n+\n+\n+class ImageCoordinateSystem(AffineFrame[ImagePlane, NameT], Interface):\n+    \"\"\"\n+    Pixel coordinates on an image plane, from the top left corner of one image of it,\n+    with ``x`` along the columns and ``y`` down the rows.\n+\n+    Its axes are one pixel long, so two image coordinate systems of one plane differ by\n+    scaling and shifting each axis.\n+    \"\"\"\n+\n+    @classproperty\n+    def axes(cls) -> tuple[FrameAxis, ...]:\n+        return (FrameAxis.X, FrameAxis.Y)\n+\n+\n+# %% the size of an image\n+\n+\n+@dataclass(frozen=True, kw_only=True)\n+class Resolution:",
+          "createdAt": "2026-12-03T09:17:05Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4782407125"
+        }
+      ]
+    },
+    "4775479520": {
+      "id": "PRRT_kwDOQhJLGM6-0PqH",
+      "isResolved": true,
+      "isOutdated": false,
+      "path": "domain_models/krrood_image/LICENSE",
+      "line": 1,
+      "comments": [
+        {
+          "databaseId": 4775479520,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "on cram2 we are changing license to something less restrivice. use the same here",
+          "diffHunk": "",
+          "createdAt": "2026-12-02T20:21:45Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4775479520"
+        },
+        {
+          "databaseId": 4782407451,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Done in 808463fa56: the LICENSE is now the BSD 3-Clause text from cram2#1113 (copyright the AICOR Institute for Artificial Intelligence), and `pyproject.toml` declares `license = \"BSD-3-Clause\"`.",
+          "diffHunk": "",
+          "createdAt": "2026-12-03T09:17:07Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/61#discussion_r4782407451"
+        }
+      ]
+    }
+  }
+}
