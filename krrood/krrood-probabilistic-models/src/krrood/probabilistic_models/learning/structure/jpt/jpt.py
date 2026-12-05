@@ -293,6 +293,7 @@ class JointProbabilityTree(
 
     def fit(
         self,
+        *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> ProbabilisticCircuit:

@@ -464,7 +464,7 @@ class InterventionalEstimator:
             method=JointProbabilityTree(
                 minimum_samples_per_leaf=self.minimum_samples_per_leaf
             ),
-        ).fit(rows[columns], annotated_variables)
+        ).fit(data=rows[columns], variables=annotated_variables)
         causal_circuit = CausalCircuit.from_probabilistic_circuit(
             circuit,
             MarginalDeterminismTreeNode.from_variable_order(causes),
