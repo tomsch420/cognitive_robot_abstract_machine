@@ -17,6 +17,9 @@ waves:
   - id: follow-up
     name: Follow-up
     description: The workflow around structure campaigns.
+  - id: evaluation
+    name: Evaluation
+    description: Structure campaigns on realistic problems, with JPT and RAT-SPN circuits.
 
 tracks:
   - id: relational-structure
@@ -29,6 +32,12 @@ tracks:
   - id: workflow
     name: Workflow
     wave: follow-up
+  - id: rat-spn-circuits
+    name: RAT-SPN circuits in relational grounding
+    wave: evaluation
+  - id: benchmarks
+    name: Realistic benchmarks
+    wave: evaluation
 
 items:
   - id: trial-records-with-steps
@@ -172,3 +181,48 @@ items:
       grounded into the mixture.
       Implemented together with open-unordered-collections on branch open-collections
       (fork PR #68); whether to merge the two items is the developer's call.
+
+  - id: rat-spn-relational-grounding
+    recommended_model: opus
+    title: RAT-SPNs as class and part circuits of a relational circuit
+    track: rat-spn-circuits
+    status: not started
+    kind: feature
+    depends_on: [structure-then-parameters-source]
+    notes: >-
+      Stack on faster-structure-grounding (fork #72). A LearningMethod that builds a
+      RegionGraph RAT-SPN and trains it with the tensorized EM (jax, imported in fit),
+      usable in TrialModel. RegionGraph gets IntegerLayer leaves for counts (finite
+      counts_in_support), data-scaled Gaussian init, and Gaussians truncated to the
+      training range after training so draws stay in bounds. SAMPLED grounding only.
+      Measure the mounting size; only if it blows up, keep each relation's latents in
+      one region (ask first). Plan approved 2026-12-05.
+
+  - id: jahs-structure-campaign
+    recommended_model: opus
+    title: Structure campaigns on JAHS-Bench-201
+    track: benchmarks
+    status: not started
+    kind: feature
+    depends_on: [structure-then-parameters-source]
+    notes: >-
+      Cell of 6 ordered edges, 5 operation step kinds (15,625 structures) plus learning
+      rate, weight decay, activation, N, W, resolution, TrivialAugment; success = surrogate
+      validation accuracy at 200 epochs above a percentile threshold. Needs
+      StructureSpace.minimum_number_of_steps. jahs_bench approved as optional extra of
+      experiments only (2026-12-05). Compare folded-JPT and RAT-SPN models with exploring
+      only and a flat baseline; check first that a step kind without fields works.
+
+  - id: robosuite-primitive-campaign
+    recommended_model: opus
+    title: Structure campaigns on robosuite primitives
+    track: benchmarks
+    status: not started
+    kind: feature
+    depends_on: [structure-then-parameters-source]
+    notes: >-
+      Own primitives on robosuite's OSC controller (no MAPLE fork, decided 2026-12-05):
+      Reach, Grasp, Lift, Push, Release with continuous parameters; tasks Lift, Stack,
+      Door; success from the environment. robosuite as optional extra of experiments;
+      check it works with mujoco==4.0.1 first, ask otherwise. Shares the runner of
+      jahs-structure-campaign.
