@@ -15,10 +15,13 @@ from krrood.random_events.variable import Continuous
 from sortedcontainers import SortedSet
 from typing_extensions import Iterable
 
+from krrood.utils import get_default_value
+
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
 )
+from krrood.probabilistic_models.learning.structure.exceptions import NoRowsToFitError
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
     encoded_rows,
@@ -72,10 +75,11 @@ class RandomRegionGraphLearning(LearningMethod):
     """
 
     seed_sequence: ComparableSeedSequence = field(
-        default_factory=lambda: ComparableSeedSequence(entropy=(69,))
+        default_factory=lambda: get_default_value(RegionGraph, "seed_sequence")
     )
     """
-    The seed sequence of the region graph and of the initial parameters.
+    The seed sequence of the region graph and of the initial parameters, by default that
+    of :class:`RegionGraph`.
     """
 
     def fit(
@@ -84,6 +88,14 @@ class RandomRegionGraphLearning(LearningMethod):
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> LayeredProbabilisticCircuit:
+        """
+        Like :meth:`LearningMethod.fit`; values missing from the rows are left out of
+        the initial parameters and the training range.
+
+        :raises NoRowsToFitError: If the dataframe has no rows.
+        """
+        if data.empty:
+            raise NoRowsToFitError()
         # jax is an optional extra of this distribution, needed only to train
         import jax.numpy as jnp
 
@@ -136,7 +148,7 @@ class RandomRegionGraphLearning(LearningMethod):
         intervals = {
             variable: closed(float(lowest), float(highest))
             for variable, lowest, highest in zip(
-                circuit.variables, rows.min(axis=0), rows.max(axis=0)
+                circuit.variables, np.nanmin(rows, axis=0), np.nanmax(rows, axis=0)
             )
             if isinstance(variable, Continuous) and lowest < highest
         }

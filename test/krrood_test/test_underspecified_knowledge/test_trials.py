@@ -1178,7 +1178,7 @@ def random_sum_product_network_model(explored_throws) -> ModelOfThrowsWithSteps:
     )
 
 
-def test_a_relational_circuit_of_rat_spns_allows_the_counts_of_its_trials_and_their_mixes(
+def test_a_relational_circuit_of_random_sum_product_networks_allows_the_counts_of_its_trials_and_their_mixes(
     explored_throws, random_sum_product_network_model
 ):
     circuit = random_sum_product_network_model.circuit
@@ -1197,7 +1197,7 @@ def test_a_relational_circuit_of_rat_spns_allows_the_counts_of_its_trials_and_th
     assert allowed <= set(itertools.product(*map(set, zip(*counts_of_trials))))
 
 
-def test_a_relational_circuit_of_rat_spns_grounds_the_variables_of_one_of_jpts(
+def test_random_sum_product_networks_ground_the_variables_joint_probability_trees_ground(
     explored_throws, random_sum_product_network_model
 ):
     def statement() -> Match[ThrowWithSteps]:
@@ -1223,7 +1223,7 @@ def test_a_relational_circuit_of_rat_spns_grounds_the_variables_of_one_of_jpts(
     )
 
 
-def test_drawing_from_rat_spns_finds_the_structure_that_works(
+def test_drawing_from_random_sum_product_networks_finds_the_structure_that_works(
     random_sum_product_network_model,
 ):
     source = StructureThenParameters(
