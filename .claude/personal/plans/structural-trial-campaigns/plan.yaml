@@ -186,8 +186,11 @@ items:
     recommended_model: opus
     title: RAT-SPNs as class and part circuits of a relational circuit
     track: rat-spn-circuits
-    status: not started
+    status: in progress
     kind: feature
+    branch: rat-spn-relational-grounding
+    pull_request_number: 73
+    session: https://claude.ai/code/session_01LzY41NJPzQSdmUwVFHwV4A
     depends_on: [structure-then-parameters-source]
     notes: >-
       Stack on faster-structure-grounding (fork #72). A LearningMethod that builds a
