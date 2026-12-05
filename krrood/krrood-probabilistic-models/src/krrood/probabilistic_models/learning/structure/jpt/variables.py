@@ -6,7 +6,8 @@ them.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing_extensions import Any
+from typing_extensions import Any, Iterable
+import numpy as np
 import pandas as pd
 
 from krrood.utils import get_default_value
@@ -136,3 +137,23 @@ def infer_variables_from_dataframe(
 
         result.append(annotated_variable)
     return result
+
+
+def encoded_rows(*, data: pd.DataFrame, variables: Iterable[Variable]) -> np.ndarray:
+    """
+    :param data: Rows with a column named like every variable.
+    :param variables: The variables, in the order of the columns of the result.
+    :return: The rows as floats, every symbolic value replaced by the hash of its domain
+        element, as the encoding of a layered circuit reads them.
+    """
+    return np.stack(
+        [
+            (
+                data[variable.name].map(hash)
+                if isinstance(variable, Symbolic)
+                else data[variable.name]
+            ).to_numpy(dtype=float)
+            for variable in variables
+        ],
+        axis=1,
+    )

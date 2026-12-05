@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import rustworkx as rx
 from krrood.random_events.interval import SimpleInterval
-from krrood.random_events.variable import Continuous, Symbolic, Variable
+from krrood.random_events.variable import Continuous, Integer, Symbolic, Variable
 from sortedcontainers import SortedSet
 from typing_extensions import Iterable, Self
 
@@ -37,6 +37,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.su
     SumLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.discrete_layer import (
+    IntegerLayer,
     SymbolicLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.gaussian_layer import (
@@ -49,6 +50,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
     LayeredProbabilisticCircuit,
 )
 from krrood.probabilistic_models.learning.structure.region_graph.exceptions import (
+    IntegerVariableWithoutTrainingRowsError,
     MultipleRootsError,
     PredictedVariableInRegionGraphError,
     UnsupportedRegionVariableError,
@@ -279,6 +281,7 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         input_units: int = 5,
         sum_units: int = 5,
         predicted_variable: Symbolic | None = None,
+        training_rows: np.ndarray | None = None,
     ) -> LayeredProbabilisticCircuit:
         """
         Convert the region graph to a folded, randomly initialized RAT-SPN on the host.
@@ -290,9 +293,14 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         :param sum_units: The number of sum units of each inner region.
         :param predicted_variable: The symbolic variable the circuit classifies into
             its categories, if any.
+        :param training_rows: Rows with one column per variable of :attr:`variables`, in
+            their order, that the input distributions start from, if any; see
+            :meth:`input_layer`.
         :return: The layered circuit.
         :raises PredictedVariableInRegionGraphError: If the predicted variable is one of
             :attr:`variables`.
+        :raises IntegerVariableWithoutTrainingRowsError: If a variable is an integer one
+            and no training rows are given.
         """
         if predicted_variable in self.variables:
             raise PredictedVariableInRegionGraphError(
@@ -329,6 +337,7 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
                         variables=variables,
                         input_units=input_units,
                         random_number_generator=random_number_generator,
+                        training_rows=training_rows,
                     )
 
         root = self.root.layer
@@ -384,12 +393,14 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         variables: SortedSet,
         input_units: int,
         random_number_generator: np.random.Generator,
+        training_rows: np.ndarray | None,
     ) -> Layer:
         """
         :param region: A leaf region.
         :param variables: The variables of the circuit.
         :param input_units: The number of input distributions.
         :param random_number_generator: The generator that draws the parameters.
+        :param training_rows: The rows the input distributions start from, if any.
         :return: The layer whose unit ``i`` is the product of the ``i``-th univariate
             input distribution of every variable of the region.
         """
@@ -399,6 +410,7 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
                 variables=variables,
                 input_units=input_units,
                 random_number_generator=random_number_generator,
+                training_rows=training_rows,
             )
             for variable in region.variables
         ]
@@ -413,49 +425,112 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         variables: SortedSet,
         input_units: int,
         random_number_generator: np.random.Generator,
-    ) -> GaussianLayer | SymbolicLayer:
+        training_rows: np.ndarray | None,
+    ) -> GaussianLayer | IntegerLayer | SymbolicLayer:
         """
         :param variable: The variable of a leaf region.
         :param variables: The variables of the circuit.
         :param input_units: The number of input units.
         :param random_number_generator: The generator that draws the parameters.
-        :return: Gaussians with means drawn from :attr:`initial_location_range` and
-            standard deviations from :attr:`initial_scale_range` for a continuous
-            variable, categorical distributions with probabilities drawn from
-            :attr:`initial_probability_range` and normalized for a symbolic one.
+        :param training_rows: Rows with one column per variable of :attr:`variables`, if
+            any. With them, the means of the Gaussians of a continuous variable are drawn
+            from its column and their standard deviations from
+            :attr:`initial_scale_range` times that of the column, one if it is constant.
+        :return: Gaussians for a continuous variable, distributions over the values of
+            its column for an integer one, categorical distributions for a symbolic one;
+            probabilities are drawn from :attr:`initial_probability_range` and
+            normalized, means and standard deviations without rows from
+            :attr:`initial_location_range` and :attr:`initial_scale_range`.
+        :raises IntegerVariableWithoutTrainingRowsError: If the variable is an integer
+            one and no training rows are given.
         :raises UnsupportedRegionVariableError: If the variable is of another type.
         """
-        variable_index = variables.index(variable)
+        variable_indices = np.full(
+            input_units, variables.index(variable), dtype=np.int64
+        )
+        column = (
+            None
+            if training_rows is None
+            else training_rows[:, self.variables.index(variable)]
+        )
         if isinstance(variable, Continuous):
             return GaussianLayer(
-                np.full(input_units, variable_index, dtype=np.int64),
-                random_number_generator.uniform(
-                    self.initial_location_range.lower,
-                    self.initial_location_range.upper,
-                    input_units,
+                variable_indices,
+                *self.initial_locations_and_log_scales(
+                    column=column,
+                    input_units=input_units,
+                    random_number_generator=random_number_generator,
                 ),
-                np.log(
-                    random_number_generator.uniform(
-                        self.initial_scale_range.lower,
-                        self.initial_scale_range.upper,
-                        input_units,
-                    )
+            )
+        if isinstance(variable, Integer):
+            if column is None:
+                raise IntegerVariableWithoutTrainingRowsError(variable=variable)
+            states = np.unique(column).astype(np.int64)
+            return IntegerLayer(
+                variable_indices,
+                states,
+                self.initial_log_probabilities(
+                    shape=(input_units, len(states)),
+                    random_number_generator=random_number_generator,
                 ),
             )
         if isinstance(variable, Symbolic):
             number_of_states = len(variable.domain.simple_sets)
-            probabilities = random_number_generator.uniform(
-                self.initial_probability_range.lower,
-                self.initial_probability_range.upper,
-                (input_units, number_of_states),
-            )
-            probabilities /= probabilities.sum(axis=1, keepdims=True)
             return SymbolicLayer(
-                np.full(input_units, variable_index, dtype=np.int64),
+                variable_indices,
                 np.arange(number_of_states),
-                DenseProbabilityTable(np.log(probabilities)),
+                self.initial_log_probabilities(
+                    shape=(input_units, number_of_states),
+                    random_number_generator=random_number_generator,
+                ),
             )
         raise UnsupportedRegionVariableError(variable=variable)
+
+    def initial_locations_and_log_scales(
+        self,
+        *,
+        column: np.ndarray | None,
+        input_units: int,
+        random_number_generator: np.random.Generator,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """
+        :param column: The training values of a continuous variable, if any.
+        :param input_units: The number of Gaussians.
+        :param random_number_generator: The generator that draws them.
+        :return: The means and the logarithms of the standard deviations of the
+            Gaussians, as :meth:`input_layer` draws them.
+        """
+        if column is None:
+            locations = random_number_generator.uniform(
+                self.initial_location_range.lower,
+                self.initial_location_range.upper,
+                input_units,
+            )
+            scale_factor = 1.0
+        else:
+            locations = random_number_generator.choice(column, size=input_units)
+            scale_factor = float(np.std(column)) or 1.0
+        scales = random_number_generator.uniform(
+            self.initial_scale_range.lower, self.initial_scale_range.upper, input_units
+        )
+        return locations, np.log(scale_factor * scales)
+
+    def initial_log_probabilities(
+        self, *, shape: tuple[int, int], random_number_generator: np.random.Generator
+    ) -> DenseProbabilityTable:
+        """
+        :param shape: The number of distributions and of states of each.
+        :param random_number_generator: The generator that draws the probabilities.
+        :return: The table of the distributions, each with probabilities drawn from
+            :attr:`initial_probability_range` and normalized.
+        """
+        probabilities = random_number_generator.uniform(
+            self.initial_probability_range.lower,
+            self.initial_probability_range.upper,
+            shape,
+        )
+        probabilities /= probabilities.sum(axis=1, keepdims=True)
+        return DenseProbabilityTable(np.log(probabilities))
 
     @staticmethod
     def mixture_of_categories(
