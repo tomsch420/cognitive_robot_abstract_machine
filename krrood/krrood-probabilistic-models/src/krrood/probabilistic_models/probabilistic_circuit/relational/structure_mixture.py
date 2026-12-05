@@ -378,6 +378,8 @@ class StructureGrounding:
         counts_log_probability = self.counts_log_probability(counts=all_counts)
         if counts_log_probability == -np.inf or -np.inf in order_log_probabilities:
             return -np.inf
+        if ordered_counts == all_counts:
+            return sum(order_log_probabilities)
         return (
             counts_log_probability
             - self.counts_log_probability(counts=ordered_counts)
@@ -397,6 +399,6 @@ class StructureGrounding:
         variable_of_name = {
             variable.name: variable for variable in class_circuit.variables
         }
-        return class_circuit.log_conditional(
-            {variable_of_name[name]: count for name, count in counts.items()}
-        ).log_likelihood
+        return class_circuit.marginal_log_likelihood(
+            point={variable_of_name[name]: count for name, count in counts.items()}
+        )

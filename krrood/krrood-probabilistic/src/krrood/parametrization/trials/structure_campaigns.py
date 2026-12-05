@@ -147,36 +147,49 @@ class StructureSpace(Generic[ParametersWithStepsTypeVar], SubClassSafeGeneric, A
     def drawn_parameters(
         self,
         *,
-        structure: tuple[type[StepTypeVar], ...],
-        number_of_draws: int,
+        structures: list[tuple[type[StepTypeVar], ...]],
         model_registry: ModelRegistry,
     ) -> list[ParametersWithStepsTypeVar]:
         """
-        :param structure: The kind of every step, in order.
-        :param number_of_draws: How many parameters to draw.
+        :param structures: The kind of every step of every trial to draw, in order.
         :param model_registry: Answers the statement of the parameters of the trial and
-            :meth:`step_statement`, each drawn on its own.
-        :return: The parameters of the trial and of steps of these kinds; fewer than
-            asked for where the parameter space does not accept some.
+            :meth:`step_statement`, every step drawn independently of the others.
+        :return: The parameters of a trial of every structure, in order; fewer where the
+            parameter space does not accept some.
         """
+        if not structures:
+            return []
         backend = ProbabilisticBackend(model_registry=model_registry)
-        steps_at_each_position = [
-            list(
+        steps_of_each_class = {
+            step_class: list(
                 self.step_statement(step_class=step_class)
-                .limit(n=number_of_draws)
+                .limit(n=number_of_steps)
                 .evaluate(backend=backend)
             )
-            for step_class in structure
-        ]
+            for step_class, number_of_steps in Counter(
+                step_class for structure in structures for step_class in structure
+            ).items()
+        }
         trial_parameters = self.parameter_space.drawn_parameters(
-            number_of_draws=number_of_draws, model_registry=model_registry
+            number_of_draws=len(structures), model_registry=model_registry
         )
-        return [
-            self.parameters_with_steps_type(
-                trial_parameters=parameters, steps=list(steps)
+        parameters_of_the_structures = []
+        for parameters, structure in zip(trial_parameters, structures):
+            if any(
+                len(steps_of_each_class[step_class]) < number_of_steps
+                for step_class, number_of_steps in Counter(structure).items()
+            ):
+                continue
+            parameters_of_the_structures.append(
+                self.parameters_with_steps_type(
+                    trial_parameters=parameters,
+                    steps=[
+                        steps_of_each_class[step_class].pop()
+                        for step_class in structure
+                    ],
+                )
             )
-            for parameters, *steps in zip(trial_parameters, *steps_at_each_position)
-        ]
+        return parameters_of_the_structures
 
 
 # %% drawing the structure first and the parameters second
@@ -256,19 +269,13 @@ class StructureThenParameters(
             of values drawn uniformly from where it allows them.
         """
         structures = self.structure_space.structures()
-        drawn_structures = Counter(
-            structures[index]
-            for index in generator.integers(len(structures), size=number_of_draws)
+        return self.structure_space.drawn_parameters(
+            structures=[
+                structures[index]
+                for index in generator.integers(len(structures), size=number_of_draws)
+            ],
+            model_registry=UniformPriorRegistry(),
         )
-        return [
-            parameters
-            for structure, number_of_structure_draws in drawn_structures.items()
-            for parameters in self.structure_space.drawn_parameters(
-                structure=structure,
-                number_of_draws=number_of_structure_draws,
-                model_registry=UniformPriorRegistry(),
-            )
-        ]
 
     def structures_given_success(self) -> StructureMixture:
         """
@@ -298,14 +305,22 @@ class StructureThenParameters(
         steps_name = variable(
             self.trial_model.trial_type, domain=[]
         ).steps._attribute_name_
+        structures = self.structures_given_success()
         drawn_structures = Counter(
             tuple(structure.part_classes(relation_name=steps_name))
-            for structure in self.structures_given_success().sample_structures(
+            for structure in structures.sample_structures(
                 number_of_samples=number_of_draws, generator=generator
             )
         )
+        circuit_of_successes = self.trial_model.circuit_of_successes
         registry = RelationalCircuitRegistry(
-            relational_probabilistic_circuit=self.trial_model.circuit_of_successes
+            relational_probabilistic_circuit=circuit_of_successes,
+            grounded_circuits={
+                circuit_of_successes.query_shape(query=structure.query): (
+                    structure.circuit
+                )
+                for structure in structures.structures
+            },
         )
         return [
             self.structure_space.parameters_with_steps_type(
@@ -322,8 +337,9 @@ class StructureThenParameters(
     ) -> Match[TrialWithSteps]:
         """
         :param structure: The kind of every step, in order.
-        :return: The statement of a successful trial with steps of these kinds, every
-            other value left to be drawn.
+        :return: The statement of a trial with steps of these kinds, every other value
+            left to be drawn; drawn from the model of the successful trials, the trial
+            succeeds without the statement saying so.
         """
         trial = variable(self.trial_model.trial_type, domain=[])
         return underspecified_pattern(
@@ -332,7 +348,6 @@ class StructureThenParameters(
                 trial.steps._attribute_name_: [
                     underspecified_pattern(pattern_type=step_class)
                     for step_class in structure
-                ],
-                trial.succeeded._attribute_name_: True,
+                ]
             },
         )
