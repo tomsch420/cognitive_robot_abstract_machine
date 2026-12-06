@@ -201,21 +201,6 @@ items:
       Measure the mounting size; only if it blows up, keep each relation's latents in
       one region (ask first). Plan approved 2026-12-05.
 
-  - id: jahs-structure-campaign
-    recommended_model: opus
-    title: Structure campaigns on JAHS-Bench-201
-    track: benchmarks
-    status: not started
-    kind: feature
-    depends_on: [structure-then-parameters-source]
-    notes: >-
-      Cell of 6 ordered edges, 5 operation step kinds (15,625 structures) plus learning
-      rate, weight decay, activation, N, W, resolution, TrivialAugment; success = surrogate
-      validation accuracy at 200 epochs above a percentile threshold. Needs
-      StructureSpace.minimum_number_of_steps. jahs_bench approved as optional extra of
-      experiments only (2026-12-05). Compare folded-JPT and RAT-SPN models with exploring
-      only and a flat baseline; check first that a step kind without fields works.
-
   - id: robosuite-primitive-campaign
     recommended_model: opus
     title: Structure campaigns on robosuite primitives
@@ -228,4 +213,19 @@ items:
       Reach, Grasp, Lift, Push, Release with continuous parameters; tasks Lift, Stack,
       Door; success from the environment. robosuite as optional extra of experiments;
       check it works with mujoco==4.0.1 first, ask otherwise. Shares the runner of
-      jahs-structure-campaign.
+      nasbench201-structure-campaign.
+
+  - id: nasbench201-structure-campaign
+    recommended_model: opus
+    title: Structure campaigns on NAS-Bench-201
+    track: benchmarks
+    status: not started
+    kind: feature
+    depends_on: [structure-then-parameters-source]
+    notes: >-
+      Replaces JAHS (needs Python <3.11; decided 2026-12-06). NAS-Bench-201 from Syne
+      Tune's Hugging Face table (788 MB, numpy only, downloaded to neem-4 outside the
+      repo). 6 ordered edges x 5 operation step kinds; trial parameter = training epochs;
+      success = validation accuracy above a threshold within a time budget. Needs
+      StructureSpace.minimum_number_of_steps. Compare folded-JPT and RAT-SPN models with
+      exploring only and a flat baseline; check a step kind without fields first.
