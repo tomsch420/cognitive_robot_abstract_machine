@@ -30,6 +30,12 @@ dependencies = [
     "krrood_spatial_math[casadi]>=26.11.0",
 ]
 
+[project.optional-dependencies]
+# robosuite 1.5.2 with MuJoCo 4 and numpy 2 support, from a fork until upstream has it
+robosuite = [
+    "robosuite @ git+https://github.com/tomsch420/robosuite@45f6d39f5ac60ff2805bec94daf19eec6f50afbe",
+]
+
 [tool.setuptools]
 package-dir = {"" = "src"}
 include-package-data = true
