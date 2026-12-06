@@ -219,8 +219,11 @@ items:
     recommended_model: opus
     title: Structure campaigns on NAS-Bench-201
     track: benchmarks
-    status: not started
+    status: in progress
     kind: feature
+    branch: nasbench201-structure-campaign
+    pull_request_number: 74
+    session: https://claude.ai/code/session_01LzY41NJPzQSdmUwVFHwV4A
     depends_on: [structure-then-parameters-source]
     notes: >-
       Replaces JAHS (needs Python <3.11; decided 2026-12-06). NAS-Bench-201 from Syne
