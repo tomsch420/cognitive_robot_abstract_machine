@@ -25,6 +25,32 @@ from experiments.structure_campaigns.robosuite_primitives.trials import (
     ManipulationPerformer,
 )
 
+# %% the robot and its controller
+
+
+class RobotModel(enum.StrEnum):
+    """
+    The robots robosuite builds an arm from that the primitives were tried with.
+    """
+
+    PANDA = "Panda"
+    """
+    Franka Emika's Panda.
+    """
+
+
+class ControllerConfiguration(enum.StrEnum):
+    """
+    The robosuite controller configurations the primitives were tried with.
+    """
+
+    BASIC = "BASIC"
+    """
+    The configuration whose arm part is the operational space controller of the end
+    effector's pose.
+    """
+
+
 # %% the tasks
 
 
@@ -287,15 +313,14 @@ class RobosuiteManipulation(ManipulationPerformer):
     The task.
     """
 
-    robot: str = "Panda"
+    robot: RobotModel = RobotModel.PANDA
     """
     The robot robosuite builds the arm from.
     """
 
-    controller: str = "BASIC"
+    controller: ControllerConfiguration = ControllerConfiguration.BASIC
     """
-    The robosuite controller configuration, whose arm part is the operational space
-    controller of the end effector's pose.
+    The robosuite controller configuration.
     """
 
     control_frequency: int = 20

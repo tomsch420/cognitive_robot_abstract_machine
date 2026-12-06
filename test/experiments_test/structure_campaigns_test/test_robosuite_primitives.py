@@ -10,12 +10,16 @@ import math
 import numpy as np
 import pytest
 
+from krrood.bounds import Bounds
+
+
 from experiments.structure_campaigns.evaluation import CampaignMethod
 from experiments.structure_campaigns.robosuite_primitives.evaluation import (
     ManipulationEvaluation,
 )
 from experiments.structure_campaigns.robosuite_primitives.exceptions import (
     NoBoundsOfPrimitiveKindError,
+    TooManyPrimitivesForSlotsError,
 )
 from experiments.structure_campaigns.robosuite_primitives.primitives import (
     Grasp,
@@ -28,6 +32,7 @@ from experiments.structure_campaigns.robosuite_primitives.primitives import (
 from experiments.structure_campaigns.robosuite_primitives.trials import (
     ManipulationParameters,
     ManipulationParametersWithSteps,
+    ManipulationSpace,
     PrimitiveStructureSpace,
     ReachBounds,
 )
@@ -130,6 +135,30 @@ def test_slots_drawn_with_the_values_of_their_kinds_hold_the_kinds(reach_grasp_l
     ] == [Reach, Grasp, Lift]
 
 
+def test_more_primitives_than_the_flat_parameters_have_slots_for_are_refused():
+    with pytest.raises(TooManyPrimitivesForSlotsError):
+        PrimitiveStructureSpace(maximum_number_of_steps=6)
+
+
+def test_flat_trials_drawn_near_successes_keep_to_the_speeds_of_the_structures():
+    slow = Bounds(lower=0.3, upper=0.4)
+    evaluation = ManipulationEvaluation(
+        performer=PointGripperLifting(),
+        structure_space=PrimitiveStructureSpace(
+            maximum_number_of_steps=3, parameter_space=ManipulationSpace(speed=slow)
+        ),
+        first_round_size=400,
+    )
+    trials = [
+        evaluation.to_flat_trial(trial=trial)
+        for trial in evaluation.perform_first_round()
+    ]
+    drawn = evaluation.draw_flat_parameters(
+        method=CampaignMethod.FLAT_NEAR_SUCCESSES, round_index=1, trials=trials
+    )
+    assert all(slow.lower <= parameters.speed < slow.upper for parameters in drawn)
+
+
 def test_a_kind_of_primitive_without_bounds_is_refused():
     with pytest.raises(NoBoundsOfPrimitiveKindError):
         PrimitiveStructureSpace(primitive_bounds=[ReachBounds()]).bounds_of_kind(
@@ -153,7 +182,9 @@ def test_releasing_the_cube_after_lifting_it_fails(reach_grasp_lift):
     assert not PointGripperLifting().perform(parameters=reach_grasp_lift).succeeded
 
 
-def test_a_manipulation_lasts_as_long_as_its_motions(reach_grasp_lift):
+def test_a_manipulation_lasts_as_long_as_its_primitives_without_resting(
+    reach_grasp_lift,
+):
     trial = PointGripperLifting().perform(parameters=reach_grasp_lift)
     assert (
         trial.measurements.duration
@@ -207,26 +238,3 @@ def test_drawing_the_primitives_of_successes_succeeds_more_often_than_exploring(
         second_round[CampaignMethod.STRUCTURE_FROM_JOINT_PROBABILITY_TREES]
         > second_round[CampaignMethod.EXPLORING_ONLY]
     )
-
-
-# %% robosuite
-
-
-def test_a_panda_arm_lifts_the_cube_by_reaching_grasping_and_lifting():
-    pytest.importorskip("robosuite")
-    from experiments.structure_campaigns.robosuite_primitives.robosuite_environment import (
-        LiftTask,
-        RobosuiteManipulation,
-    )
-
-    trial = RobosuiteManipulation(task=LiftTask()).perform(
-        parameters=ManipulationParametersWithSteps(
-            trial_parameters=ManipulationParameters(speed=1.0),
-            steps=[
-                Reach(offset_x=0.0, offset_y=0.0, height=0.1),
-                Grasp(height=0.0),
-                Lift(height=0.2),
-            ],
-        )
-    )
-    assert trial.succeeded

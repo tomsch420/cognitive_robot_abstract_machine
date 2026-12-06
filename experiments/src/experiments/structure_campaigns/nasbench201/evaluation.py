@@ -47,11 +47,6 @@ class NasBench201Evaluation(CampaignEvaluation[CellTraining, FlatCellTraining]):
     Every cell, trained for as long as its parameter space allows.
     """
 
-    flat_space: FlatCellSpace = field(default_factory=FlatCellSpace)
-    """
-    Every cell as one parameter per edge.
-    """
-
     @classproperty
     def trial_model_type(cls) -> type[ModelOfCellTrainings]:
         return ModelOfCellTrainings
@@ -60,17 +55,21 @@ class NasBench201Evaluation(CampaignEvaluation[CellTraining, FlatCellTraining]):
     def flat_trial_model_type(cls) -> type[ModelOfFlatCellTrainings]:
         return ModelOfFlatCellTrainings
 
-    def create_seeded_performer(self) -> TabulatedCellTraining:
+    @property
+    def flat_space(self) -> FlatCellSpace:
+        return FlatCellSpace(training_space=self.structure_space.parameter_space)
+
+    def create_seeded_performer(self, *, seed: int) -> TabulatedCellTraining:
         return dataclasses.replace(
-            self.performer, generator=np.random.default_rng(self.seed)
+            self.performer, generator=np.random.default_rng(seed)
         )
 
-    def create_flat_performer(self) -> TabulatedFlatCellTraining:
+    def create_flat_performer(self, *, seed: int) -> TabulatedFlatCellTraining:
         return TabulatedFlatCellTraining(
             table=self.performer.table,
             accuracy_threshold=self.performer.accuracy_threshold,
             training_time_budget=self.performer.training_time_budget,
-            generator=np.random.default_rng(self.seed),
+            generator=np.random.default_rng(seed),
         )
 
     def to_flat_parameters(
