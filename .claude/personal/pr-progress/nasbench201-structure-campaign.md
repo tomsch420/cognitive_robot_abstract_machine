@@ -1,12 +1,12 @@
 Plan
-- check a field-less step kind as relational part; time grounding of 6 ordered parts
-- StructureSpace.minimum_number_of_steps (+tests)
-- experiments.structure_campaigns.nasbench201: table, classes, performer, spaces, flat variant (synthetic-table tests)
-- evaluation runner, full run on neem-4, results artifact
+- NAS-Bench-201 campaign: classes, performer, spaces, flat variants, evaluation, results page
 
 Done
-- JAHS -> NAS-Bench-201 (user 2026-12-06), plan + #65 updated
-- table downloaded to neem-4 container /root/datasets/nasbench201 (shape 3x15625x3x200x7)
+- krrood: minimum steps, field-less steps, part-count bounds in OpenStructureLimits and the chain
+- experiments.structure_campaigns.nasbench201 with synthetic-table tests
+- kickoff review fixes pushed (859f495a94)
+- 3-seed evaluation on neem-4; results in PR description + artifact ABRyrGQ2miKV7E7u4mfgfU
 
 Next
-- feasibility check
+- answer: declare pyarrow in experiments?
+- user: labels new-feature + api-break; discuss break with code owners
