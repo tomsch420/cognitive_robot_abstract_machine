@@ -174,7 +174,7 @@ class CampaignEvaluation:
     The cells and epochs that may be tried.
     """
 
-    def results(self) -> list[RoundResult]:
+    def run_campaigns(self) -> list[RoundResult]:
         """
         :return: The result of every round of every method, method by method.
         """
@@ -182,13 +182,13 @@ class CampaignEvaluation:
             result
             for method in CampaignMethod
             for result in (
-                self.flat_results(method=method)
+                self.run_flat_campaign(method=method)
                 if method.is_flat
-                else self.structure_results(method=method)
+                else self.run_structure_campaign(method=method)
             )
         ]
 
-    def seeded_performer(self) -> TabulatedCellTraining:
+    def create_seeded_performer(self) -> TabulatedCellTraining:
         """
         :return: Trains the cells of a campaign, seeded alike for every method.
         """
@@ -196,7 +196,7 @@ class CampaignEvaluation:
             self.performer, generator=np.random.default_rng(self.seed)
         )
 
-    def explored(
+    def draw_explored_parameters(
         self, *, round_index: int, number_of_draws: int
     ) -> list[CellTrainingParameters]:
         """
@@ -210,7 +210,7 @@ class CampaignEvaluation:
             draw_seed=self.seed + round_index,
         ).parameters_to_try()
 
-    def trial_model(
+    def create_trial_model(
         self, *, method: CampaignMethod, trials: list[CellTraining]
     ) -> ModelOfCellTrainings | None:
         """
@@ -230,12 +230,12 @@ class CampaignEvaluation:
             ),
         )
 
-    def structure_results(self, *, method: CampaignMethod) -> list[RoundResult]:
+    def run_structure_campaign(self, *, method: CampaignMethod) -> list[RoundResult]:
         """
         :param method: How the campaign chooses its trials, other than flat.
         :return: The result of every round of a campaign of trials with steps.
         """
-        performer = self.seeded_performer()
+        performer = self.create_seeded_performer()
         trials: list[CellTraining] = []
         results = []
         for round_index in range(self.number_of_rounds):
@@ -243,13 +243,13 @@ class CampaignEvaluation:
             parameters = (
                 StructureThenParameters(
                     structure_space=self.structure_space,
-                    trial_model=self.trial_model(method=method, trials=trials),
+                    trial_model=self.create_trial_model(method=method, trials=trials),
                     number_of_draws=self.trials_per_round,
                     exploration_share=self.exploration_share,
                     draw_seed=self.seed + round_index,
                 ).parameters_to_try()
                 if trials
-                else self.explored(
+                else self.draw_explored_parameters(
                     round_index=round_index, number_of_draws=self.trials_per_round
                 )
             )
@@ -257,7 +257,7 @@ class CampaignEvaluation:
             round_trials = [performer.perform(parameters=drawn) for drawn in parameters]
             trials += round_trials
             results.append(
-                self.round_result(
+                self.summarize_round(
                     method=method,
                     round_index=round_index,
                     round_trials=round_trials,
@@ -267,12 +267,12 @@ class CampaignEvaluation:
             )
         return results
 
-    def flat_results(self, *, method: CampaignMethod) -> list[RoundResult]:
+    def run_flat_campaign(self, *, method: CampaignMethod) -> list[RoundResult]:
         """
         :param method: How the campaign chooses its flat trials.
         :return: The result of every round of a campaign of flat trials.
         """
-        cell_performer = self.seeded_performer()
+        cell_performer = self.create_seeded_performer()
         performer = TabulatedFlatCellTraining(
             table=cell_performer.table,
             accuracy_threshold=cell_performer.accuracy_threshold,
@@ -283,14 +283,14 @@ class CampaignEvaluation:
         results = []
         for round_index in range(self.number_of_rounds):
             start = time.perf_counter()
-            parameters = self.flat_parameters(
+            parameters = self.draw_flat_parameters(
                 method=method, round_index=round_index, trials=trials
             )
             choosing_time = time.perf_counter() - start
             round_trials = [performer.perform(parameters=drawn) for drawn in parameters]
             trials += round_trials
             results.append(
-                self.round_result(
+                self.summarize_round(
                     method=method,
                     round_index=round_index,
                     round_trials=round_trials,
@@ -300,7 +300,7 @@ class CampaignEvaluation:
             )
         return results
 
-    def flat_parameters(
+    def draw_flat_parameters(
         self,
         *,
         method: CampaignMethod,
@@ -322,7 +322,7 @@ class CampaignEvaluation:
         )
         explored = [
             FlatCellParameters.from_cell_training_parameters(parameters=parameters)
-            for parameters in self.explored(
+            for parameters in self.draw_explored_parameters(
                 round_index=round_index,
                 number_of_draws=self.trials_per_round - number_exploited,
             )
@@ -341,7 +341,7 @@ class CampaignEvaluation:
         )
 
     @staticmethod
-    def round_result(
+    def summarize_round(
         *,
         method: CampaignMethod,
         round_index: int,
