@@ -205,8 +205,11 @@ items:
     recommended_model: opus
     title: Structure campaigns on robosuite primitives
     track: benchmarks
-    status: not started
+    status: in progress
     kind: feature
+    branch: robosuite-primitive-campaign
+    pull_request_number: 75
+    session: https://claude.ai/code/session_01LzY41NJPzQSdmUwVFHwV4A
     depends_on: [structure-then-parameters-source]
     notes: >-
       Own primitives on robosuite's OSC controller (no MAPLE fork, decided 2026-12-05):
