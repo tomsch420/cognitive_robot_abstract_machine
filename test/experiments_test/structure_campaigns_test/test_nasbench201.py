@@ -99,16 +99,15 @@ def test_a_started_epoch_is_trained_to_its_end(synthetic_table, cell_of_every_ki
         table=synthetic_table, generator=np.random.default_rng(0)
     )
     trial = performer.perform(parameters=cell_of_every_kind)
-    operations = tuple(step.operation_kind for step in cell_of_every_kind.steps)
-    elapsed_times = {
-        synthetic_table.evaluation(
-            operations=operations,
+    seed = int(np.random.default_rng(0).integers(synthetic_table.number_of_seeds))
+    assert (
+        trial.measurements.training_time
+        == synthetic_table.evaluation(
+            operations=tuple(step.operation_kind for step in cell_of_every_kind.steps),
             seed=seed,
             epochs=math.ceil(cell_of_every_kind.trial_parameters.epochs),
         ).elapsed_time
-        for seed in range(synthetic_table.number_of_seeds)
-    }
-    assert trial.measurements.training_time in elapsed_times
+    )
     assert trial.steps == cell_of_every_kind.steps
 
 
@@ -158,7 +157,7 @@ def short_evaluation_results(synthetic_table):
         structure_space=CellStructureSpace(
             parameter_space=TrainingSpace(epochs=Bounds(lower=1.0, upper=20.0))
         ),
-    ).results()
+    ).run_campaigns()
 
 
 def test_every_method_runs_every_round(short_evaluation_results):
@@ -171,7 +170,15 @@ def test_every_campaign_explores_the_same_cells_first(short_evaluation_results):
     first_rounds = [
         result for result in short_evaluation_results if result.round_index == 0
     ]
-    assert len({result.success_rate for result in first_rounds}) == 1
+    assert (
+        len(
+            {
+                (result.success_rate, result.number_of_successful_cells)
+                for result in first_rounds
+            }
+        )
+        == 1
+    )
 
 
 def test_drawing_the_structure_of_successes_succeeds_more_often_than_exploring(
