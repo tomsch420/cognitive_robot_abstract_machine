@@ -11,10 +11,8 @@ import pytest
 
 from krrood.bounds import Bounds
 
-from experiments.structure_campaigns.nasbench201.evaluation import (
-    CampaignEvaluation,
-    CampaignMethod,
-)
+from experiments.structure_campaigns.evaluation import CampaignMethod
+from experiments.structure_campaigns.nasbench201.evaluation import NasBench201Evaluation
 from experiments.structure_campaigns.nasbench201.table import (
     CellOperationKind,
     NasBench201Dataset,
@@ -148,11 +146,12 @@ def short_evaluation_results(synthetic_table):
     Two rounds of every method on the synthetic table, where cells of many 3x3
     convolutions trained long enough, but not too long, succeed.
     """
-    return CampaignEvaluation(
+    return NasBench201Evaluation(
         performer=TabulatedCellTraining(
             table=synthetic_table, accuracy_threshold=0.6, training_time_budget=900.0
         ),
         number_of_rounds=2,
+        first_round_size=150,
         trials_per_round=150,
         structure_space=CellStructureSpace(
             parameter_space=TrainingSpace(epochs=Bounds(lower=1.0, upper=20.0))
@@ -173,7 +172,7 @@ def test_every_campaign_explores_the_same_cells_first(short_evaluation_results):
     assert (
         len(
             {
-                (result.success_rate, result.number_of_successful_cells)
+                (result.success_rate, result.number_of_successful_structures)
                 for result in first_rounds
             }
         )
