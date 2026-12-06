@@ -49,11 +49,6 @@ class ManipulationEvaluation(CampaignEvaluation[Manipulation, FlatManipulation])
     Every sequence of up to five primitives within their bounds.
     """
 
-    flat_space: FlatManipulationSpace = field(default_factory=FlatManipulationSpace)
-    """
-    Every five slots of primitives.
-    """
-
     @classproperty
     def trial_model_type(cls) -> type[ModelOfManipulations]:
         return ModelOfManipulations
@@ -62,12 +57,19 @@ class ManipulationEvaluation(CampaignEvaluation[Manipulation, FlatManipulation])
     def flat_trial_model_type(cls) -> type[ModelOfFlatManipulations]:
         return ModelOfFlatManipulations
 
-    def create_seeded_performer(self) -> ManipulationPerformer:
-        return dataclasses.replace(self.performer, seed=self.seed)
+    @property
+    def flat_space(self) -> FlatManipulationSpace:
+        return FlatManipulationSpace(
+            manipulation_space=self.structure_space.parameter_space,
+            maximum_number_of_primitives=self.structure_space.maximum_number_of_steps,
+        )
 
-    def create_flat_performer(self) -> FlatManipulationPerformer:
+    def create_seeded_performer(self, *, seed: int) -> ManipulationPerformer:
+        return dataclasses.replace(self.performer, seed=seed)
+
+    def create_flat_performer(self, *, seed: int) -> FlatManipulationPerformer:
         return FlatManipulationPerformer(
-            performer=self.create_seeded_performer(),
+            performer=self.create_seeded_performer(seed=seed),
             structure_space=self.structure_space,
         )
 

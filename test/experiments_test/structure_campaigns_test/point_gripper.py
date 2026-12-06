@@ -81,7 +81,7 @@ class PointGripperEpisode(ManipulationEnvironment):
         self.number_of_motions += 1
 
     def hold_still(self) -> None:
-        return None
+        self.number_of_motions += 1
 
     def close_gripper(self) -> None:
         self.holds_cube = (

@@ -32,3 +32,30 @@ class NoBoundsOfPrimitiveKindError(DataclassException):
 
     def suggest_correction(self) -> str:
         return "Give the structure space bounds of every kind of primitive it draws."
+
+
+@dataclass(kw_only=True)
+class TooManyPrimitivesForSlotsError(DataclassException):
+    """
+    Raised when a structure space allows more primitives than the flat parameters have
+    slots for.
+    """
+
+    maximum_number_of_steps: int
+    """
+    How many primitives the structure space allows.
+    """
+
+    number_of_slots: int
+    """
+    How many slots the flat parameters have.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The structure space allows {self.maximum_number_of_steps} primitives, but "
+            f"the flat parameters have only {self.number_of_slots} slots."
+        )
+
+    def suggest_correction(self) -> str:
+        return f"Allow at most {self.number_of_slots} primitives."

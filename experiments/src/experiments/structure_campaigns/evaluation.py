@@ -143,11 +143,6 @@ class CampaignEvaluation(
     The structures and parameters that may be tried.
     """
 
-    flat_space: ParameterSpace
-    """
-    The same trials, with the structure as plain parameters.
-    """
-
     number_of_rounds: int = 5
     """
     How many rounds every campaign runs, the first included.
@@ -170,7 +165,8 @@ class CampaignEvaluation(
 
     seed: int = 0
     """
-    Seeds the draws and the performers, the same for every method.
+    Seeds the draws and the performers, the same for every method; the performer of the
+    first round is seeded by it and those of the later rounds by the next seed.
     """
 
     random_sum_product_network_learning: LearningMethod = field(
@@ -183,15 +179,24 @@ class CampaignEvaluation(
     """
 
     @abstractmethod
-    def create_seeded_performer(self) -> TrialPerformer:
+    def create_seeded_performer(self, *, seed: int) -> TrialPerformer:
         """
-        :return: Performs the trials with steps of a campaign, seeded by :attr:`seed`.
+        :param seed: Seeds the performer.
+        :return: Performs trials with steps.
         """
 
     @abstractmethod
-    def create_flat_performer(self) -> TrialPerformer:
+    def create_flat_performer(self, *, seed: int) -> TrialPerformer:
         """
-        :return: Performs the flat trials of a campaign, seeded by :attr:`seed`.
+        :param seed: Seeds the performer.
+        :return: Performs flat trials.
+        """
+
+    @property
+    @abstractmethod
+    def flat_space(self) -> ParameterSpace:
+        """
+        The trials of :attr:`structure_space`, with the structure as plain parameters.
         """
 
     @abstractmethod
@@ -265,7 +270,7 @@ class CampaignEvaluation(
         """
         :return: The explored trials every campaign starts from.
         """
-        performer = self.create_seeded_performer()
+        performer = self.create_seeded_performer(seed=self.seed)
         return [
             performer.perform(parameters=parameters)
             for parameters in self.draw_explored_parameters(
@@ -315,7 +320,7 @@ class CampaignEvaluation(
         :param first_round: The explored trials the campaign starts from.
         :return: The result of every round of a campaign of trials with steps.
         """
-        performer = self.create_seeded_performer()
+        performer = self.create_seeded_performer(seed=self.seed + 1)
         trials = list(first_round)
         results = [
             self.summarize_round(
@@ -357,7 +362,7 @@ class CampaignEvaluation(
         :param first_round: The explored trials the campaign starts from.
         :return: The result of every round of a campaign of flat trials.
         """
-        performer = self.create_flat_performer()
+        performer = self.create_flat_performer(seed=self.seed + 1)
         trials = [self.to_flat_trial(trial=trial) for trial in first_round]
         results = [
             self.summarize_round(

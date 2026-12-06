@@ -24,10 +24,12 @@ from krrood.parametrization.trials.records import (
 )
 from krrood.parametrization.trials.steps import ParametersWithSteps, TrialWithSteps
 from krrood.parametrization.trials.structure_campaigns import StructureSpace
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 
 from experiments.structure_campaigns.robosuite_primitives.exceptions import (
     NoBoundsOfPrimitiveKindError,
+    TooManyPrimitivesForSlotsError,
 )
 from experiments.structure_campaigns.robosuite_primitives.primitives import (
     Grasp,
@@ -203,16 +205,16 @@ class ReachBounds(PrimitiveBounds[Reach]):
     def to_slot(self, *, primitive: Reach) -> PrimitiveSlot:
         return PrimitiveSlot(
             kind=primitive.kind,
-            first=self.offset_x.share_along_region(value=primitive.offset_x),
-            second=self.offset_y.share_along_region(value=primitive.offset_y),
-            third=self.height.share_along_region(value=primitive.height),
+            first=self.offset_x.measure_share(value=primitive.offset_x),
+            second=self.offset_y.measure_share(value=primitive.offset_y),
+            third=self.height.measure_share(value=primitive.height),
         )
 
     def from_slot(self, *, slot: PrimitiveSlot) -> Reach:
         return Reach(
-            offset_x=self.offset_x.interpolated(share=slot.first),
-            offset_y=self.offset_y.interpolated(share=slot.second),
-            height=self.height.interpolated(share=slot.third),
+            offset_x=self.offset_x.interpolate(share=slot.first),
+            offset_y=self.offset_y.interpolate(share=slot.second),
+            height=self.height.interpolate(share=slot.third),
         )
 
 
@@ -237,11 +239,11 @@ class GraspBounds(PrimitiveBounds[Grasp]):
     def to_slot(self, *, primitive: Grasp) -> PrimitiveSlot:
         return PrimitiveSlot(
             kind=primitive.kind,
-            first=self.height.share_along_region(value=primitive.height),
+            first=self.height.measure_share(value=primitive.height),
         )
 
     def from_slot(self, *, slot: PrimitiveSlot) -> Grasp:
-        return Grasp(height=self.height.interpolated(share=slot.first))
+        return Grasp(height=self.height.interpolate(share=slot.first))
 
 
 @dataclass(kw_only=True)
@@ -263,11 +265,11 @@ class LiftBounds(PrimitiveBounds[Lift]):
     def to_slot(self, *, primitive: Lift) -> PrimitiveSlot:
         return PrimitiveSlot(
             kind=primitive.kind,
-            first=self.height.share_along_region(value=primitive.height),
+            first=self.height.measure_share(value=primitive.height),
         )
 
     def from_slot(self, *, slot: PrimitiveSlot) -> Lift:
-        return Lift(height=self.height.interpolated(share=slot.first))
+        return Lift(height=self.height.interpolate(share=slot.first))
 
 
 @dataclass(kw_only=True)
@@ -303,14 +305,14 @@ class PushBounds(PrimitiveBounds[Push]):
     def to_slot(self, *, primitive: Push) -> PrimitiveSlot:
         return PrimitiveSlot(
             kind=primitive.kind,
-            first=self.direction.share_along_region(value=primitive.direction),
-            second=self.distance.share_along_region(value=primitive.distance),
+            first=self.direction.measure_share(value=primitive.direction),
+            second=self.distance.measure_share(value=primitive.distance),
         )
 
     def from_slot(self, *, slot: PrimitiveSlot) -> Push:
         return Push(
-            direction=self.direction.interpolated(share=slot.first),
-            distance=self.distance.interpolated(share=slot.second),
+            direction=self.direction.interpolate(share=slot.first),
+            distance=self.distance.interpolate(share=slot.second),
         )
 
 
@@ -381,6 +383,17 @@ class PrimitiveStructureSpace(StructureSpace[ManipulationParametersWithSteps]):
     """
     The bounds of every kind of primitive.
     """
+
+    def __post_init__(self) -> None:
+        """
+        :raises TooManyPrimitivesForSlotsError: If the space allows more primitives than
+            the flat parameters have slots for.
+        """
+        if self.maximum_number_of_steps > FlatManipulationParameters.number_of_slots:
+            raise TooManyPrimitivesForSlotsError(
+                maximum_number_of_steps=self.maximum_number_of_steps,
+                number_of_slots=FlatManipulationParameters.number_of_slots,
+            )
 
     def bounds_of_kind(self, *, kind: PrimitiveKind) -> PrimitiveBounds:
         """
@@ -540,6 +553,13 @@ class FlatManipulationParameters(ManipulationParameters):
     The share of the third parameter of the fifth primitive.
     """
 
+    @classproperty
+    def number_of_slots(cls) -> int:
+        """
+        How many primitives the slots hold at most.
+        """
+        return 5
+
     @classmethod
     def from_slots(
         cls, *, speed: float, slots: list[PrimitiveSlot]
@@ -550,7 +570,7 @@ class FlatManipulationParameters(ManipulationParameters):
         :return: The parameters, with the slots after the given ones empty.
         """
         first, second, third, fourth, fifth = slots + [PrimitiveSlot()] * (
-            5 - len(slots)
+            cls.number_of_slots - len(slots)
         )
         return cls(
             speed=speed,
@@ -651,31 +671,51 @@ class FlatManipulationSpace(ParameterSpace[FlatManipulationParameters]):
     The speeds the primitives may be performed at.
     """
 
+    maximum_number_of_primitives: int = 5
+    """
+    How many of the slots, from the first, may hold a primitive; the later ones hold
+    none.
+    """
+
     def conditions(
         self, *, parameters: Match[FlatManipulationParameters]
     ) -> list[ConditionType]:
         shares = Bounds(lower=0.0, upper=1.0)
-        return self.manipulation_space.conditions(parameters=parameters) + [
-            condition
-            for share in (
-                parameters.first_slot_first_share,
-                parameters.first_slot_second_share,
-                parameters.first_slot_third_share,
-                parameters.second_slot_first_share,
-                parameters.second_slot_second_share,
-                parameters.second_slot_third_share,
-                parameters.third_slot_first_share,
-                parameters.third_slot_second_share,
-                parameters.third_slot_third_share,
-                parameters.fourth_slot_first_share,
-                parameters.fourth_slot_second_share,
-                parameters.fourth_slot_third_share,
-                parameters.fifth_slot_first_share,
-                parameters.fifth_slot_second_share,
-                parameters.fifth_slot_third_share,
-            )
-            for condition in self.conditions_within(value=share, bounds=shares)
-        ]
+        slot_kinds = (
+            parameters.first_slot_kind,
+            parameters.second_slot_kind,
+            parameters.third_slot_kind,
+            parameters.fourth_slot_kind,
+            parameters.fifth_slot_kind,
+        )
+        return (
+            self.manipulation_space.conditions(parameters=parameters)
+            + [
+                slot_kind == PrimitiveKind.NONE
+                for slot_kind in slot_kinds[self.maximum_number_of_primitives :]
+            ]
+            + [
+                condition
+                for share in (
+                    parameters.first_slot_first_share,
+                    parameters.first_slot_second_share,
+                    parameters.first_slot_third_share,
+                    parameters.second_slot_first_share,
+                    parameters.second_slot_second_share,
+                    parameters.second_slot_third_share,
+                    parameters.third_slot_first_share,
+                    parameters.third_slot_second_share,
+                    parameters.third_slot_third_share,
+                    parameters.fourth_slot_first_share,
+                    parameters.fourth_slot_second_share,
+                    parameters.fourth_slot_third_share,
+                    parameters.fifth_slot_first_share,
+                    parameters.fifth_slot_second_share,
+                    parameters.fifth_slot_third_share,
+                )
+                for condition in self.conditions_within(value=share, bounds=shares)
+            ]
+        )
 
 
 # %% performing manipulations
@@ -706,10 +746,11 @@ class ManipulationPerformer(
             step.perform(
                 environment=environment, speed=parameters.trial_parameters.speed
             )
+        duration = environment.elapsed_time
         environment.hold_still()
         return Manipulation(
             parameters=parameters.trial_parameters,
-            measurements=ManipulationMeasurements(duration=environment.elapsed_time),
+            measurements=ManipulationMeasurements(duration=duration),
             succeeded=environment.task_succeeded,
             steps=parameters.steps,
         )
