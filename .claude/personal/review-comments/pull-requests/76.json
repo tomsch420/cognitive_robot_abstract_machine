@@ -1,6 +1,6 @@
 {
   "number": 76,
-  "read_at": "2026-12-08T10:54:24.417591Z",
+  "read_at": "2026-12-08T13:38:02.039306Z",
   "threads": {
     "4837624993": {
       "id": "PRRT_kwDOQhJLGM7BERoC",
@@ -327,7 +327,7 @@
       "isResolved": true,
       "isOutdated": false,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/relational_probabilistic_circuit.py",
-      "line": 427,
+      "line": 448,
       "comments": [
         {
           "databaseId": 4837832365,
