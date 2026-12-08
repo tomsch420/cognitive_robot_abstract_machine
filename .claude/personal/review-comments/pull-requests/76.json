@@ -1,13 +1,13 @@
 {
   "number": 76,
-  "read_at": "2026-12-08T08:39:14.496416Z",
+  "read_at": "2026-12-08T10:54:24.417591Z",
   "threads": {
     "4837624993": {
       "id": "PRRT_kwDOQhJLGM7BERoC",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-core/src/krrood/bounds.py",
-      "line": 51,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837624993,
@@ -28,15 +28,25 @@
           "diffHunk": "@@ -43,3 +47,19 @@ class Bounds(BoundsInterface[T]):\n     \"\"\"\n     The corner with the largest coordinate on every axis.\n     \"\"\"\n+\n+    def interpolate(self, *, share: float) -> T:",
           "createdAt": "2026-12-08T07:59:29Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837627757"
+        },
+        {
+          "databaseId": 4839442913,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Renamed `interpolate` to `Bounds.denormalize(*, normalized_value)`: it maps a value in [0, 1] back into the bounds. The \"on every axis\" wording is gone. (5b45ff815c)",
+          "diffHunk": "@@ -43,3 +47,19 @@ class Bounds(BoundsInterface[T]):\n     \"\"\"\n     The corner with the largest coordinate on every axis.\n     \"\"\"\n+\n+    def interpolate(self, *, share: float) -> T:",
+          "createdAt": "2026-12-08T10:37:00Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839442913"
         }
       ]
     },
     "4837630796": {
       "id": "PRRT_kwDOQhJLGM7BEScp",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-core/src/krrood/bounds.py",
-      "line": 61,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837630796,
@@ -47,15 +57,25 @@
           "diffHunk": "@@ -43,3 +47,19 @@ class Bounds(BoundsInterface[T]):\n     \"\"\"\n     The corner with the largest coordinate on every axis.\n     \"\"\"\n+\n+    def interpolate(self, *, share: float) -> T:\n+        \"\"\"\n+        :param share: How far along the region, from ``0`` at :attr:`lower` to ``1`` at\n+            :attr:`upper`.\n+        :return: The point that far along on every axis.\n+        \"\"\"\n+        return self.lower + share * (self.upper - self.lower)\n+\n+    def measure_share(self, *, value: T) -> T:\n+        \"\"\"\n+        :param value: A point.",
           "createdAt": "2026-12-08T07:59:49Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837630796"
+        },
+        {
+          "databaseId": 4839443243,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Renamed `measure_share` to `Bounds.normalize(*, value)`, the inverse of `denormalize`. (5b45ff815c)",
+          "diffHunk": "@@ -43,3 +47,19 @@ class Bounds(BoundsInterface[T]):\n     \"\"\"\n     The corner with the largest coordinate on every axis.\n     \"\"\"\n+\n+    def interpolate(self, *, share: float) -> T:\n+        \"\"\"\n+        :param share: How far along the region, from ``0`` at :attr:`lower` to ``1`` at\n+            :attr:`upper`.\n+        :return: The point that far along on every axis.\n+        \"\"\"\n+        return self.lower + share * (self.upper - self.lower)\n+\n+    def measure_share(self, *, value: T) -> T:\n+        \"\"\"\n+        :param value: A point.",
+          "createdAt": "2026-12-08T10:37:01Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839443243"
         }
       ]
     },
     "4837637282": {
       "id": "PRRT_kwDOQhJLGM7BETY6",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-eql/src/krrood/entity_query_language/query/alternative_values.py",
-      "line": 14,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837637282,
@@ -76,15 +96,25 @@
           "diffHunk": "@@ -0,0 +1,26 @@\n+\"\"\"\n+Values of which an attribute of a match pattern takes exactly one, for a model to weigh\n+against each other.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+from dataclasses import dataclass\n+\n+from typing_extensions import Any\n+\n+\n+@dataclass(kw_only=True)\n+class AlternativeValues:",
           "createdAt": "2026-12-08T08:00:42Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837638941"
+        },
+        {
+          "databaseId": 4839443574,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "It wasn't different enough to keep. `AlternativeValues`, `one_of` and `AlternativeValuesResolved` are removed, and alternatives are now written with EQL's `or_` over whole patterns, e.g. `or_(a(Menu)(..., courses=[a(Soup)(...)]), a(Menu)(..., courses=[a(Soup)(...), a(Dessert)(...)]))`. So that the structure grounding can read each alternative's pattern back, `MatchedEntity` now carries a `_match_` reference, including into its compiled product. (5b45ff815c)",
+          "diffHunk": "@@ -0,0 +1,26 @@\n+\"\"\"\n+Values of which an attribute of a match pattern takes exactly one, for a model to weigh\n+against each other.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+from dataclasses import dataclass\n+\n+from typing_extensions import Any\n+\n+\n+@dataclass(kw_only=True)\n+class AlternativeValues:",
+          "createdAt": "2026-12-08T10:37:03Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839443574"
         }
       ]
     },
     "4837685859": {
       "id": "PRRT_kwDOQhJLGM7BEauC",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-eql/src/krrood/entity_query_language/factories.py",
-      "line": 116,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837685859,
@@ -95,15 +125,25 @@
           "diffHunk": "@@ -110,6 +113,37 @@\n # %% Query Construction\n \n \n+def underspecified_pattern(",
           "createdAt": "2026-12-08T08:05:19Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837685859"
+        },
+        {
+          "databaseId": 4839443920,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "`underspecified_pattern` is removed. Making it the default of `a(C)()` isn't possible without changing what every existing `a(C)()` means in selective queries, where an empty pattern matches everything. So it is opt-in instead: a single positional `...` draws every unstated field, as in `a(Throw)(..., speed=2.0)`. A dataclass-typed field gets the same `(...)` pattern of its own class. Nothing else changes for existing code. (5b45ff815c)",
+          "diffHunk": "@@ -110,6 +113,37 @@\n # %% Query Construction\n \n \n+def underspecified_pattern(",
+          "createdAt": "2026-12-08T10:37:04Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839443920"
         }
       ]
     },
     "4837703069": {
       "id": "PRRT_kwDOQhJLGM7BEdRX",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/exceptions.py",
-      "line": 424,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837703069,
@@ -114,15 +154,25 @@
           "diffHunk": "@@ -434,3 +412,99 @@ def suggest_correction(self) -> str:\n             \"Fit the circuit on instances that hold parts of this class, or ask only \"\n             \"for parts of the fitted classes.\"\n         )\n+\n+\n+@dataclass(kw_only=True)\n+class NoPossibleStructureError(ProbabilisticModelException):\n+    \"\"\"\n+    Raised when the relational circuit gives every structure a query allows the\n+    probability zero.\n+    \"\"\"\n+\n+    query: Any",
           "createdAt": "2026-12-08T08:06:37Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837703069"
+        },
+        {
+          "databaseId": 4839444206,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Yes. `NoPossibleStructureError.query` is now typed `Match | OR`, where `OR` covers a query given as an `or_` of alternatives. (5b45ff815c)",
+          "diffHunk": "@@ -434,3 +412,99 @@ def suggest_correction(self) -> str:\n             \"Fit the circuit on instances that hold parts of this class, or ask only \"\n             \"for parts of the fitted classes.\"\n         )\n+\n+\n+@dataclass(kw_only=True)\n+class NoPossibleStructureError(ProbabilisticModelException):\n+    \"\"\"\n+    Raised when the relational circuit gives every structure a query allows the\n+    probability zero.\n+    \"\"\"\n+\n+    query: Any",
+          "createdAt": "2026-12-08T10:37:06Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839444206"
         }
       ]
     },
     "4837707654": {
       "id": "PRRT_kwDOQhJLGM7BEd9s",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/exceptions.py",
-      "line": 450,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837707654,
@@ -133,15 +183,25 @@
           "diffHunk": "@@ -434,3 +412,99 @@ def suggest_correction(self) -> str:\n             \"Fit the circuit on instances that hold parts of this class, or ask only \"\n             \"for parts of the fitted classes.\"\n         )\n+\n+\n+@dataclass(kw_only=True)\n+class NoPossibleStructureError(ProbabilisticModelException):\n+    \"\"\"\n+    Raised when the relational circuit gives every structure a query allows the\n+    probability zero.\n+    \"\"\"\n+\n+    query: Any\n+    \"\"\"\n+    The query whose structures are all impossible.\n+    \"\"\"\n+\n+    def error_message(self) -> str:\n+        return (\n+            f\"The relational circuit gives every structure the query {self.query} \"\n+            f\"allows the probability zero.\"\n+        )\n+\n+    def suggest_correction(self) -> str:\n+        return (\n+            \"Allow a structure of part classes, counts and order that the training \"\n+            \"instances had, or fit the circuit on instances that have the structures \"\n+            \"the query allows.\"\n+        )\n+\n+\n+@dataclass(kw_only=True)\n+class ImpossibleEvidenceError(ProbabilisticModelException):\n+    \"\"\"\n+    Raised when every structure of a mixture rules out the evidence it is conditioned\n+    on.\n+    \"\"\"\n+\n+    evidence: dict[str, Any]",
           "createdAt": "2026-12-08T08:07:05Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837707654"
+        },
+        {
+          "databaseId": 4839444581,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "The `evidence` field belonged to `ImpossibleEvidenceError`, which is removed along with conditioning a structure mixture on parameter evidence (see the neighbouring thread). The field and its type went with it. (5b45ff815c)",
+          "diffHunk": "@@ -434,3 +412,99 @@ def suggest_correction(self) -> str:\n             \"Fit the circuit on instances that hold parts of this class, or ask only \"\n             \"for parts of the fitted classes.\"\n         )\n+\n+\n+@dataclass(kw_only=True)\n+class NoPossibleStructureError(ProbabilisticModelException):\n+    \"\"\"\n+    Raised when the relational circuit gives every structure a query allows the\n+    probability zero.\n+    \"\"\"\n+\n+    query: Any\n+    \"\"\"\n+    The query whose structures are all impossible.\n+    \"\"\"\n+\n+    def error_message(self) -> str:\n+        return (\n+            f\"The relational circuit gives every structure the query {self.query} \"\n+            f\"allows the probability zero.\"\n+        )\n+\n+    def suggest_correction(self) -> str:\n+        return (\n+            \"Allow a structure of part classes, counts and order that the training \"\n+            \"instances had, or fit the circuit on instances that have the structures \"\n+            \"the query allows.\"\n+        )\n+\n+\n+@dataclass(kw_only=True)\n+class ImpossibleEvidenceError(ProbabilisticModelException):\n+    \"\"\"\n+    Raised when every structure of a mixture rules out the evidence it is conditioned\n+    on.\n+    \"\"\"\n+\n+    evidence: dict[str, Any]",
+          "createdAt": "2026-12-08T10:37:08Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839444581"
         }
       ]
     },
     "4837758112": {
       "id": "PRRT_kwDOQhJLGM7BElWb",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/exceptions.py",
-      "line": 444,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837758112,
@@ -162,15 +222,25 @@
           "diffHunk": "@@ -434,3 +412,99 @@ def suggest_correction(self) -> str:\n             \"Fit the circuit on instances that hold parts of this class, or ask only \"\n             \"for parts of the fitted classes.\"\n         )\n+\n+\n+@dataclass(kw_only=True)\n+class NoPossibleStructureError(ProbabilisticModelException):\n+    \"\"\"\n+    Raised when the relational circuit gives every structure a query allows the\n+    probability zero.\n+    \"\"\"\n+\n+    query: Any\n+    \"\"\"\n+    The query whose structures are all impossible.\n+    \"\"\"\n+\n+    def error_message(self) -> str:\n+        return (\n+            f\"The relational circuit gives every structure the query {self.query} \"\n+            f\"allows the probability zero.\"\n+        )\n+\n+    def suggest_correction(self) -> str:\n+        return (\n+            \"Allow a structure of part classes, counts and order that the training \"\n+            \"instances had, or fit the circuit on instances that have the structures \"\n+            \"the query allows.\"\n+        )\n+\n+\n+@dataclass(kw_only=True)\n+class ImpossibleEvidenceError(ProbabilisticModelException):",
           "createdAt": "2026-12-08T08:13:33Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837768370"
+        },
+        {
+          "databaseId": 4839444913,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "`ImpossibleEvidenceError` is removed. It only guarded `StructureMixture.conditioned` on parameter evidence, which nothing outside the tests used. The structure distribution is now a plain circuit, so impossible evidence goes through the circuit's own conditioning. The new exceptions that remain are specific to relational structure grounding: `SameStructureTwiceError` and `AlternativeIsNotAPatternError`. (5b45ff815c)",
+          "diffHunk": "@@ -434,3 +412,99 @@ def suggest_correction(self) -> str:\n             \"Fit the circuit on instances that hold parts of this class, or ask only \"\n             \"for parts of the fitted classes.\"\n         )\n+\n+\n+@dataclass(kw_only=True)\n+class NoPossibleStructureError(ProbabilisticModelException):\n+    \"\"\"\n+    Raised when the relational circuit gives every structure a query allows the\n+    probability zero.\n+    \"\"\"\n+\n+    query: Any\n+    \"\"\"\n+    The query whose structures are all impossible.\n+    \"\"\"\n+\n+    def error_message(self) -> str:\n+        return (\n+            f\"The relational circuit gives every structure the query {self.query} \"\n+            f\"allows the probability zero.\"\n+        )\n+\n+    def suggest_correction(self) -> str:\n+        return (\n+            \"Allow a structure of part classes, counts and order that the training \"\n+            \"instances had, or fit the circuit on instances that have the structures \"\n+            \"the query allows.\"\n+        )\n+\n+\n+@dataclass(kw_only=True)\n+class ImpossibleEvidenceError(ProbabilisticModelException):",
+          "createdAt": "2026-12-08T10:37:09Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839444913"
         }
       ]
     },
     "4837790758": {
       "id": "PRRT_kwDOQhJLGM7BEqNx",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/markov_chain.py",
-      "line": 473,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837790758,
@@ -181,12 +251,22 @@
           "diffHunk": "@@ -262,3 +267,338 @@ def _joint_of_emission_and_transition(\n         joint.add_subcircuit(emission_given_state[position][state])\n         joint.add_subcircuit(transition)\n         return joint\n+\n+\n+# %% a chain over the classes of the parts of an ordered relation\n+\n+\n+@dataclass(kw_only=True)\n+class PartClassProbability:\n+    \"\"\"\n+    The probability of one concrete class of parts at a point of a sequence of parts.\n+    \"\"\"\n+\n+    part_class: type\n+    \"\"\"\n+    The concrete class of the part.\n+    \"\"\"\n+\n+    probability: float\n+    \"\"\"\n+    The probability of the class at that point.\n+    \"\"\"\n+\n+\n+@dataclass(kw_only=True)\n+class PartClassTransition:\n+    \"\"\"\n+    The probability that a part of one concrete class directly follows a part of\n+    another.\n+    \"\"\"\n+\n+    predecessor_class: type\n+    \"\"\"\n+    The class of the earlier part.\n+    \"\"\"\n+\n+    successor_class: type\n+    \"\"\"\n+    The class of the part that follows it.\n+    \"\"\"\n+\n+    probability: float\n+    \"\"\"\n+    The probability of the successor class given the predecessor class.\n+    \"\"\"\n+\n+\n+@dataclass(kw_only=True)\n+class PartClassChain:\n+    \"\"\"\n+    A Markov chain over the concrete classes of the parts of an ordered relation, with\n+    an end state, so it gives the probability of every sequence of classes, its length\n+    included.\n+    \"\"\"\n+\n+    empty_probability: float\n+    \"\"\"\n+    The probability that the relation holds no part.\n+    \"\"\"\n+\n+    first_part_probabilities: list[PartClassProbability]\n+    \"\"\"\n+    The probability of the class of the first part, for every class of the chain.\n+    \"\"\"\n+\n+    transitions: list[PartClassTransition]\n+    \"\"\"\n+    The probability of the class of the next part given the class of a part, for every\n+    pair of classes of the chain.\n+    \"\"\"\n+\n+    last_part_probabilities: list[PartClassProbability]\n+    \"\"\"\n+    The probability that a part of each class of the chain is the last one.\n+    \"\"\"\n+\n+    @classmethod\n+    def from_sequences(\n+        cls, *, sequences: list[list[type]], part_classes: Sequence[type]\n+    ) -> PartClassChain:\n+        \"\"\"\n+        :param sequences: The class of every part of each training instance, in order.\n+        :param part_classes: The classes of the chain; every class in the sequences is\n+            one of them.\n+        :return: The chain of the highest likelihood of the sequences.\n+        \"\"\"\n+        first_classes = Counter(sequence[0] for sequence in sequences if sequence)\n+        last_classes = Counter(sequence[-1] for sequence in sequences if sequence)\n+        pairs = Counter(\n+            (predecessor, successor)\n+            for sequence in sequences\n+            for predecessor, successor in zip(sequence, sequence[1:])\n+        )\n+        occurrences = Counter(\n+            part_class for sequence in sequences for part_class in sequence\n+        )\n+        non_empty = sum(first_classes.values())\n+        return cls(\n+            empty_probability=(len(sequences) - non_empty) / len(sequences),\n+            first_part_probabilities=[\n+                PartClassProbability(\n+                    part_class=part_class,\n+                    probability=first_classes[part_class] / len(sequences),\n+                )\n+                for part_class in part_classes\n+            ],\n+            transitions=[\n+                PartClassTransition(\n+                    predecessor_class=predecessor,\n+                    successor_class=successor,\n+                    probability=pairs[predecessor, successor]\n+                    / occurrences[predecessor],\n+                )\n+                for predecessor in part_classes\n+                for successor in part_classes\n+            ],\n+            last_part_probabilities=[\n+                PartClassProbability(\n+                    part_class=part_class,\n+                    probability=last_classes[part_class] / occurrences[part_class],\n+                )\n+                for part_class in part_classes\n+            ],\n+        )\n+\n+    @property\n+    def part_classes(self) -> list[type]:\n+        \"\"\"\n+        The classes of the chain, in the order it was fitted with.\n+        \"\"\"\n+        return [first_part.part_class for first_part in self.first_part_probabilities]\n+\n+    def first_part_probability(self, *, part_class: type) -> float:\n+        \"\"\"\n+        :param part_class: A concrete class of parts.\n+        :return: The probability that the first part is of that class; ``0`` for a class\n+            the chain does not know.\n+        \"\"\"\n+        return next(\n+            (\n+                first_part.probability\n+                for first_part in self.first_part_probabilities\n+                if first_part.part_class is part_class\n+            ),\n+            0.0,\n+        )\n+\n+    def last_part_probability(self, *, part_class: type) -> float:\n+        \"\"\"\n+        :param part_class: A concrete class of parts.\n+        :return: The probability that a part of that class is the last one; ``0`` for a\n+            class the chain does not know.\n+        \"\"\"\n+        return next(\n+            (\n+                last_part.probability\n+                for last_part in self.last_part_probabilities\n+                if last_part.part_class is part_class\n+            ),\n+            0.0,\n+        )\n+\n+    def transition_probability(\n+        self, *, predecessor_class: type, successor_class: type\n+    ) -> float:\n+        \"\"\"\n+        :param predecessor_class: The class of a part.\n+        :param successor_class: The class of the part that follows it.\n+        :return: The probability of the successor class given the predecessor class;\n+            ``0`` for a class the chain does not know.\n+        \"\"\"\n+        return next(\n+            (\n+                transition.probability\n+                for transition in self.transitions\n+                if transition.predecessor_class is predecessor_class\n+                and transition.successor_class is successor_class\n+            ),\n+            0.0,\n+        )\n+\n+    def log_probability(self, *, sequence: Sequence[type]) -> float:\n+        \"\"\"\n+        :param sequence: The classes of the parts of a relation, in order.\n+        :return: The log of the probability that the relation holds parts of exactly\n+            these classes in this order, and no more.\n+        \"\"\"\n+        if not sequence:\n+            probabilities = [self.empty_probability]\n+        else:\n+            probabilities = [\n+                self.first_part_probability(part_class=sequence[0]),\n+                *(\n+                    self.transition_probability(\n+                        predecessor_class=predecessor, successor_class=successor\n+                    )\n+                    for predecessor, successor in zip(sequence, sequence[1:])\n+                ),\n+                self.last_part_probability(part_class=sequence[-1]),\n+            ]\n+        with np.errstate(divide=\"ignore\"):\n+            return float(np.sum(np.log(probabilities)))\n+\n+    def number_of_parts_probabilities(\n+        self, *, maximum_number_of_parts: int\n+    ) -> np.ndarray:",
           "createdAt": "2026-12-08T08:15:52Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837790758"
+        },
+        {
+          "databaseId": 4839445297,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "The method is gone along with the chain's own query methods (next thread). The chain's replacement for it, `ExchangeableDistributionTemplate.order_log_probabilities`, returns `npt.NDArray[np.float64]`. (5b45ff815c)",
+          "diffHunk": "@@ -262,3 +267,338 @@ def _joint_of_emission_and_transition(\n         joint.add_subcircuit(emission_given_state[position][state])\n         joint.add_subcircuit(transition)\n         return joint\n+\n+\n+# %% a chain over the classes of the parts of an ordered relation\n+\n+\n+@dataclass(kw_only=True)\n+class PartClassProbability:\n+    \"\"\"\n+    The probability of one concrete class of parts at a point of a sequence of parts.\n+    \"\"\"\n+\n+    part_class: type\n+    \"\"\"\n+    The concrete class of the part.\n+    \"\"\"\n+\n+    probability: float\n+    \"\"\"\n+    The probability of the class at that point.\n+    \"\"\"\n+\n+\n+@dataclass(kw_only=True)\n+class PartClassTransition:\n+    \"\"\"\n+    The probability that a part of one concrete class directly follows a part of\n+    another.\n+    \"\"\"\n+\n+    predecessor_class: type\n+    \"\"\"\n+    The class of the earlier part.\n+    \"\"\"\n+\n+    successor_class: type\n+    \"\"\"\n+    The class of the part that follows it.\n+    \"\"\"\n+\n+    probability: float\n+    \"\"\"\n+    The probability of the successor class given the predecessor class.\n+    \"\"\"\n+\n+\n+@dataclass(kw_only=True)\n+class PartClassChain:\n+    \"\"\"\n+    A Markov chain over the concrete classes of the parts of an ordered relation, with\n+    an end state, so it gives the probability of every sequence of classes, its length\n+    included.\n+    \"\"\"\n+\n+    empty_probability: float\n+    \"\"\"\n+    The probability that the relation holds no part.\n+    \"\"\"\n+\n+    first_part_probabilities: list[PartClassProbability]\n+    \"\"\"\n+    The probability of the class of the first part, for every class of the chain.\n+    \"\"\"\n+\n+    transitions: list[PartClassTransition]\n+    \"\"\"\n+    The probability of the class of the next part given the class of a part, for every\n+    pair of classes of the chain.\n+    \"\"\"\n+\n+    last_part_probabilities: list[PartClassProbability]\n+    \"\"\"\n+    The probability that a part of each class of the chain is the last one.\n+    \"\"\"\n+\n+    @classmethod\n+    def from_sequences(\n+        cls, *, sequences: list[list[type]], part_classes: Sequence[type]\n+    ) -> PartClassChain:\n+        \"\"\"\n+        :param sequences: The class of every part of each training instance, in order.\n+        :param part_classes: The classes of the chain; every class in the sequences is\n+            one of them.\n+        :return: The chain of the highest likelihood of the sequences.\n+        \"\"\"\n+        first_classes = Counter(sequence[0] for sequence in sequences if sequence)\n+        last_classes = Counter(sequence[-1] for sequence in sequences if sequence)\n+        pairs = Counter(\n+            (predecessor, successor)\n+            for sequence in sequences\n+            for predecessor, successor in zip(sequence, sequence[1:])\n+        )\n+        occurrences = Counter(\n+            part_class for sequence in sequences for part_class in sequence\n+        )\n+        non_empty = sum(first_classes.values())\n+        return cls(\n+            empty_probability=(len(sequences) - non_empty) / len(sequences),\n+            first_part_probabilities=[\n+                PartClassProbability(\n+                    part_class=part_class,\n+                    probability=first_classes[part_class] / len(sequences),\n+                )\n+                for part_class in part_classes\n+            ],\n+            transitions=[\n+                PartClassTransition(\n+                    predecessor_class=predecessor,\n+                    successor_class=successor,\n+                    probability=pairs[predecessor, successor]\n+                    / occurrences[predecessor],\n+                )\n+                for predecessor in part_classes\n+                for successor in part_classes\n+            ],\n+            last_part_probabilities=[\n+                PartClassProbability(\n+                    part_class=part_class,\n+                    probability=last_classes[part_class] / occurrences[part_class],\n+                )\n+                for part_class in part_classes\n+            ],\n+        )\n+\n+    @property\n+    def part_classes(self) -> list[type]:\n+        \"\"\"\n+        The classes of the chain, in the order it was fitted with.\n+        \"\"\"\n+        return [first_part.part_class for first_part in self.first_part_probabilities]\n+\n+    def first_part_probability(self, *, part_class: type) -> float:\n+        \"\"\"\n+        :param part_class: A concrete class of parts.\n+        :return: The probability that the first part is of that class; ``0`` for a class\n+            the chain does not know.\n+        \"\"\"\n+        return next(\n+            (\n+                first_part.probability\n+                for first_part in self.first_part_probabilities\n+                if first_part.part_class is part_class\n+            ),\n+            0.0,\n+        )\n+\n+    def last_part_probability(self, *, part_class: type) -> float:\n+        \"\"\"\n+        :param part_class: A concrete class of parts.\n+        :return: The probability that a part of that class is the last one; ``0`` for a\n+            class the chain does not know.\n+        \"\"\"\n+        return next(\n+            (\n+                last_part.probability\n+                for last_part in self.last_part_probabilities\n+                if last_part.part_class is part_class\n+            ),\n+            0.0,\n+        )\n+\n+    def transition_probability(\n+        self, *, predecessor_class: type, successor_class: type\n+    ) -> float:\n+        \"\"\"\n+        :param predecessor_class: The class of a part.\n+        :param successor_class: The class of the part that follows it.\n+        :return: The probability of the successor class given the predecessor class;\n+            ``0`` for a class the chain does not know.\n+        \"\"\"\n+        return next(\n+            (\n+                transition.probability\n+                for transition in self.transitions\n+                if transition.predecessor_class is predecessor_class\n+                and transition.successor_class is successor_class\n+            ),\n+            0.0,\n+        )\n+\n+    def log_probability(self, *, sequence: Sequence[type]) -> float:\n+        \"\"\"\n+        :param sequence: The classes of the parts of a relation, in order.\n+        :return: The log of the probability that the relation holds parts of exactly\n+            these classes in this order, and no more.\n+        \"\"\"\n+        if not sequence:\n+            probabilities = [self.empty_probability]\n+        else:\n+            probabilities = [\n+                self.first_part_probability(part_class=sequence[0]),\n+                *(\n+                    self.transition_probability(\n+                        predecessor_class=predecessor, successor_class=successor\n+                    )\n+                    for predecessor, successor in zip(sequence, sequence[1:])\n+                ),\n+                self.last_part_probability(part_class=sequence[-1]),\n+            ]\n+        with np.errstate(divide=\"ignore\"):\n+            return float(np.sum(np.log(probabilities)))\n+\n+    def number_of_parts_probabilities(\n+        self, *, maximum_number_of_parts: int\n+    ) -> np.ndarray:",
+          "createdAt": "2026-12-08T10:37:11Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839445297"
         }
       ]
     },
     "4837795892": {
       "id": "PRRT_kwDOQhJLGM7BEq8-",
-      "isResolved": false,
+      "isResolved": true,
       "isOutdated": false,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/markov_chain.py",
       "line": 1,
@@ -200,15 +280,25 @@
           "diffHunk": "",
           "createdAt": "2026-12-08T08:16:24Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837795892"
+        },
+        {
+          "databaseId": 4839445584,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "It does now. `PartClassChain.to_circuit(*, positions)` builds a circuit over one symbolic variable per position. Each variable's domain is the part classes plus `EmptyPosition.PAST_THE_LAST_PART`, and the circuit is the chain truncated to that many positions and renormalized, with the remaining-sequence sum units shared as a DAG. The hand-written queries (`log_probability`, `number_of_parts_probabilities`, `most_probable_sequences`, `first/last/transition_probability`) are removed. Every probability now comes from the circuit. (5b45ff815c)",
+          "diffHunk": "",
+          "createdAt": "2026-12-08T10:37:13Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839445584"
         }
       ]
     },
     "4837813868": {
       "id": "PRRT_kwDOQhJLGM7BEtkn",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/relational_probabilistic_circuit.py",
-      "line": 297,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837813868,
@@ -219,15 +309,25 @@
           "diffHunk": "@@ -195,6 +206,129 @@ def template_of_part_class(\n             ],\n         )\n \n+    def order_log_probability(self, *, part_classes: Sequence[type]) -> float | None:\n+        \"\"\"\n+        :param part_classes: The concrete class of every part of the relation, in order.\n+        :return: The log of the probability of exactly this order of the classes, as the\n+            relation learned it; ``None``, since the order of the parts of an\n+            exchangeable relation carries no meaning.\n+        \"\"\"\n+        return None\n+\n+    def part_classes_left_open(\n+        self, *, class_circuit: GroundableCircuit, limits: OpenStructureLimits\n+    ) -> list[tuple[type, ...]]:\n+        \"\"\"\n+        :param class_circuit: The fitted circuit of the owner class, which models the\n+            counts of the relation.\n+        :param limits: How many structures to give.\n+        :return: The classes of the parts of every structure the relation may have, most\n+            probable first: the counts of every part class the class circuit gives a\n+            probability, of as many parts as the limits allow, until the limits are\n+            reached.\n+        :raises OpenRelationNotCountedError: If the class circuit does not model the\n+            counts of the relation.\n+        \"\"\"\n+        variable_of_name = {\n+            variable.name: variable for variable in class_circuit.variables\n+        }\n+        count_variables = [variable_of_name[name] for name in self.relation.count_names]\n+        counts_in_support = self.counts_in_support(class_circuit=class_circuit)\n+        log_probabilities = {\n+            counts: class_circuit.marginal_log_likelihood(\n+                point=dict(zip(count_variables, counts))\n+            )\n+            for counts in counts_in_support\n+            if limits.allows_number_of_parts(number_of_parts=sum(counts))\n+        }\n+        most_probable_first = sorted(\n+            log_probabilities, key=log_probabilities.get, reverse=True\n+        )\n+        probabilities = np.exp(\n+            [log_probabilities[counts] for counts in most_probable_first]\n+        )\n+        if not probabilities.sum() > 0.0:\n+            return []\n+        kept = limits.most_probable_kept(\n+            probabilities=list(probabilities / probabilities.sum())\n+        )\n+        return [\n+            tuple(\n+                part_class\n+                for part_class, count in zip(self.relation.counted_part_classes, counts)\n+                for _ in range(count)\n+            )\n+            for counts in most_probable_first[:kept]\n+        ]\n+\n+    def counts_in_support(\n+        self, *, class_circuit: GroundableCircuit\n+    ) -> set[tuple[int, ...]]:\n+        \"\"\"\n+        :param class_circuit: The fitted circuit of the owner class, which models the\n+            counts of the relation.\n+        :return: The numbers of parts of every counted class, in the order of the\n+            relation's counted part classes, that the class circuit's support allows.\n+        :raises OpenRelationNotCountedError: If the class circuit does not model the\n+            counts of the relation.\n+        \"\"\"\n+        if not self.relation.counted_part_classes:\n+            raise OpenRelationNotCountedError(\n+                relation_name=self.relation.wrapped_field.name\n+            )\n+        variable_of_name = {\n+            variable.name: variable for variable in class_circuit.variables\n+        }\n+        count_variables = [variable_of_name[name] for name in self.relation.count_names]\n+        return {\n+            counts\n+            for simple_event in class_circuit.marginal(\n+                count_variables\n+            ).support.simple_sets\n+            for counts in itertools.product(\n+                *(\n+                    self._integers_in(interval=simple_event[variable])\n+                    for variable in count_variables\n+                )\n+            )\n+        }\n+\n+    @staticmethod\n+    def _integers_in(*, interval: Interval) -> list[int]:",
           "createdAt": "2026-12-08T08:18:15Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837813868"
+        },
+        {
+          "databaseId": 4839445932,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "`Interval.contained_integers()` already existed and handles open bounds, so `_integers_in` is removed and its callers use that. (5b45ff815c)",
+          "diffHunk": "@@ -195,6 +206,129 @@ def template_of_part_class(\n             ],\n         )\n \n+    def order_log_probability(self, *, part_classes: Sequence[type]) -> float | None:\n+        \"\"\"\n+        :param part_classes: The concrete class of every part of the relation, in order.\n+        :return: The log of the probability of exactly this order of the classes, as the\n+            relation learned it; ``None``, since the order of the parts of an\n+            exchangeable relation carries no meaning.\n+        \"\"\"\n+        return None\n+\n+    def part_classes_left_open(\n+        self, *, class_circuit: GroundableCircuit, limits: OpenStructureLimits\n+    ) -> list[tuple[type, ...]]:\n+        \"\"\"\n+        :param class_circuit: The fitted circuit of the owner class, which models the\n+            counts of the relation.\n+        :param limits: How many structures to give.\n+        :return: The classes of the parts of every structure the relation may have, most\n+            probable first: the counts of every part class the class circuit gives a\n+            probability, of as many parts as the limits allow, until the limits are\n+            reached.\n+        :raises OpenRelationNotCountedError: If the class circuit does not model the\n+            counts of the relation.\n+        \"\"\"\n+        variable_of_name = {\n+            variable.name: variable for variable in class_circuit.variables\n+        }\n+        count_variables = [variable_of_name[name] for name in self.relation.count_names]\n+        counts_in_support = self.counts_in_support(class_circuit=class_circuit)\n+        log_probabilities = {\n+            counts: class_circuit.marginal_log_likelihood(\n+                point=dict(zip(count_variables, counts))\n+            )\n+            for counts in counts_in_support\n+            if limits.allows_number_of_parts(number_of_parts=sum(counts))\n+        }\n+        most_probable_first = sorted(\n+            log_probabilities, key=log_probabilities.get, reverse=True\n+        )\n+        probabilities = np.exp(\n+            [log_probabilities[counts] for counts in most_probable_first]\n+        )\n+        if not probabilities.sum() > 0.0:\n+            return []\n+        kept = limits.most_probable_kept(\n+            probabilities=list(probabilities / probabilities.sum())\n+        )\n+        return [\n+            tuple(\n+                part_class\n+                for part_class, count in zip(self.relation.counted_part_classes, counts)\n+                for _ in range(count)\n+            )\n+            for counts in most_probable_first[:kept]\n+        ]\n+\n+    def counts_in_support(\n+        self, *, class_circuit: GroundableCircuit\n+    ) -> set[tuple[int, ...]]:\n+        \"\"\"\n+        :param class_circuit: The fitted circuit of the owner class, which models the\n+            counts of the relation.\n+        :return: The numbers of parts of every counted class, in the order of the\n+            relation's counted part classes, that the class circuit's support allows.\n+        :raises OpenRelationNotCountedError: If the class circuit does not model the\n+            counts of the relation.\n+        \"\"\"\n+        if not self.relation.counted_part_classes:\n+            raise OpenRelationNotCountedError(\n+                relation_name=self.relation.wrapped_field.name\n+            )\n+        variable_of_name = {\n+            variable.name: variable for variable in class_circuit.variables\n+        }\n+        count_variables = [variable_of_name[name] for name in self.relation.count_names]\n+        return {\n+            counts\n+            for simple_event in class_circuit.marginal(\n+                count_variables\n+            ).support.simple_sets\n+            for counts in itertools.product(\n+                *(\n+                    self._integers_in(interval=simple_event[variable])\n+                    for variable in count_variables\n+                )\n+            )\n+        }\n+\n+    @staticmethod\n+    def _integers_in(*, interval: Interval) -> list[int]:",
+          "createdAt": "2026-12-08T10:37:15Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839445932"
         }
       ]
     },
     "4837832365": {
       "id": "PRRT_kwDOQhJLGM7BEwUM",
-      "isResolved": false,
+      "isResolved": true,
       "isOutdated": false,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/relational_probabilistic_circuit.py",
-      "line": 413,
+      "line": 427,
       "comments": [
         {
           "databaseId": 4837832365,
@@ -248,15 +348,25 @@
           "diffHunk": "@@ -275,6 +409,66 @@ def variable_of_part(\n         )\n \n \n+@dataclass(kw_only=True)\n+class OrderedDistributionTemplate(ExchangeableDistributionTemplate):",
           "createdAt": "2026-12-08T08:21:09Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837843967"
+        },
+        {
+          "databaseId": 4839446251,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "`ExchangeableDistributionTemplate` is now the abstract base of `UnorderedDistributionTemplate` and `OrderedDistributionTemplate`. It declares `order_log_probabilities`, `counts_explained_by_order` and `part_classes_left_open`, and the shared `counts_in_support` and `count_variables` live on the base, so no copy of them remains. (5b45ff815c)",
+          "diffHunk": "@@ -275,6 +409,66 @@ def variable_of_part(\n         )\n \n \n+@dataclass(kw_only=True)\n+class OrderedDistributionTemplate(ExchangeableDistributionTemplate):",
+          "createdAt": "2026-12-08T10:37:17Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839446251"
         }
       ]
     },
     "4837863292": {
       "id": "PRRT_kwDOQhJLGM7BE05I",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/structure_mixture.py",
-      "line": 66,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837863292,
@@ -267,15 +377,25 @@
           "diffHunk": "@@ -0,0 +1,424 @@\n+\"\"\"\n+Grounding a relational circuit into a mixture over the structures a query allows: which\n+parts of which concrete classes each relation holds, and in which order.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import copy\n+import itertools\n+from dataclasses import dataclass, field, replace\n+\n+import numpy as np\n+from scipy.special import logsumexp\n+from typing_extensions import TYPE_CHECKING, Any\n+\n+from krrood.entity_query_language.factories import a, underspecified_pattern\n+from krrood.entity_query_language.query.alternative_values import AlternativeValues\n+from krrood.entity_query_language.query.match import Match\n+from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (\n+    GroundableCircuit,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (\n+    ImpossibleEvidenceError,\n+    NoPossibleStructureError,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (\n+    GroundingMode,\n+)\n+\n+if TYPE_CHECKING:\n+    from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (\n+        ExchangeableDistributionTemplate,\n+        RelationalProbabilisticCircuit,\n+    )\n+\n+# %% a mixture over structures\n+\n+\n+@dataclass(kw_only=True)\n+class GroundedStructure:\n+    \"\"\"\n+    One structure a query allows, with its weight and the circuit grounded for it.\n+    \"\"\"\n+\n+    query: Match\n+    \"\"\"\n+    The query with the parts of every relation stated.\n+    \"\"\"\n+\n+    log_weight: float\n+    \"\"\"\n+    The log of the probability of the structure among the structures of its mixture.\n+    \"\"\"\n+\n+    circuit: GroundableCircuit\n+    \"\"\"\n+    The relational circuit grounded for :attr:`query`.\n+    \"\"\"\n+\n+    set_density_log_constant: float = 0.0\n+    \"\"\"\n+    The log of the constant the density of the parts of the set relations gets, since\n+    the circuit numbers them while a set does not.\n+    \"\"\"\n+\n+    def log_density(self, *, point: dict[str, Any]) -> float:",
           "createdAt": "2026-12-08T08:23:08Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837863292"
+        },
+        {
+          "databaseId": 4839446564,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "`log_density` is removed, together with `set_density_log_constant` and `GroundedStructure`. Nothing outside the tests used them. Structure probabilities now come from the structure circuit's own `log_likelihood` (`StructureDistribution.probabilities`). (5b45ff815c)",
+          "diffHunk": "@@ -0,0 +1,424 @@\n+\"\"\"\n+Grounding a relational circuit into a mixture over the structures a query allows: which\n+parts of which concrete classes each relation holds, and in which order.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import copy\n+import itertools\n+from dataclasses import dataclass, field, replace\n+\n+import numpy as np\n+from scipy.special import logsumexp\n+from typing_extensions import TYPE_CHECKING, Any\n+\n+from krrood.entity_query_language.factories import a, underspecified_pattern\n+from krrood.entity_query_language.query.alternative_values import AlternativeValues\n+from krrood.entity_query_language.query.match import Match\n+from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (\n+    GroundableCircuit,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (\n+    ImpossibleEvidenceError,\n+    NoPossibleStructureError,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (\n+    GroundingMode,\n+)\n+\n+if TYPE_CHECKING:\n+    from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (\n+        ExchangeableDistributionTemplate,\n+        RelationalProbabilisticCircuit,\n+    )\n+\n+# %% a mixture over structures\n+\n+\n+@dataclass(kw_only=True)\n+class GroundedStructure:\n+    \"\"\"\n+    One structure a query allows, with its weight and the circuit grounded for it.\n+    \"\"\"\n+\n+    query: Match\n+    \"\"\"\n+    The query with the parts of every relation stated.\n+    \"\"\"\n+\n+    log_weight: float\n+    \"\"\"\n+    The log of the probability of the structure among the structures of its mixture.\n+    \"\"\"\n+\n+    circuit: GroundableCircuit\n+    \"\"\"\n+    The relational circuit grounded for :attr:`query`.\n+    \"\"\"\n+\n+    set_density_log_constant: float = 0.0\n+    \"\"\"\n+    The log of the constant the density of the parts of the set relations gets, since\n+    the circuit numbers them while a set does not.\n+    \"\"\"\n+\n+    def log_density(self, *, point: dict[str, Any]) -> float:",
+          "createdAt": "2026-12-08T10:37:18Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839446564"
         }
       ]
     },
     "4837889402": {
       "id": "PRRT_kwDOQhJLGM7BE4wV",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/structure_mixture.py",
-      "line": 93,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837889402,
@@ -286,15 +406,25 @@
           "diffHunk": "@@ -0,0 +1,424 @@\n+\"\"\"\n+Grounding a relational circuit into a mixture over the structures a query allows: which\n+parts of which concrete classes each relation holds, and in which order.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import copy\n+import itertools\n+from dataclasses import dataclass, field, replace\n+\n+import numpy as np\n+from scipy.special import logsumexp\n+from typing_extensions import TYPE_CHECKING, Any\n+\n+from krrood.entity_query_language.factories import a, underspecified_pattern\n+from krrood.entity_query_language.query.alternative_values import AlternativeValues\n+from krrood.entity_query_language.query.match import Match\n+from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (\n+    GroundableCircuit,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (\n+    ImpossibleEvidenceError,\n+    NoPossibleStructureError,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (\n+    GroundingMode,\n+)\n+\n+if TYPE_CHECKING:\n+    from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (\n+        ExchangeableDistributionTemplate,\n+        RelationalProbabilisticCircuit,\n+    )\n+\n+# %% a mixture over structures\n+\n+\n+@dataclass(kw_only=True)\n+class GroundedStructure:\n+    \"\"\"\n+    One structure a query allows, with its weight and the circuit grounded for it.\n+    \"\"\"\n+\n+    query: Match\n+    \"\"\"\n+    The query with the parts of every relation stated.\n+    \"\"\"\n+\n+    log_weight: float\n+    \"\"\"\n+    The log of the probability of the structure among the structures of its mixture.\n+    \"\"\"\n+\n+    circuit: GroundableCircuit\n+    \"\"\"\n+    The relational circuit grounded for :attr:`query`.\n+    \"\"\"\n+\n+    set_density_log_constant: float = 0.0\n+    \"\"\"\n+    The log of the constant the density of the parts of the set relations gets, since\n+    the circuit numbers them while a set does not.\n+    \"\"\"\n+\n+    def log_density(self, *, point: dict[str, Any]) -> float:\n+        \"\"\"\n+        :param point: A value of every variable of :attr:`circuit`, keyed by its name.\n+        :return: The log of the density the mixture gives the structure with these\n+            values, its parts of set relations counted as sets.\n+        \"\"\"\n+        variable_of_name = {\n+            variable.name: variable for variable in self.circuit.variables\n+        }\n+        return (\n+            self.log_weight\n+            + self.circuit.log_conditional(\n+                {variable_of_name[name]: value for name, value in point.items()}\n+            ).log_likelihood\n+            + self.set_density_log_constant\n+        )\n+\n+    def part_classes(self, *, relation_name: str) -> list[type]:\n+        \"\"\"\n+        :param relation_name: The name of a relation of the queried class.\n+        :return: The concrete class of every part the structure gives the relation, in\n+            order.\n+        \"\"\"\n+        return [part._type_ for part in self.query._kwargs_[relation_name]]\n+\n+\n+@dataclass(kw_only=True)\n+class StructureMixture:",
           "createdAt": "2026-12-08T08:25:28Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837889402"
+        },
+        {
+          "databaseId": 4839446941,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Redesigned to be standard circuit usage. `structure_mixture.py` became `structure_distribution.py`: `StructureDistribution.circuit` is an ordinary `ProbabilisticCircuit` whose variables are only the structural information, namely the class at every position of every relation. Its probabilities, `sample` and `log_conditional` (e.g. conditioning on `Menu.courses[0]`) are the circuit's own. Each structure's query is looked up from its positions. Parameters are then drawn per structure by the backend. (5b45ff815c)",
+          "diffHunk": "@@ -0,0 +1,424 @@\n+\"\"\"\n+Grounding a relational circuit into a mixture over the structures a query allows: which\n+parts of which concrete classes each relation holds, and in which order.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import copy\n+import itertools\n+from dataclasses import dataclass, field, replace\n+\n+import numpy as np\n+from scipy.special import logsumexp\n+from typing_extensions import TYPE_CHECKING, Any\n+\n+from krrood.entity_query_language.factories import a, underspecified_pattern\n+from krrood.entity_query_language.query.alternative_values import AlternativeValues\n+from krrood.entity_query_language.query.match import Match\n+from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (\n+    GroundableCircuit,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (\n+    ImpossibleEvidenceError,\n+    NoPossibleStructureError,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (\n+    GroundingMode,\n+)\n+\n+if TYPE_CHECKING:\n+    from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (\n+        ExchangeableDistributionTemplate,\n+        RelationalProbabilisticCircuit,\n+    )\n+\n+# %% a mixture over structures\n+\n+\n+@dataclass(kw_only=True)\n+class GroundedStructure:\n+    \"\"\"\n+    One structure a query allows, with its weight and the circuit grounded for it.\n+    \"\"\"\n+\n+    query: Match\n+    \"\"\"\n+    The query with the parts of every relation stated.\n+    \"\"\"\n+\n+    log_weight: float\n+    \"\"\"\n+    The log of the probability of the structure among the structures of its mixture.\n+    \"\"\"\n+\n+    circuit: GroundableCircuit\n+    \"\"\"\n+    The relational circuit grounded for :attr:`query`.\n+    \"\"\"\n+\n+    set_density_log_constant: float = 0.0\n+    \"\"\"\n+    The log of the constant the density of the parts of the set relations gets, since\n+    the circuit numbers them while a set does not.\n+    \"\"\"\n+\n+    def log_density(self, *, point: dict[str, Any]) -> float:\n+        \"\"\"\n+        :param point: A value of every variable of :attr:`circuit`, keyed by its name.\n+        :return: The log of the density the mixture gives the structure with these\n+            values, its parts of set relations counted as sets.\n+        \"\"\"\n+        variable_of_name = {\n+            variable.name: variable for variable in self.circuit.variables\n+        }\n+        return (\n+            self.log_weight\n+            + self.circuit.log_conditional(\n+                {variable_of_name[name]: value for name, value in point.items()}\n+            ).log_likelihood\n+            + self.set_density_log_constant\n+        )\n+\n+    def part_classes(self, *, relation_name: str) -> list[type]:\n+        \"\"\"\n+        :param relation_name: The name of a relation of the queried class.\n+        :return: The concrete class of every part the structure gives the relation, in\n+            order.\n+        \"\"\"\n+        return [part._type_ for part in self.query._kwargs_[relation_name]]\n+\n+\n+@dataclass(kw_only=True)\n+class StructureMixture:",
+          "createdAt": "2026-12-08T10:37:20Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839446941"
         }
       ]
     },
     "4837911270": {
       "id": "PRRT_kwDOQhJLGM7BE78J",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/structure_mixture.py",
-      "line": 240,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837911270,
@@ -305,15 +435,25 @@
           "diffHunk": "@@ -0,0 +1,424 @@\n+\"\"\"\n+Grounding a relational circuit into a mixture over the structures a query allows: which\n+parts of which concrete classes each relation holds, and in which order.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import copy\n+import itertools\n+from dataclasses import dataclass, field, replace\n+\n+import numpy as np\n+from scipy.special import logsumexp\n+from typing_extensions import TYPE_CHECKING, Any\n+\n+from krrood.entity_query_language.factories import a, underspecified_pattern\n+from krrood.entity_query_language.query.alternative_values import AlternativeValues\n+from krrood.entity_query_language.query.match import Match\n+from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (\n+    GroundableCircuit,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (\n+    ImpossibleEvidenceError,\n+    NoPossibleStructureError,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (\n+    GroundingMode,\n+)\n+\n+if TYPE_CHECKING:\n+    from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (\n+        ExchangeableDistributionTemplate,\n+        RelationalProbabilisticCircuit,\n+    )\n+\n+# %% a mixture over structures\n+\n+\n+@dataclass(kw_only=True)\n+class GroundedStructure:\n+    \"\"\"\n+    One structure a query allows, with its weight and the circuit grounded for it.\n+    \"\"\"\n+\n+    query: Match\n+    \"\"\"\n+    The query with the parts of every relation stated.\n+    \"\"\"\n+\n+    log_weight: float\n+    \"\"\"\n+    The log of the probability of the structure among the structures of its mixture.\n+    \"\"\"\n+\n+    circuit: GroundableCircuit\n+    \"\"\"\n+    The relational circuit grounded for :attr:`query`.\n+    \"\"\"\n+\n+    set_density_log_constant: float = 0.0\n+    \"\"\"\n+    The log of the constant the density of the parts of the set relations gets, since\n+    the circuit numbers them while a set does not.\n+    \"\"\"\n+\n+    def log_density(self, *, point: dict[str, Any]) -> float:\n+        \"\"\"\n+        :param point: A value of every variable of :attr:`circuit`, keyed by its name.\n+        :return: The log of the density the mixture gives the structure with these\n+            values, its parts of set relations counted as sets.\n+        \"\"\"\n+        variable_of_name = {\n+            variable.name: variable for variable in self.circuit.variables\n+        }\n+        return (\n+            self.log_weight\n+            + self.circuit.log_conditional(\n+                {variable_of_name[name]: value for name, value in point.items()}\n+            ).log_likelihood\n+            + self.set_density_log_constant\n+        )\n+\n+    def part_classes(self, *, relation_name: str) -> list[type]:\n+        \"\"\"\n+        :param relation_name: The name of a relation of the queried class.\n+        :return: The concrete class of every part the structure gives the relation, in\n+            order.\n+        \"\"\"\n+        return [part._type_ for part in self.query._kwargs_[relation_name]]\n+\n+\n+@dataclass(kw_only=True)\n+class StructureMixture:\n+    \"\"\"\n+    A mixture over the structures a query allows, each with its weight and its grounded\n+    circuit.\n+\n+    The structures have different variables, so the mixture answers queries structure by\n+    structure rather than as one circuit.\n+    \"\"\"\n+\n+    structures: list[GroundedStructure]\n+    \"\"\"\n+    The structures, each with a positive weight; the weights sum to one.\n+    \"\"\"\n+\n+    @classmethod\n+    def from_unnormalized(\n+        cls, *, structures: list[GroundedStructure]\n+    ) -> StructureMixture:\n+        \"\"\"\n+        :param structures: Structures whose weights are proportional to their\n+            probabilities.\n+        :return: The mixture of the structures, their weights scaled to sum to one.\n+        \"\"\"\n+        normalizer = logsumexp([structure.log_weight for structure in structures])\n+        return cls(\n+            structures=[\n+                replace(structure, log_weight=structure.log_weight - normalizer)\n+                for structure in structures\n+            ]\n+        )\n+\n+    @property\n+    def probabilities(self) -> np.ndarray:\n+        \"\"\"\n+        The probability of every structure, in the order of :attr:`structures`.\n+        \"\"\"\n+        return np.exp([structure.log_weight for structure in self.structures])\n+\n+    def most_probable_structure(self) -> GroundedStructure:\n+        \"\"\"\n+        :return: The structure of the highest weight.\n+        \"\"\"\n+        return max(self.structures, key=lambda structure: structure.log_weight)\n+\n+    def sample_structures(\n+        self, *, number_of_samples: int, generator: np.random.Generator\n+    ) -> list[GroundedStructure]:\n+        \"\"\"\n+        :param number_of_samples: How many structures to draw.\n+        :param generator: Where the random draws come from.\n+        :return: Structures drawn by their weights, with repetitions.\n+        \"\"\"\n+        drawn = generator.choice(\n+            len(self.structures), size=number_of_samples, p=self.probabilities\n+        )\n+        return [self.structures[index] for index in drawn]\n+\n+    def conditioned(self, *, evidence: dict[str, Any]) -> StructureMixture:\n+        \"\"\"\n+        :param evidence: Values of variables every structure has, keyed by their names.\n+        :return: The mixture given the evidence: each structure weighed by the\n+            likelihood it gives the evidence and its circuit conditioned on it; the\n+            structures that rule the evidence out are dropped.\n+        :raises ImpossibleEvidenceError: If every structure rules out the evidence.\n+        \"\"\"\n+        conditioned = []\n+        for structure in self.structures:\n+            variable_of_name = {\n+                variable.name: variable for variable in structure.circuit.variables\n+            }\n+            conditioning = structure.circuit.log_conditional(\n+                {variable_of_name[name]: value for name, value in evidence.items()}\n+            )\n+            if conditioning.log_likelihood == -np.inf:\n+                continue\n+            conditioned.append(\n+                replace(\n+                    structure,\n+                    log_weight=structure.log_weight + conditioning.log_likelihood,\n+                    circuit=conditioning.distribution,\n+                )\n+            )\n+        if not conditioned:\n+            raise ImpossibleEvidenceError(evidence=evidence)\n+        return self.from_unnormalized(structures=conditioned)\n+\n+\n+# %% grounding the structures of a query\n+\n+\n+@dataclass(kw_only=True)\n+class OpenStructureLimits:\n+    \"\"\"\n+    How many structures of a relation left open with ``...`` are grounded, the most\n+    probable first among those of an allowed number of parts.\n+    \"\"\"\n+\n+    minimum_remaining_probability: float = 0.01\n+    \"\"\"\n+    The probability of the structures left out below which no more are grounded.\n+    \"\"\"\n+\n+    maximum_number_of_structures: int = 64\n+    \"\"\"\n+    The most structures grounded for one relation.\n+    \"\"\"\n+\n+    minimum_number_of_parts: int = 0\n+    \"\"\"\n+    The fewest parts a structure gives a relation.\n+    \"\"\"\n+\n+    maximum_number_of_parts: int | None = None\n+    \"\"\"\n+    The most parts a structure gives a relation; any number when ``None``.\n+    \"\"\"\n+\n+    def allows_number_of_parts(self, *, number_of_parts: int) -> bool:\n+        \"\"\"\n+        :param number_of_parts: How many parts a structure gives a relation.\n+        :return: Whether a structure of that many parts is grounded.\n+        \"\"\"\n+        return number_of_parts >= self.minimum_number_of_parts and (\n+            self.maximum_number_of_parts is None\n+            or number_of_parts <= self.maximum_number_of_parts\n+        )\n+\n+    def most_probable_kept(self, *, probabilities: list[float]) -> int:\n+        \"\"\"\n+        :param probabilities: The probabilities of structures, most probable first.\n+        :return: How many of the first structures are kept, until those left out hold\n+            less than :attr:`minimum_remaining_probability` or the maximum number is\n+            reached.\n+        \"\"\"\n+        remaining_probability = 1.0\n+        for kept, probability in enumerate(probabilities):\n+            if (\n+                remaining_probability < self.minimum_remaining_probability\n+                or kept == self.maximum_number_of_structures\n+                or probability == 0.0\n+            ):\n+                return kept\n+            remaining_probability -= probability\n+        return len(probabilities)\n+\n+\n+@dataclass(kw_only=True)\n+class StructureGrounding:",
           "createdAt": "2026-12-08T08:27:41Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837911270"
+        },
+        {
+          "databaseId": 4839447316,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Checked after the rewrite:\n- Count supports come from the template base's `counts_in_support`, built on `Interval.contained_integers`.\n- Order probabilities come from the chain circuit and are batched across every structure in one call (`StructureGrounding.weighed_structures`).\n- Pattern copies go through `Match._pattern_copy_`.\n- `OpenStructureLimits` lives once, in `open_structure_limits.py`.\n\nI found nothing duplicated against the relational circuit or the registry. (5b45ff815c)",
+          "diffHunk": "@@ -0,0 +1,424 @@\n+\"\"\"\n+Grounding a relational circuit into a mixture over the structures a query allows: which\n+parts of which concrete classes each relation holds, and in which order.\n+\"\"\"\n+\n+from __future__ import annotations\n+\n+import copy\n+import itertools\n+from dataclasses import dataclass, field, replace\n+\n+import numpy as np\n+from scipy.special import logsumexp\n+from typing_extensions import TYPE_CHECKING, Any\n+\n+from krrood.entity_query_language.factories import a, underspecified_pattern\n+from krrood.entity_query_language.query.alternative_values import AlternativeValues\n+from krrood.entity_query_language.query.match import Match\n+from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (\n+    GroundableCircuit,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (\n+    ImpossibleEvidenceError,\n+    NoPossibleStructureError,\n+)\n+from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (\n+    GroundingMode,\n+)\n+\n+if TYPE_CHECKING:\n+    from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (\n+        ExchangeableDistributionTemplate,\n+        RelationalProbabilisticCircuit,\n+    )\n+\n+# %% a mixture over structures\n+\n+\n+@dataclass(kw_only=True)\n+class GroundedStructure:\n+    \"\"\"\n+    One structure a query allows, with its weight and the circuit grounded for it.\n+    \"\"\"\n+\n+    query: Match\n+    \"\"\"\n+    The query with the parts of every relation stated.\n+    \"\"\"\n+\n+    log_weight: float\n+    \"\"\"\n+    The log of the probability of the structure among the structures of its mixture.\n+    \"\"\"\n+\n+    circuit: GroundableCircuit\n+    \"\"\"\n+    The relational circuit grounded for :attr:`query`.\n+    \"\"\"\n+\n+    set_density_log_constant: float = 0.0\n+    \"\"\"\n+    The log of the constant the density of the parts of the set relations gets, since\n+    the circuit numbers them while a set does not.\n+    \"\"\"\n+\n+    def log_density(self, *, point: dict[str, Any]) -> float:\n+        \"\"\"\n+        :param point: A value of every variable of :attr:`circuit`, keyed by its name.\n+        :return: The log of the density the mixture gives the structure with these\n+            values, its parts of set relations counted as sets.\n+        \"\"\"\n+        variable_of_name = {\n+            variable.name: variable for variable in self.circuit.variables\n+        }\n+        return (\n+            self.log_weight\n+            + self.circuit.log_conditional(\n+                {variable_of_name[name]: value for name, value in point.items()}\n+            ).log_likelihood\n+            + self.set_density_log_constant\n+        )\n+\n+    def part_classes(self, *, relation_name: str) -> list[type]:\n+        \"\"\"\n+        :param relation_name: The name of a relation of the queried class.\n+        :return: The concrete class of every part the structure gives the relation, in\n+            order.\n+        \"\"\"\n+        return [part._type_ for part in self.query._kwargs_[relation_name]]\n+\n+\n+@dataclass(kw_only=True)\n+class StructureMixture:\n+    \"\"\"\n+    A mixture over the structures a query allows, each with its weight and its grounded\n+    circuit.\n+\n+    The structures have different variables, so the mixture answers queries structure by\n+    structure rather than as one circuit.\n+    \"\"\"\n+\n+    structures: list[GroundedStructure]\n+    \"\"\"\n+    The structures, each with a positive weight; the weights sum to one.\n+    \"\"\"\n+\n+    @classmethod\n+    def from_unnormalized(\n+        cls, *, structures: list[GroundedStructure]\n+    ) -> StructureMixture:\n+        \"\"\"\n+        :param structures: Structures whose weights are proportional to their\n+            probabilities.\n+        :return: The mixture of the structures, their weights scaled to sum to one.\n+        \"\"\"\n+        normalizer = logsumexp([structure.log_weight for structure in structures])\n+        return cls(\n+            structures=[\n+                replace(structure, log_weight=structure.log_weight - normalizer)\n+                for structure in structures\n+            ]\n+        )\n+\n+    @property\n+    def probabilities(self) -> np.ndarray:\n+        \"\"\"\n+        The probability of every structure, in the order of :attr:`structures`.\n+        \"\"\"\n+        return np.exp([structure.log_weight for structure in self.structures])\n+\n+    def most_probable_structure(self) -> GroundedStructure:\n+        \"\"\"\n+        :return: The structure of the highest weight.\n+        \"\"\"\n+        return max(self.structures, key=lambda structure: structure.log_weight)\n+\n+    def sample_structures(\n+        self, *, number_of_samples: int, generator: np.random.Generator\n+    ) -> list[GroundedStructure]:\n+        \"\"\"\n+        :param number_of_samples: How many structures to draw.\n+        :param generator: Where the random draws come from.\n+        :return: Structures drawn by their weights, with repetitions.\n+        \"\"\"\n+        drawn = generator.choice(\n+            len(self.structures), size=number_of_samples, p=self.probabilities\n+        )\n+        return [self.structures[index] for index in drawn]\n+\n+    def conditioned(self, *, evidence: dict[str, Any]) -> StructureMixture:\n+        \"\"\"\n+        :param evidence: Values of variables every structure has, keyed by their names.\n+        :return: The mixture given the evidence: each structure weighed by the\n+            likelihood it gives the evidence and its circuit conditioned on it; the\n+            structures that rule the evidence out are dropped.\n+        :raises ImpossibleEvidenceError: If every structure rules out the evidence.\n+        \"\"\"\n+        conditioned = []\n+        for structure in self.structures:\n+            variable_of_name = {\n+                variable.name: variable for variable in structure.circuit.variables\n+            }\n+            conditioning = structure.circuit.log_conditional(\n+                {variable_of_name[name]: value for name, value in evidence.items()}\n+            )\n+            if conditioning.log_likelihood == -np.inf:\n+                continue\n+            conditioned.append(\n+                replace(\n+                    structure,\n+                    log_weight=structure.log_weight + conditioning.log_likelihood,\n+                    circuit=conditioning.distribution,\n+                )\n+            )\n+        if not conditioned:\n+            raise ImpossibleEvidenceError(evidence=evidence)\n+        return self.from_unnormalized(structures=conditioned)\n+\n+\n+# %% grounding the structures of a query\n+\n+\n+@dataclass(kw_only=True)\n+class OpenStructureLimits:\n+    \"\"\"\n+    How many structures of a relation left open with ``...`` are grounded, the most\n+    probable first among those of an allowed number of parts.\n+    \"\"\"\n+\n+    minimum_remaining_probability: float = 0.01\n+    \"\"\"\n+    The probability of the structures left out below which no more are grounded.\n+    \"\"\"\n+\n+    maximum_number_of_structures: int = 64\n+    \"\"\"\n+    The most structures grounded for one relation.\n+    \"\"\"\n+\n+    minimum_number_of_parts: int = 0\n+    \"\"\"\n+    The fewest parts a structure gives a relation.\n+    \"\"\"\n+\n+    maximum_number_of_parts: int | None = None\n+    \"\"\"\n+    The most parts a structure gives a relation; any number when ``None``.\n+    \"\"\"\n+\n+    def allows_number_of_parts(self, *, number_of_parts: int) -> bool:\n+        \"\"\"\n+        :param number_of_parts: How many parts a structure gives a relation.\n+        :return: Whether a structure of that many parts is grounded.\n+        \"\"\"\n+        return number_of_parts >= self.minimum_number_of_parts and (\n+            self.maximum_number_of_parts is None\n+            or number_of_parts <= self.maximum_number_of_parts\n+        )\n+\n+    def most_probable_kept(self, *, probabilities: list[float]) -> int:\n+        \"\"\"\n+        :param probabilities: The probabilities of structures, most probable first.\n+        :return: How many of the first structures are kept, until those left out hold\n+            less than :attr:`minimum_remaining_probability` or the maximum number is\n+            reached.\n+        \"\"\"\n+        remaining_probability = 1.0\n+        for kept, probability in enumerate(probabilities):\n+            if (\n+                remaining_probability < self.minimum_remaining_probability\n+                or kept == self.maximum_number_of_structures\n+                or probability == 0.0\n+            ):\n+                return kept\n+            remaining_probability -= probability\n+        return len(probabilities)\n+\n+\n+@dataclass(kw_only=True)\n+class StructureGrounding:",
+          "createdAt": "2026-12-08T10:37:22Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839447316"
         }
       ]
     },
     "4837941080": {
       "id": "PRRT_kwDOQhJLGM7BFAWY",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-probabilistic/src/krrood/parametrization/feature_extraction/exchangeable_relation.py",
-      "line": 99,
+      "line": null,
       "comments": [
         {
           "databaseId": 4837941080,
@@ -324,12 +464,22 @@
           "diffHunk": "@@ -61,7 +70,72 @@ def count_name(self, *, part_class: type) -> str:\n         :return: The name of the column and the variable that hold the number of parts\n             of exactly that class.\n         \"\"\"\n-        return f\"{self.source.name}.{self.wrapped_field.name}.{part_class.__name__}_count\"\n+        return (\n+            f\"{self.source.name}.{self.wrapped_field.name}.{part_class.__name__}_count\"\n+        )\n+\n+    @property\n+    def counted_transitions(self) -> list[tuple[type, type]]:\n+        \"\"\"\n+        The pairs of part classes whose number of direct successions is modelled, which\n+        tell the orders of the parts apart: every pair of the\n+        :attr:`counted_part_classes` of an ordered relation of several of them.\n+        \"\"\"\n+        if not self.is_ordered or len(self.counted_part_classes) < 2:\n+            return []\n+        return list(itertools.product(self.counted_part_classes, repeat=2))\n+\n+    def transition_count_name(\n+        self, *, predecessor_class: type, successor_class: type\n+    ) -> str:\n+        \"\"\"\n+        :param predecessor_class: The class of a part.\n+        :param successor_class: The class of the part directly after it.\n+        :return: The name of the column and the variable that hold how often a part of\n+            the successor class directly follows one of the predecessor class.\n+        \"\"\"\n+        return (\n+            f\"{self.source.name}.{self.wrapped_field.name}.\"\n+            f\"{predecessor_class.__name__}_followed_by_{successor_class.__name__}_count\"",
           "createdAt": "2026-12-08T08:30:44Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4837941080"
+        },
+        {
+          "databaseId": 4839447627,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Added `RelationVariableNamePart(StrEnum)` (`COUNT = \"_count\"`, `FOLLOWED_BY = \"_followed_by_\"`), which `count_name` and `transition_count_name` use, and `EmptyPosition(Enum)` for the value past a relation's last part. (5b45ff815c)",
+          "diffHunk": "@@ -61,7 +70,72 @@ def count_name(self, *, part_class: type) -> str:\n         :return: The name of the column and the variable that hold the number of parts\n             of exactly that class.\n         \"\"\"\n-        return f\"{self.source.name}.{self.wrapped_field.name}.{part_class.__name__}_count\"\n+        return (\n+            f\"{self.source.name}.{self.wrapped_field.name}.{part_class.__name__}_count\"\n+        )\n+\n+    @property\n+    def counted_transitions(self) -> list[tuple[type, type]]:\n+        \"\"\"\n+        The pairs of part classes whose number of direct successions is modelled, which\n+        tell the orders of the parts apart: every pair of the\n+        :attr:`counted_part_classes` of an ordered relation of several of them.\n+        \"\"\"\n+        if not self.is_ordered or len(self.counted_part_classes) < 2:\n+            return []\n+        return list(itertools.product(self.counted_part_classes, repeat=2))\n+\n+    def transition_count_name(\n+        self, *, predecessor_class: type, successor_class: type\n+    ) -> str:\n+        \"\"\"\n+        :param predecessor_class: The class of a part.\n+        :param successor_class: The class of the part directly after it.\n+        :return: The name of the column and the variable that hold how often a part of\n+            the successor class directly follows one of the predecessor class.\n+        \"\"\"\n+        return (\n+            f\"{self.source.name}.{self.wrapped_field.name}.\"\n+            f\"{predecessor_class.__name__}_followed_by_{successor_class.__name__}_count\"",
+          "createdAt": "2026-12-08T10:37:24Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839447627"
         }
       ]
     },
     "4838010445": {
       "id": "PRRT_kwDOQhJLGM7BFKgW",
-      "isResolved": false,
+      "isResolved": true,
       "isOutdated": false,
       "path": "krrood/krrood-probabilistic/src/krrood/parametrization/trials/structure_campaigns.py",
       "line": 1,
@@ -343,6 +493,16 @@
           "diffHunk": "",
           "createdAt": "2026-12-08T08:37:46Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4838010445"
+        },
+        {
+          "databaseId": 4839447959,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "It is no longer tied to the campaign, and yes, structurally uncertain Match statements are answerable now. `ProbabilisticBackend.evaluate` asks a registry implementing the new `StructureRegistry` interface for the statement's `StructureDistribution` (`RelationalCircuitRegistry` implements it). When the structure is open, it draws structures first and then the parameters of each drawn structure. This works for any `a(C)(...)` with an open relation and for any `or_` of patterns. See `test_the_backend_draws_instances_of_an_open_relation` and `test_the_backend_draws_instances_of_the_structures_of_alternatives` in `test_structure_distribution.py`. The campaign's `exploited` is now only `a(trial_type)(...)` evaluated against `registry_of_successes()`. (5b45ff815c)",
+          "diffHunk": "",
+          "createdAt": "2026-12-08T10:37:25Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4839447959"
         }
       ]
     }
