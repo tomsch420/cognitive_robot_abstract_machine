@@ -76,8 +76,10 @@ items:
     with its own CI'
   repository: cram2/crollywood
   track: repository
-  status: not started
+  status: in progress
   recommended_model: sonnet
+  pull_request_number: 1
+  session: Claude Code session 1d846143-d021-4c23-9d88-19afe54844ea (local)
   depends_on: []
   notes: 'Start from #472''s head (claude/pensive-albattani-2j50zr, ecdf83325): crollywood/
     and test/crollywood_test become the new repository''s package and tests, renamed krrollywood
