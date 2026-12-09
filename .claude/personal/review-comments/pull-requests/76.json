@@ -1,6 +1,6 @@
 {
   "number": 76,
-  "read_at": "2026-12-09T11:44:36.122039Z",
+  "read_at": "2026-12-09T14:42:36.690805Z",
   "threads": {
     "4837624993": {
       "id": "PRRT_kwDOQhJLGM7BERoC",
@@ -508,7 +508,7 @@
     },
     "4852201648": {
       "id": "PRRT_kwDOQhJLGM7Blu5x",
-      "isResolved": false,
+      "isResolved": true,
       "isOutdated": false,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/exceptions.py",
       "line": 427,
@@ -532,6 +532,16 @@
           "diffHunk": "@@ -434,3 +415,155 @@ def suggest_correction(self) -> str:\n             \"Fit the circuit on instances that hold parts of this class, or ask only \"\n             \"for parts of the fitted classes.\"\n         )\n+\n+\n+@dataclass(kw_only=True)\n+class NoPossibleStructureError(ProbabilisticModelException):\n+    \"\"\"\n+    Raised when the relational circuit gives every structure a query allows the\n+    probability zero.\n+    \"\"\"\n+\n+    query: Match | OR",
           "createdAt": "2026-12-09T09:56:37Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4854652751"
+        },
+        {
+          "databaseId": 4856853844,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "ok its fine",
+          "diffHunk": "@@ -434,3 +415,155 @@ def suggest_correction(self) -> str:\n             \"Fit the circuit on instances that hold parts of this class, or ask only \"\n             \"for parts of the fitted classes.\"\n         )\n+\n+\n+@dataclass(kw_only=True)\n+class NoPossibleStructureError(ProbabilisticModelException):\n+    \"\"\"\n+    Raised when the relational circuit gives every structure a query allows the\n+    probability zero.\n+    \"\"\"\n+\n+    query: Match | OR",
+          "createdAt": "2026-12-09T13:01:32Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4856853844"
         }
       ]
     },
@@ -608,7 +618,7 @@
       "isResolved": true,
       "isOutdated": false,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/structure_distribution.py",
-      "line": 100,
+      "line": 104,
       "comments": [
         {
           "databaseId": 4854131759,
