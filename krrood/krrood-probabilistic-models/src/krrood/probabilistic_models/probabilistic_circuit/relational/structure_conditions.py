@@ -32,7 +32,7 @@ from krrood.random_events.variable import Variable
 
 if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
-        ExchangeableDistributionTemplate,
+        CollectionDistributionTemplate,
     )
 
 # %% positions of parts
@@ -86,7 +86,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     The class whose relations the conditions constrain.
     """
 
-    templates: dict[str, ExchangeableDistributionTemplate]
+    templates: dict[str, CollectionDistributionTemplate]
     """
     The fitted template of every relation of :attr:`owner_class`, keyed by its name.
     """

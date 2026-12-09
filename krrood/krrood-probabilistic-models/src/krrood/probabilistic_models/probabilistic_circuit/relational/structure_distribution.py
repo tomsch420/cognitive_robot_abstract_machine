@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import numpy.typing as npt
 from scipy.special import logsumexp
+from sortedcontainers import SortedSet
 from typing_extensions import TYPE_CHECKING, Any
 
 from krrood.entity_query_language.factories import and_
@@ -40,19 +41,31 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_conditions import (
     StructureConditionTranslator,
 )
-from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
-    ProbabilisticCircuit,
-    ProductUnit,
-    SumUnit,
-    leaf,
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    SparseEntries,
 )
-from krrood.random_events.variable import Variable
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.inner_layer_edge import (
+    InnerLayerEdges,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
+    ProductLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+    SumLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.discrete_layer import (
+    SymbolicLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+    LayeredProbabilisticCircuit,
+)
+from krrood.random_events.variable import Symbolic
 
 if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
     from krrood.random_events.product_algebra import Event
     from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
-        ExchangeableDistributionTemplate,
+        CollectionDistributionTemplate,
         RelationalProbabilisticCircuit,
     )
 
@@ -90,7 +103,7 @@ class StructureDistribution:
     the part at every position of every relation, with the query of each structure.
     """
 
-    circuit: ProbabilisticCircuit
+    circuit: LayeredProbabilisticCircuit
     """
     The distribution over the classes at the positions of every relation; a position
     past the last part of its relation holds
@@ -119,15 +132,25 @@ class StructureDistribution:
         return list(self.structure_queries.values())
 
     @property
+    def structure_events(self) -> npt.NDArray[np.float64]:
+        """
+        Every structure as the event :attr:`circuit` reads, the hash of the value of
+        every variable, in the order of :attr:`structures`.
+        """
+        return np.array(
+            [
+                [hash(position) for position in positions]
+                for positions in self.structure_queries
+            ],
+            dtype=float,
+        )
+
+    @property
     def probabilities(self) -> npt.NDArray[np.float64]:
         """
         The probability of every structure, in the order of :attr:`structures`.
         """
-        return np.exp(
-            self.circuit.log_likelihood(
-                events=np.array(list(self.structure_queries), dtype=object)
-            )
-        )
+        return np.exp(self.circuit.log_likelihood(events=self.structure_events))
 
     def most_probable_structure(self) -> Match:
         """
@@ -142,8 +165,8 @@ class StructureDistribution:
         :return: Every structure drawn at least once, with how often.
         """
         positions_of_sample = {
-            tuple(float(hash(position)) for position in positions): positions
-            for positions in self.structure_queries
+            tuple(event): positions
+            for event, positions in zip(self.structure_events, self.structure_queries)
         }
         drawn = Counter(
             positions_of_sample[tuple(float(value) for value in sample)]
@@ -372,7 +395,7 @@ class StructureGrounding:
     """
 
     @property
-    def templates(self) -> dict[str, ExchangeableDistributionTemplate]:
+    def templates(self) -> dict[str, CollectionDistributionTemplate]:
         """
         The fitted template of every relation of the circuit, keyed by its name.
         """
@@ -414,25 +437,26 @@ class StructureGrounding:
             name: max(len(structure.part_classes[name]) for structure in possible) + 1
             for name in self.templates
         }
-        positions = [
-            variable
-            for name, template in self.templates.items()
-            for variable in template.relation.position_variables(
+        positions_of_relation = {
+            name: template.relation.position_variables(
                 number_of_positions=number_of_positions[name]
             )
-        ]
+            for name, template in self.templates.items()
+        }
+        variables = SortedSet(itertools.chain(*positions_of_relation.values()))
         structure_queries = {}
         parameter_conditions = {}
         log_weights = []
         for structure in possible:
-            key = tuple(
-                position
+            values = {
+                variable: value
                 for name, template in self.templates.items()
-                for position in template.relation.positions_of_part_classes(
+                for variable, value in template.relation.position_values(
                     part_classes=structure.part_classes[name],
-                    number_of_positions=number_of_positions[name],
-                )
-            )
+                    positions=positions_of_relation[name],
+                ).items()
+            }
+            key = tuple(values[variable] for variable in variables)
             if key in structure_queries:
                 raise SameStructureTwiceError(
                     first=structure_queries[key], second=structure.query
@@ -443,7 +467,7 @@ class StructureGrounding:
             log_weights.append(structure.log_weight)
         return StructureDistribution(
             circuit=self.circuit_of_structures(
-                positions=positions,
+                variables=variables,
                 keys=list(structure_queries),
                 log_weights=np.array(log_weights) - logsumexp(log_weights),
             ),
@@ -454,31 +478,55 @@ class StructureGrounding:
     @staticmethod
     def circuit_of_structures(
         *,
-        positions: list[Variable],
+        variables: SortedSet[Symbolic],
         keys: list[tuple[type | EmptyPosition, ...]],
         log_weights: npt.NDArray[np.float64],
-    ) -> ProbabilisticCircuit:
+    ) -> LayeredProbabilisticCircuit:
         """
-        :param positions: The variables of the positions of every relation.
-        :param keys: The value of every variable for every structure.
+        :param variables: The variables of the positions of every relation.
+        :param keys: The value of every variable, in their order, for every structure.
         :param log_weights: The log of the probability of every structure.
         :return: The mixture that gives every structure its probability.
         """
-        circuit = ProbabilisticCircuit()
-        mixture = SumUnit(probabilistic_circuit=circuit)
-        for key, log_weight in zip(keys, log_weights):
-            structure = ProductUnit(probabilistic_circuit=circuit)
-            for variable, value in zip(positions, key):
-                structure.add_subcircuit(
-                    leaf(
-                        SymbolicDistribution(
-                            variable=variable, probabilities={hash(value): 1.0}
-                        ),
-                        probabilistic_circuit=circuit,
+        node_of_value = [
+            {value: node for node, value in enumerate(dict.fromkeys(column))}
+            for column in zip(*keys)
+        ]
+        leaves = [
+            SymbolicLayer.from_distributions(
+                variable_index=index,
+                distributions=[
+                    SymbolicDistribution(
+                        variable=variable, probabilities={hash(value): 1.0}
                     )
-                )
-            mixture.add_subcircuit(structure, log_weight)
-        return circuit
+                    for value in node_of_value[index]
+                ],
+            )
+            for index, variable in enumerate(variables)
+        ]
+        structures = ProductLayer.from_edges(
+            leaves,
+            InnerLayerEdges(
+                np.repeat(np.arange(len(keys)), len(variables)),
+                np.tile(np.arange(len(variables)), len(keys)),
+                np.array(
+                    [
+                        node_of_value[index][value]
+                        for key in keys
+                        for index, value in enumerate(key)
+                    ]
+                ),
+            ),
+            len(keys),
+        )
+        root = SumLayer.from_entries(
+            [structures],
+            SparseEntries(
+                log_weights, np.zeros(len(keys), dtype=np.int64), np.arange(len(keys))
+            ),
+            1,
+        )
+        return LayeredProbabilisticCircuit(variables, root)
 
     def weighed_structures(self, *, query: Match | OR) -> list[WeighedStructure]:
         """
@@ -659,7 +707,7 @@ class StructureGrounding:
         """
         :param structure: A structure of the relations of the circuit.
         :param order_log_probability: The log of the probability of the order of the
-            parts of every relation, as :meth:`ExchangeableDistributionTemplate.order_log_probabilities`
+            parts of every relation, as :meth:`CollectionDistributionTemplate.order_log_probabilities`
             gives it.
         :return: The log of the unnormalized probability of the structure: the
             probability the class circuit gives its counts, with the counts every

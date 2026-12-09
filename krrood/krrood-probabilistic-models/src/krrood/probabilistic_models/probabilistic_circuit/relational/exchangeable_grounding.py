@@ -38,7 +38,7 @@ from krrood.random_events.variable import Variable
 if TYPE_CHECKING:
     from krrood.entity_query_language.query.match import Match
     from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
-        ExchangeableDistributionTemplate,
+        CollectionDistributionTemplate,
         RelationalProbabilisticCircuit,
     )
 
@@ -194,7 +194,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
     The working class circuit.
     """
 
-    template: ExchangeableDistributionTemplate
+    template: CollectionDistributionTemplate
     """
     The fitted template whose exchangeable relation is being grounded.
     """
@@ -622,7 +622,7 @@ class RelationalGrounding:
         *,
         circuit: GroundableCircuit,
         exchangeable_part_name: str,
-        template: ExchangeableDistributionTemplate,
+        template: CollectionDistributionTemplate,
         query: Match,
         instance: Any,
     ) -> ExchangeablePartGrounder:
@@ -661,7 +661,7 @@ class RelationalGrounding:
         )
 
     def ground_part(
-        self, *, template: ExchangeableDistributionTemplate, part: Match
+        self, *, template: CollectionDistributionTemplate, part: Match
     ) -> GroundableCircuit:
         """
         :param template: The fitted template of the relation the part is in.

@@ -435,11 +435,11 @@ class PartClassChain:
         :return: The distribution of the chain over the sequences of at most as many
             parts as there are positions, every position past the last part empty.
         """
-        return _PartClassChainCircuitBuilder(chain=self, positions=positions).build()
+        return PartClassChainCircuitBuilder(chain=self, positions=positions).build()
 
 
 @dataclass(kw_only=True)
-class _PartClassChainCircuitBuilder:
+class PartClassChainCircuitBuilder:
     """
     Builds the layered circuit of a :class:`PartClassChain`, from the last position to
     the first: each position has the leaves of its values, the class of the part at it

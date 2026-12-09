@@ -96,23 +96,20 @@ def chain_probabilities(
     :return: The probability the circuit of the chain over that many positions gives
         every sequence.
     """
-    circuit = template.part_class_chain.to_circuit(
-        positions=template.relation.position_variables(
-            number_of_positions=number_of_positions
-        )
+    positions = template.relation.position_variables(
+        number_of_positions=number_of_positions
     )
+    circuit = template.part_class_chain.to_circuit(positions=positions)
+    values_of_sequences = [
+        template.relation.position_values(part_classes=sequence, positions=positions)
+        for sequence in sequences
+    ]
     return np.exp(
         circuit.log_likelihood(
             events=np.array(
                 [
-                    [
-                        hash(value)
-                        for value in template.relation.positions_of_part_classes(
-                            part_classes=sequence,
-                            number_of_positions=number_of_positions,
-                        )
-                    ]
-                    for sequence in sequences
+                    [hash(values[variable]) for variable in circuit.variables]
+                    for values in values_of_sequences
                 ],
                 dtype=float,
             )
@@ -209,10 +206,25 @@ def test_the_circuit_of_the_chain_holds_as_many_parts_as_positions(
 def test_the_circuit_of_the_chain_leaves_out_parts_no_sequence_can_end_after(
     courses_template,
 ):
-    circuit = courses_template.part_class_chain.to_circuit(
-        positions=courses_template.relation.position_variables(number_of_positions=1)
+    positions = courses_template.relation.position_variables(number_of_positions=1)
+    circuit = courses_template.part_class_chain.to_circuit(positions=positions)
+    assert courses_template.sequences_in_support(
+        circuit=circuit, positions=positions
+    ) == [(MainCourse,)]
+
+
+def test_the_support_of_the_chain_keeps_the_order_of_more_than_ten_positions(kitchen):
+    template = (
+        RelationalProbabilisticCircuit()
+        .fit(instances=kitchen.menus_of_starters(largest_number_of_starters=10, seed=0))
+        .exchangeable_distribution_templates["courses"]
     )
-    assert courses_template.sequences_in_support(circuit=circuit) == [(MainCourse,)]
+    positions = template.relation.position_variables(number_of_positions=12)
+    circuit = template.part_class_chain.to_circuit(positions=positions)
+    assert template.sequences_in_support(circuit=circuit, positions=positions) == [
+        (*[Starter] * number_of_starters, MainCourse)
+        for number_of_starters in range(len(positions))
+    ]
 
 
 # %% the successions of part classes
@@ -239,7 +251,7 @@ def test_a_succession_count_counts_how_often_one_class_follows_another(
 ):
     relation = courses_template.relation
     menu = kitchen.menu(
-        serves_starter=True,
+        number_of_starters=1,
         serves_dessert=True,
         generator=np.random.default_rng(0),
     )

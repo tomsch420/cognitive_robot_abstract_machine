@@ -472,6 +472,27 @@ def test_the_backend_draws_instances_that_satisfy_a_condition_on_part_classes(
 # %% the circuit over the structures
 
 
+def test_the_circuit_holds_the_structures_of_more_than_ten_positions(kitchen):
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=kitchen.menus_of_starters(largest_number_of_starters=10, seed=0)
+    )
+    long_courses = [*([Starter] * 10), MainCourse]
+    structures = StructureGrounding(relational_circuit=circuit).ground(
+        query=or_(
+            a(Menu)(..., courses=[a(MainCourse)(...)]),
+            a(Menu)(..., courses=[a(part_class)(...) for part_class in long_courses]),
+        )
+    )
+    order_probabilities = np.exp(
+        circuit.exchangeable_distribution_templates["courses"].order_log_probabilities(
+            sequences=[[MainCourse], long_courses]
+        )
+    )
+    assert structures.probabilities == pytest.approx(
+        order_probabilities / order_probabilities.sum()
+    )
+
+
 def test_the_circuit_conditions_the_structures_on_a_part(menu_circuit):
     structures = StructureGrounding(relational_circuit=menu_circuit).ground(
         query=one_or_two_courses()
@@ -479,9 +500,7 @@ def test_the_circuit_conditions_the_structures_on_a_part(menu_circuit):
     first_course = structures.circuit.get_variable_by_name("Menu.courses[0]")
     conditioned = structures.circuit.log_conditional({first_course: Starter})
     assert np.exp(
-        conditioned.distribution.log_likelihood(
-            events=np.array(list(structures.structure_queries), dtype=object)
-        )
+        conditioned.distribution.log_likelihood(events=structures.structure_events)
     ) == pytest.approx([0.0, 1.0])
 
 

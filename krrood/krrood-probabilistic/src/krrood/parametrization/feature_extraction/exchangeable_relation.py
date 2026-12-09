@@ -213,6 +213,25 @@ class ExchangeableRelation(Association):
             * (number_of_positions - len(part_classes)),
         ]
 
+    def position_values(
+        self, *, part_classes: Sequence[type], positions: Sequence[Symbolic]
+    ) -> dict[Symbolic, type | EmptyPosition]:
+        """
+        :param part_classes: The concrete class of every part of the relation, in order;
+            at most as many as there are positions.
+        :param positions: The variable of every position, in order.
+        :return: The value of every position variable, as
+            :meth:`positions_of_part_classes` gives it.
+        """
+        return dict(
+            zip(
+                positions,
+                self.positions_of_part_classes(
+                    part_classes=part_classes, number_of_positions=len(positions)
+                ),
+            )
+        )
+
     @property
     def count_names(self) -> list[str]:
         """

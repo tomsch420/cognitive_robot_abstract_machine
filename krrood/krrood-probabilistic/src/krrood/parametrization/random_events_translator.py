@@ -100,9 +100,6 @@ class WhereExpressionToRandomEventTranslator:
         :param subject: What a condition constrains, as :meth:`subject_of` gives it.
         :return: The random variable that stands for the subject.
         """
-        # A random-events variable is identified by its name, so a chain taken from
-        # a query is read in the variable-rooted form that the same chain taken from
-        # the variable already has.
         rooted = subject._variable_rooted_
         return krrood.random_events.variable.variable_from_name_and_type(
             rooted._name_, rooted._type_

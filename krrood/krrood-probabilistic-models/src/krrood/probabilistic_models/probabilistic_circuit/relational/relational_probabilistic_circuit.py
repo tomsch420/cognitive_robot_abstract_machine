@@ -80,7 +80,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_
 from krrood.probabilistic_models.probabilistic_circuit.relational.template import (
     RelationalDistributionTemplate,
 )
-from krrood.random_events.variable import Variable
+from krrood.random_events.variable import Symbolic, Variable
 
 
 @dataclass
@@ -148,9 +148,9 @@ class RelationalTrainingTables:
 
 
 @dataclass(kw_only=True)
-class ExchangeableDistributionTemplate(RelationalDistributionTemplate, ABC):
+class CollectionDistributionTemplate(RelationalDistributionTemplate, ABC):
     """
-    The fitted templates of one exchangeable (many-to-many) relation, one per concrete
+    The fitted templates of one collection relation, ordered or not, one per concrete
     class of its parts, with the owner's aggregation statistics of the relation as
     latent variables, and the distribution of the structures of the relation.
 
@@ -370,7 +370,7 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate, ABC):
 
 
 @dataclass(kw_only=True)
-class UnorderedDistributionTemplate(ExchangeableDistributionTemplate):
+class UnorderedDistributionTemplate(CollectionDistributionTemplate):
     """
     The fitted templates of an unordered relation, such as a set, whose structure is the
     number of parts of every class, as the class circuit models it.
@@ -445,7 +445,7 @@ class UnorderedDistributionTemplate(ExchangeableDistributionTemplate):
 
 
 @dataclass(kw_only=True)
-class OrderedDistributionTemplate(ExchangeableDistributionTemplate):
+class OrderedDistributionTemplate(CollectionDistributionTemplate):
     """
     The fitted templates of an ordered relation, such as a list, with a chain over the
     concrete classes of its parts that gives the probability of every order of them.
@@ -482,18 +482,16 @@ class OrderedDistributionTemplate(ExchangeableDistributionTemplate):
         log_probabilities = np.full(len(sequences), -np.inf)
         if not any(known):
             return log_probabilities
+        known_values = [
+            self.relation.position_values(part_classes=sequence, positions=positions)
+            for sequence, is_known in zip(sequences, known)
+            if is_known
+        ]
         log_probabilities[known] = circuit.log_likelihood(
             events=np.array(
                 [
-                    [
-                        hash(value)
-                        for value in self.relation.positions_of_part_classes(
-                            part_classes=sequence,
-                            number_of_positions=number_of_positions,
-                        )
-                    ]
-                    for sequence, is_known in zip(sequences, known)
-                    if is_known
+                    [hash(values[variable]) for variable in circuit.variables]
+                    for values in known_values
                 ],
                 dtype=float,
             )
@@ -537,7 +535,9 @@ class OrderedDistributionTemplate(ExchangeableDistributionTemplate):
         circuit = self.part_class_chain.to_circuit(positions=positions)
         sequences = [
             sequence
-            for sequence in self.sequences_in_support(circuit=circuit)
+            for sequence in self.sequences_in_support(
+                circuit=circuit, positions=positions
+            )
             if limits.allows_number_of_parts(number_of_parts=len(sequence))
             and (admitted is None or admitted(sequence))
         ]
@@ -564,10 +564,11 @@ class OrderedDistributionTemplate(ExchangeableDistributionTemplate):
 
     @staticmethod
     def sequences_in_support(
-        *, circuit: LayeredProbabilisticCircuit
+        *, circuit: LayeredProbabilisticCircuit, positions: Sequence[Symbolic]
     ) -> list[tuple[type, ...]]:
         """
         :param circuit: The circuit of a chain over positions.
+        :param positions: The variables of the circuit, in the order of their positions.
         :return: Every sequence of classes the circuit gives a probability, each up to
             its first empty position.
         """
@@ -575,14 +576,14 @@ class OrderedDistributionTemplate(ExchangeableDistributionTemplate):
             tuple(
                 itertools.takewhile(
                     lambda value: value is not EmptyPosition.PAST_THE_LAST_PART,
-                    positions,
+                    values,
                 )
             )
             for simple_event in circuit.support.simple_sets
-            for positions in itertools.product(
+            for values in itertools.product(
                 *(
                     [element.element for element in simple_event[variable].simple_sets]
-                    for variable in circuit.variables
+                    for variable in positions
                 )
             )
         }
@@ -611,12 +612,12 @@ class RelationalProbabilisticCircuit:
     exchangeable templates have the same type.
     """
 
-    exchangeable_distribution_templates: dict[str, ExchangeableDistributionTemplate] = (
+    exchangeable_distribution_templates: dict[str, CollectionDistributionTemplate] = (
         field(default_factory=dict)
     )
     """
     Mapping from each exchangeable-part field name to its fitted
-    ``ExchangeableDistributionTemplate``.
+    ``CollectionDistributionTemplate``.
     """
 
     monte_carlo_sample_count: int = 10
@@ -862,9 +863,9 @@ class RelationalProbabilisticCircuit:
         *,
         relation: ExchangeableRelation,
         instances: list[Any],
-    ) -> ExchangeableDistributionTemplate:
+    ) -> CollectionDistributionTemplate:
         """
-        Fit an :class:`ExchangeableDistributionTemplate` for one exchangeable part: one
+        Fit a :class:`CollectionDistributionTemplate` for one exchangeable part: one
         :class:`RelationalProbabilisticCircuit` per concrete class of its parts, on
         their attributes and the parent's aggregation statistics, which are the latent
         variables all of them share. An ordered relation gets an
@@ -874,7 +875,7 @@ class RelationalProbabilisticCircuit:
         :param relation: The relation whose parts are used to fit the template.
         :param instances: Training instances whose children are used to fit the
             template.
-        :return: A fitted ``ExchangeableDistributionTemplate`` for the given part.
+        :return: A fitted ``CollectionDistributionTemplate`` for the given part.
         """
         relation_name = relation.wrapped_field.name
         part_tables = [
@@ -958,14 +959,11 @@ class RelationalProbabilisticCircuit:
         instances: list[Any],
         class_: type | None = None,
         dataframe_from_parent: pd.DataFrame | None = None,
-    ):
+    ) -> RelationalProbabilisticCircuit:
         """
-        Fit the relational probabilistic circuit from a list of domain objects.
-
-        Builds a ``FeatureExtractor``, fits the class-level circuit on the class-level
-        features with :attr:`learning_method`, and then recursively fits one
-        ``ExchangeableDistributionTemplate`` per exchangeable part discovered in the
-        schema.
+        Fit the relational probabilistic circuit from a list of domain objects: the
+        class circuit with :attr:`learning_method`, and one
+        :class:`CollectionDistributionTemplate` per collection relation of the class.
 
         :param instances: Training instances.
         :param class_: The class the circuit models, or ``None`` for the lowest common
