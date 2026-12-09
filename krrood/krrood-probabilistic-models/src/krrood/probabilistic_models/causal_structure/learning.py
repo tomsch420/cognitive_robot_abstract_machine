@@ -43,7 +43,7 @@ from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
+from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
 )
 from krrood.parametrization.feature_extraction.feature_extractor import (
@@ -877,13 +877,13 @@ class RelationalCausalStructureLearner:
         )
         endpoints = self.create_endpoints(
             extractor=circuit.feature_extractor,
-            relations=circuit.exchangeable_relations,
+            relations=circuit.collection_associations,
             collection=None,
         )
         for part, template in circuit.collection_distribution_templates.items():
             endpoints += self.create_endpoints(
                 extractor=template.template_distribution.feature_extractor,
-                relations=template.template_distribution.exchangeable_relations,
+                relations=template.template_distribution.collection_associations,
                 collection=relations.owner.get_field(name=part),
             )
         endpoint_of = {endpoint.name: endpoint for endpoint in endpoints}

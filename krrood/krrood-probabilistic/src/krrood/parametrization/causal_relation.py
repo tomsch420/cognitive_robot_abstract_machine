@@ -29,7 +29,7 @@ from krrood.entity_query_language.core.mapped_variable import (
     Call,
     MappedVariable,
 )
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
+from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
 )
 

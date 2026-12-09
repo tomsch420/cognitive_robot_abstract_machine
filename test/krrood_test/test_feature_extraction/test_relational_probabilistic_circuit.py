@@ -37,7 +37,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     UnknownExchangeablePartsError,
 )
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     ExchangeablePartGrounder,
     GroundingMode,
     InstanceMixture,
@@ -883,7 +883,7 @@ def test_representative_value_returns_a_point_not_a_region():
     branch = _integer_leaf(variable, {2: 0.5, 3: 0.5}, circuit)
 
     representative_value = ExchangeablePartGrounder._representative_value(
-        circuit, SortedSet([variable])
+        branch=circuit, undetermined_latents=SortedSet([variable])
     )
 
     assert representative_value == {variable: 2.0}
@@ -933,15 +933,15 @@ def test_node_local_branch_log_probabilities_reflect_each_nodes_own_correlation(
     region_three = SimpleEvent.from_data({chair_count: 3}).as_composite_set()
 
     weights_for_node_favoring_one = ExchangeablePartGrounder._branch_log_probabilities(
-        _circuit_below(node_favoring_one),
-        SortedSet([chair_count]),
-        [region_one, region_three],
+        subcircuit=_circuit_below(node_favoring_one),
+        undetermined_latents=SortedSet([chair_count]),
+        branch_regions=[region_one, region_three],
     )
     weights_for_node_favoring_three = (
         ExchangeablePartGrounder._branch_log_probabilities(
-            _circuit_below(node_favoring_three),
-            SortedSet([chair_count]),
-            [region_one, region_three],
+            subcircuit=_circuit_below(node_favoring_three),
+            undetermined_latents=SortedSet([chair_count]),
+            branch_regions=[region_one, region_three],
         )
     )
 
@@ -960,7 +960,9 @@ def _circuit_below(node: ProductUnit) -> ProbabilisticCircuit:
 
 def _partitions_disjointly(circuit: ProbabilisticCircuit) -> bool:
     return ExchangeablePartGrounder._undetermined_latents_partition_disjointly(
-        ExchangeablePartGrounder._distinct_component_regions(circuit)
+        branch_regions=ExchangeablePartGrounder._distinct_component_regions(
+            proposal=circuit
+        )
     )
 
 
@@ -1005,7 +1007,9 @@ def test_branches_with_the_same_region_are_one_branch():
     for value in [1, 1, 2]:
         root.add_subcircuit(_integer_leaf(variable, {value: 1.0}, circuit), 0.0)
     root.normalize()
-    assert len(ExchangeablePartGrounder._distinct_component_regions(circuit)) == 2
+    assert (
+        len(ExchangeablePartGrounder._distinct_component_regions(proposal=circuit)) == 2
+    )
     assert _partitions_disjointly(circuit)
 
 
@@ -1317,8 +1321,8 @@ def ground_with_the_same_samples(
     drawn = []
     sample = ExchangeablePartGrounder._sample_undetermined_latents
 
-    def recording_sample(grounder, node=None):
-        drawn.append(sample(grounder, node))
+    def recording_sample(grounder, *, node=None):
+        drawn.append(sample(grounder, node=node))
         return drawn[-1]
 
     with patch.object(
@@ -1329,7 +1333,7 @@ def ground_with_the_same_samples(
     with patch.object(
         ExchangeablePartGrounder,
         "_sample_undetermined_latents",
-        lambda grounder, node=None: next(replayed),
+        lambda grounder, *, node=None: next(replayed),
     ):
         layered = layered_model.ground(query, grounding_mode=grounding_mode)
     assert next(replayed, None) is None
@@ -1475,12 +1479,12 @@ def test_layered_grounding_leaves_out_branches_a_later_relation_rules_out(
 def test_instance_mixture_gives_every_distinct_assignment_one_instance():
     variable = Integer(name="value")
     first, second, third = {variable: 1}, {variable: 2}, {variable: 3}
-    mixture = InstanceMixture.of_node_local_assignments(
-        [
-            WeightedAssignments([first, second], [-1.0, -2.0]),
-            WeightedAssignments([second, third], [-3.0, -4.0]),
+    mixture = InstanceMixture.from_node_local_assignments(
+        node_local_assignments=[
+            WeightedAssignments(assignments=[first, second], log_weights=[-1.0, -2.0]),
+            WeightedAssignments(assignments=[second, third], log_weights=[-3.0, -4.0]),
         ],
-        SortedSet([variable]),
+        latents=SortedSet([variable]),
     )
     assert mixture.assignments == [first, second, third]
     np.testing.assert_array_equal(
@@ -1602,9 +1606,9 @@ def test_nested_relations_are_grounded_in_the_grounding_mode_of_the_parent(
     grounding_modes = []
     ground_part = ExchangeablePartGrounder.ground
 
-    def recording_ground(grounder, grounding_mode):
+    def recording_ground(grounder, *, grounding_mode):
         grounding_modes.append(grounding_mode)
-        return ground_part(grounder, grounding_mode)
+        return ground_part(grounder, grounding_mode=grounding_mode)
 
     with patch.object(ExchangeablePartGrounder, "ground", recording_ground):
         nested_relational_probabilistic_circuit.ground(

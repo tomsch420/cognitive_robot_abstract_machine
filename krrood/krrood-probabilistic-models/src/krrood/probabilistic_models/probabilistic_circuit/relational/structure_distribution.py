@@ -25,7 +25,7 @@ from krrood.entity_query_language.operators.core_logical_operators import (
 )
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.query import MatchedEntity
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
+from krrood.parametrization.feature_extraction.collection_association import (
     EmptyPosition,
 )
 from krrood.probabilistic_models.distributions.distributions import SymbolicDistribution
@@ -107,7 +107,7 @@ class StructureDistribution:
     """
     The distribution over the classes at the positions of every relation; a position
     past the last part of its relation holds
-    :attr:`~krrood.parametrization.feature_extraction.exchangeable_relation.EmptyPosition.PAST_THE_LAST_PART`.
+    :attr:`~krrood.parametrization.feature_extraction.collection_association.EmptyPosition.PAST_THE_LAST_PART`.
     """
 
     structure_queries: dict[tuple[type | EmptyPosition, ...], Match]

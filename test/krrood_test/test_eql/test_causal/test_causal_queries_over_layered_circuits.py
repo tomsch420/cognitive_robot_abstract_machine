@@ -24,7 +24,7 @@ from krrood.probabilistic_models.learning.learning_method import LayeredLearning
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     ExchangeablePartGrounder,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
@@ -151,8 +151,8 @@ def rankings_with_the_same_samples(
     drawn = []
     sample = ExchangeablePartGrounder._sample_undetermined_latents
 
-    def recording_sample(grounder, node=None):
-        drawn.append(sample(grounder, node))
+    def recording_sample(grounder, *, node=None):
+        drawn.append(sample(grounder, node=node))
         return drawn[-1]
 
     np.random.seed(0)
@@ -164,7 +164,7 @@ def rankings_with_the_same_samples(
     with patch.object(
         ExchangeablePartGrounder,
         "_sample_undetermined_latents",
-        lambda grounder, node=None: next(replayed),
+        lambda grounder, *, node=None: next(replayed),
     ):
         over_layers = layers_backend.rank_causes(expression=make_query())
     assert next(replayed, None) is None

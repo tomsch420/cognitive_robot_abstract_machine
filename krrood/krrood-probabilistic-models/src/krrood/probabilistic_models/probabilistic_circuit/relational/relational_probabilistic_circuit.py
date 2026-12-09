@@ -32,7 +32,7 @@ from krrood.parametrization.feature_extraction.aggregations import (
     compute_aggregation_statistics,
 )
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
+from krrood.parametrization.feature_extraction.collection_association import (
     EmptyPosition,
     CollectionAssociation,
 )
@@ -65,7 +65,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     UnknownExchangeablePartsError,
     UnknownPartClassError,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     CircuitType,
     GroundedPartTemplate,
     GroundingMode,
@@ -659,7 +659,7 @@ class RelationalProbabilisticCircuit:
     """
 
     @property
-    def exchangeable_relations(self) -> list[CollectionAssociation]:
+    def collection_associations(self) -> list[CollectionAssociation]:
         """
         The relations of the class that the circuit models a template of, whose counts
         are variables of the class circuit.
@@ -846,7 +846,7 @@ class RelationalProbabilisticCircuit:
                 feature_extractor=self.feature_extractor,
                 instances=instances,
                 dataframe_from_parent=None,
-                relations=self.exchangeable_relations,
+                relations=self.collection_associations,
             ),
             part_tables={
                 exchangeable_part: self._part_training_table(
@@ -1045,7 +1045,7 @@ class RelationalProbabilisticCircuit:
         :return: A circuit over all variables implied by the query.
         :raises CircuitNotFittedError: If ``ground`` is called before ``fit``.
         """
-        return self.grounding(grounding_mode).ground(query)
+        return self.grounding(grounding_mode).ground(query=query)
 
     def grounding(
         self, grounding_mode: GroundingMode = GroundingMode.SAMPLED
@@ -1055,4 +1055,6 @@ class RelationalProbabilisticCircuit:
             undetermined.
         :return: What grounds this circuit in the circuit type it was fitted in.
         """
-        return RelationalGrounding(self, grounding_mode)
+        return RelationalGrounding(
+            relational_circuit=self, grounding_mode=grounding_mode
+        )

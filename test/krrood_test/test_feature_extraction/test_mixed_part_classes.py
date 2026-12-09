@@ -19,7 +19,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     SeveralPartClassesError,
     UnknownPartClassError,
 )
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
+from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (

@@ -25,7 +25,7 @@ from krrood.probabilistic_models.exceptions import ShapeMismatchError
 from krrood.probabilistic_models.probabilistic_circuit.relational.template import (
     RelationalDistributionTemplate,
 )
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
+from krrood.parametrization.feature_extraction.collection_association import (
     EmptyPosition,
 )
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
@@ -430,7 +430,7 @@ class PartClassChain:
         """
         :param positions: The variable of the class of the part at every position, at
             least one, in order, each with the classes of the chain and
-            :attr:`~krrood.parametrization.feature_extraction.exchangeable_relation.EmptyPosition.PAST_THE_LAST_PART`
+            :attr:`~krrood.parametrization.feature_extraction.collection_association.EmptyPosition.PAST_THE_LAST_PART`
             as its values.
         :return: The distribution of the chain over the sequences of at most as many
             parts as there are positions, every position past the last part empty.

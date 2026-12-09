@@ -200,7 +200,7 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         ]
         count_names = {
             count_name
-            for relation in self.circuit.exchangeable_relations
+            for relation in self.circuit.collection_associations
             for count_name in relation.count_names + relation.transition_count_names
         }
         return DomainCausalKnowledge(
