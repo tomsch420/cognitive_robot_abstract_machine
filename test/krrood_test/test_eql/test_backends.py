@@ -39,7 +39,7 @@ from krrood.entity_query_language.core.base_expressions import (
 )
 from krrood.entity_query_language.core.variable import Literal
 from krrood.entity_query_language.exceptions import (
-    SelectiveBackendCannotResolveEllipsisMatch,
+    StatedElementsBetweenEllipsesInPattern,
 )
 from krrood.entity_query_language.factories import (
     variable,
@@ -357,28 +357,102 @@ def test_generative_backend_grounds_a_comparison_of_an_attribute_of_the_match_wi
     assert results == []
 
 
-def test_selective_backend_rejects_match_with_ellipsis_attribute():
-    q = a(KRROODPosition)(x=..., y=1.0, z=2.0)
-    with pytest.raises(SelectiveBackendCannotResolveEllipsisMatch):
-        list(q.evaluate(backend=EntityQueryLanguageBackend()))
+def test_selective_backend_reads_an_ellipsis_attribute_as_any_value():
+    kept = [KRROODPosition(x=0.0, y=1.0, z=2.0), KRROODPosition(x=5.0, y=1.0, z=2.0)]
+    domain = [*kept, KRROODPosition(x=0.0, y=3.0, z=2.0)]
+    q = a(KRROODPosition)(x=..., y=1.0, z=2.0).from_(domain=domain)
+    assert list(q.evaluate(backend=EntityQueryLanguageBackend())) == kept
 
 
-def test_selective_backend_rejects_match_with_nested_ellipsis_attribute():
+def test_selective_backend_reads_unstated_fields_left_to_be_drawn_as_any_value():
+    domain = [KRROODPosition(x=0.0, y=1.0, z=2.0), KRROODPosition(x=5.0, y=3.0, z=4.0)]
+    q = a(KRROODPosition)(...).from_(domain=domain)
+    assert list(q.evaluate(backend=EntityQueryLanguageBackend())) == domain
+
+
+def test_selective_backend_reads_a_nested_ellipsis_attribute_as_any_value():
+    orientation = KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0)
+    kept = KRROODPose(
+        position=KRROODPosition(x=7.0, y=1.0, z=2.0), orientation=orientation
+    )
+    dropped = KRROODPose(
+        position=KRROODPosition(x=7.0, y=3.0, z=2.0), orientation=orientation
+    )
     q = a(KRROODPose)(
-        position=a(KRROODPosition)(x=..., y=1.0, z=2.0),
-        orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
+        position=a(KRROODPosition)(x=..., y=1.0, z=2.0), orientation=...
+    ).from_(domain=[kept, dropped])
+    assert list(q.evaluate(backend=EntityQueryLanguageBackend())) == [kept]
+
+
+def test_selective_backend_reads_an_ellipsis_element_as_any_elements_at_its_place():
+    def positions(*, strings: list[str]) -> KRROODPositions:
+        return KRROODPositions(positions=[], some_strings=strings)
+
+    kept = [
+        positions(strings=["a", "c"]),
+        positions(strings=["a", "b", "c"]),
+        positions(strings=["a", "b", "x", "c"]),
+    ]
+    domain = [*kept, positions(strings=["b", "c"]), positions(strings=["a", "b"])]
+    q = a(KRROODPositions)(positions=..., some_strings=["a", ..., "c"]).from_(
+        domain=domain
     )
-    with pytest.raises(SelectiveBackendCannotResolveEllipsisMatch):
-        list(q.evaluate(backend=EntityQueryLanguageBackend()))
+    assert list(q.evaluate(backend=EntityQueryLanguageBackend())) == kept
 
 
-def test_selective_backend_rejects_match_with_ellipsis_element_in_plain_list():
+def positions_at_x_coordinates(*, x_coordinates: list[float]) -> KRROODPositions:
+    """
+    :param x_coordinates: The x coordinate of every position, in order.
+    :return: Positions with these x coordinates and no strings.
+    """
+    return KRROODPositions(
+        positions=[KRROODPosition(x=x, y=0.0, z=0.0) for x in x_coordinates],
+        some_strings=[],
+    )
+
+
+def test_selective_backend_reads_an_ellipsis_after_patterns_as_any_later_elements():
+    kept = [
+        positions_at_x_coordinates(x_coordinates=[1.0]),
+        positions_at_x_coordinates(x_coordinates=[1.0, 2.0, 3.0]),
+    ]
+    domain = [*kept, positions_at_x_coordinates(x_coordinates=[2.0, 1.0])]
     q = a(KRROODPositions)(
-        positions=[KRROODPosition(x=1, y=2, z=3)],
-        some_strings=["a", ..., "c"],
-    )
-    with pytest.raises(SelectiveBackendCannotResolveEllipsisMatch):
-        list(q.evaluate(backend=EntityQueryLanguageBackend()))
+        positions=[a(KRROODPosition)(x=1.0, y=..., z=...), ...], some_strings=...
+    ).from_(domain=domain)
+    assert list(q.evaluate(backend=EntityQueryLanguageBackend())) == kept
+
+
+def test_selective_backend_reads_an_ellipsis_before_patterns_as_any_earlier_elements():
+    kept = [
+        positions_at_x_coordinates(x_coordinates=[3.0]),
+        positions_at_x_coordinates(x_coordinates=[1.0, 2.0, 3.0]),
+    ]
+    domain = [*kept, positions_at_x_coordinates(x_coordinates=[3.0, 1.0])]
+    q = a(KRROODPositions)(
+        positions=[..., a(KRROODPosition)(x=3.0, y=..., z=...)], some_strings=...
+    ).from_(domain=domain)
+    assert list(q.evaluate(backend=EntityQueryLanguageBackend())) == kept
+
+
+def test_selective_backend_needs_room_for_the_patterns_around_an_ellipsis():
+    kept = positions_at_x_coordinates(x_coordinates=[1.0, 1.0])
+    domain = [kept, positions_at_x_coordinates(x_coordinates=[1.0])]
+    q = a(KRROODPositions)(
+        positions=[
+            a(KRROODPosition)(x=1.0, y=..., z=...),
+            ...,
+            a(KRROODPosition)(x=1.0, y=..., z=...),
+        ],
+        some_strings=...,
+    ).from_(domain=domain)
+    assert list(q.evaluate(backend=EntityQueryLanguageBackend())) == [kept]
+
+
+def test_elements_between_two_ellipses_are_rejected():
+    q = a(KRROODPositions)(positions=..., some_strings=[..., "b", ...])
+    with pytest.raises(StatedElementsBetweenEllipsesInPattern):
+        q.resolve()
 
 
 def test_selective_backend_accepts_match_without_ellipsis_attribute():

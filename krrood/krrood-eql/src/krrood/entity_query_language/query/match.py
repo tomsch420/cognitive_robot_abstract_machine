@@ -28,6 +28,7 @@ from typing_extensions import (
     Iterator,
     Iterable,
     Any,
+    Sequence,
 )
 
 import rustworkx as rx
@@ -61,13 +62,14 @@ from krrood.entity_query_language.exceptions import (
     PositionalArgumentsInMatchPattern,
     PatternWithConditionsCopied,
     NoAttributeWithAccessPathName,
+    StatedElementsBetweenEllipsesInPattern,
     UnboundPatternVariable,
 )
 from krrood.entity_query_language.operators.core_logical_operators import (
     AND,
     chained_logic,
 )
-from krrood.entity_query_language.predicate import HasType
+from krrood.entity_query_language.predicate import HasType, Length
 from krrood.entity_query_language.query.quantifiers import An, ResultQuantifier
 from krrood.entity_query_language.query.query import MatchedEntity
 from krrood.entity_query_language.query.query_modifiers import HasQueryModifiers
@@ -521,13 +523,26 @@ class Match(
         :param value: The list or tuple containing elements to be resolved.
         :param parent: The parent match variable associated with the provided key.
         """
-        # handle list like classes by wrapping the index access
+        pattern = SequencePattern(elements=value)
         for index, element in enumerate(value):
+            if element is not ...:
+                continue
+            self._create_attribute_match_and_resolve(
+                parent=parent,
+                attribute_name=key,
+                assigned_value=...,
+                index_access=index,
+            )
+        for index, element in pattern.stated_elements_by_position.items():
             self._create_attribute_match_and_resolve(
                 parent=parent,
                 attribute_name=key,
                 assigned_value=element,
                 index_access=index,
+            )
+        if pattern.leaves_elements_open:
+            self._conditions_.append(
+                pattern.length_condition(sequence=getattr(parent._variable_, key))
             )
 
     def _update_fields_(
@@ -695,8 +710,7 @@ class Match(
         """
         :return: Whether any attribute anywhere in this match's pattern (including nested
             matches, and ``...`` elements inside an otherwise-concrete list/tuple attribute)
-            is left fully unspecified via ``...``, requiring construction rather than search
-            to resolve.
+            is left fully unspecified via ``...``.
         """
         return any(
             self._is_or_contains_ellipsis(value=attribute_match.assigned_value)
@@ -973,6 +987,20 @@ class AttributeMatch(AbstractMatchExpression[T]):
 
         A pattern evaluated before it was nested still restricts the attribute.
         """
+        if self.assigned_value is ...:
+            return
+
+        if (
+            isinstance(self.assigned_value, (list, tuple))
+            and SequencePattern(elements=self.assigned_value).leaves_elements_open
+        ):
+            self._conditions_.extend(
+                SequencePattern(elements=self.assigned_value).conditions(
+                    sequence=self.attribute
+                )
+            )
+            return
+
         if not isinstance(self.assigned_value, AbstractMatchExpression):
             self._conditions_.append(self.attribute == self.assigned_variable)
             return
@@ -1000,7 +1028,7 @@ class AttributeMatch(AbstractMatchExpression[T]):
         """
         if not isinstance(self.assigned_value, MatchAssignedValue):
             return Literal(
-                _name__=self._variable_._name_,
+                _name__=self.attribute._name_,
                 _type_=self._type_,
                 _value_=self.assigned_value,
             )
@@ -1128,3 +1156,71 @@ def construct_graph_and_get_root(
         child_node = construct_graph_and_get_root(child, graph=graph)
         child_node.parent = node
     return node
+
+
+@dataclass(kw_only=True)
+class SequencePattern:
+    """
+    The elements a pattern states for a list or tuple, in which every ``...`` stands for
+    any number of elements, none included, at its place.
+    """
+
+    elements: Sequence
+    """
+    The list or tuple the pattern states.
+    """
+
+    @cached_property
+    def stated_elements_by_position(self) -> dict[int, Any]:
+        """
+        Every element other than ``...``, keyed by its position in a list the pattern
+        matches: counted from the start before the first ``...``, and from the end, as a
+        negative index, after the last one.
+
+        :raises StatedElementsBetweenEllipsesInPattern: If an element lies between two
+            ``...``.
+        """
+        ellipses = [
+            index for index, element in enumerate(self.elements) if element is ...
+        ]
+        if not ellipses:
+            return dict(enumerate(self.elements))
+        if any(
+            element is not ... for element in self.elements[ellipses[0] : ellipses[-1]]
+        ):
+            raise StatedElementsBetweenEllipsesInPattern(elements=self.elements)
+        after_the_last_ellipsis = self.elements[ellipses[-1] + 1 :]
+        return {
+            **dict(enumerate(self.elements[: ellipses[0]])),
+            **{
+                index - len(after_the_last_ellipsis): element
+                for index, element in enumerate(after_the_last_ellipsis)
+            },
+        }
+
+    @property
+    def leaves_elements_open(self) -> bool:
+        """
+        Whether the pattern contains a ``...``.
+        """
+        return any(element is ... for element in self.elements)
+
+    def length_condition(self, *, sequence: CanBehaveLikeAVariable) -> ConditionType:
+        """
+        :param sequence: The list or tuple the pattern constrains.
+        :return: The condition that it has room for every stated element.
+        """
+        return Length(iterable=sequence) >= len(self.stated_elements_by_position)
+
+    def conditions(self, *, sequence: CanBehaveLikeAVariable) -> list[ConditionType]:
+        """
+        :param sequence: The list or tuple the pattern constrains.
+        :return: The conditions that it matches the pattern.
+        """
+        return [
+            self.length_condition(sequence=sequence),
+            *(
+                sequence[position] == element
+                for position, element in self.stated_elements_by_position.items()
+            ),
+        ]

@@ -456,9 +456,9 @@ intervening on several of them together would.
 ### Selective backends and `EntityQueryLanguageGenerativeBackend`
 
 Neither has a notion of a causal graph. Rather than failing the whole query, they
-**warn** (via the `krrood` logger) and treat `cause` exactly like an ordinary
-unspecified field (`...`) -- a selective backend naturally selects nothing (nothing
-equals `cause`'s wrapped `Ellipsis`), and the generative backend enumerates it if the
+**warn** (via the `krrood` logger). A selective backend selects nothing (nothing
+equals `cause`'s wrapped `Ellipsis`), unlike an ordinary unspecified field (`...`), which
+takes any value. The generative backend treats `cause` like `...`: it enumerates it if the
 field is an enum, or raises the same
 {py:class}`~krrood.entity_query_language.exceptions.UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration`
 a bare `...` on a non-enum field already raises. Pass

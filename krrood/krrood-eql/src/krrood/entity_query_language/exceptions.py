@@ -9,7 +9,7 @@ import uuid
 from abc import ABC
 from dataclasses import dataclass, field
 
-from typing_extensions import TYPE_CHECKING, Any, Callable
+from typing_extensions import TYPE_CHECKING, Any, Callable, Sequence
 
 from krrood.exceptions import DataclassException
 
@@ -958,26 +958,28 @@ class GenerativeBackendQueryIsNotUnderspecifiedVariable(DataclassException):
 
 
 @dataclass(kw_only=True)
-class SelectiveBackendCannotResolveEllipsisMatch(DataclassException):
+class StatedElementsBetweenEllipsesInPattern(DataclassException):
     """
-    Exception raised when a match with an ``...`` (Ellipsis) attribute is evaluated with
-    a selective backend.
+    Raised when a list or tuple in a pattern states elements between two ``...``, which
+    stand for any number of elements each, so no position of those elements is known.
     """
 
-    match: Match
+    elements: Sequence
     """
-    The match that has an Ellipsis attribute.
+    The list or tuple the pattern states.
     """
 
     def error_message(self) -> str:
         return (
-            f"{self.match} has an Ellipsis (...) attribute, so it cannot be resolved by a "
-            f"selective backend: selecting only finds existing instances, it cannot fill in an "
-            f"attribute left unspecified."
+            f"The pattern {self.elements} states elements between two '...', so their "
+            f"positions in the list are unknown."
         )
 
     def suggest_correction(self) -> str:
-        return "Evaluate with a GenerativeBackend (or ProbabilisticBackend) instead."
+        return (
+            "State elements only before the first '...' and after the last one, or "
+            "constrain the elements in between with a where condition."
+        )
 
 
 @dataclass(kw_only=True)
