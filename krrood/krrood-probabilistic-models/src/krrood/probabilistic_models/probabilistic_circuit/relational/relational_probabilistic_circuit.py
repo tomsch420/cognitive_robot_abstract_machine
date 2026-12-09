@@ -13,12 +13,9 @@ from __future__ import annotations
 
 import copy
 import itertools
-from abc import ABC, abstractmethod
-from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
-import numpy.typing as npt
 import pandas as pd
 from typing_extensions import TYPE_CHECKING, Any, Callable, Hashable
 
@@ -33,19 +30,12 @@ from krrood.parametrization.feature_extraction.aggregations import (
 )
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.feature_extraction.collection_association import (
-    EmptyPosition,
     CollectionAssociation,
 )
 from krrood.patterns.field_metadata import JSONMetadata
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.query.match import Match
-    from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
-        OpenStructureLimits,
-    )
-    from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
-        LayeredProbabilisticCircuit,
-    )
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
@@ -60,7 +50,6 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     InstanceNotOfClassError,
     MixedCircuitTypesError,
     NoCommonSuperclassError,
-    OpenRelationNotCountedError,
     SeveralPartClassesError,
     UnknownExchangeablePartsError,
     UnknownPartClassError,
@@ -70,9 +59,6 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_gro
     GroundedPartTemplate,
     GroundingMode,
     RelationalGrounding,
-)
-from krrood.probabilistic_models.probabilistic_circuit.relational.markov_chain import (
-    PartClassChain,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
@@ -146,15 +132,45 @@ class RelationalTrainingTables:
     The table of each exchangeable part.
     """
 
+    def without_positions(
+        self, *, circuit: RelationalProbabilisticCircuit
+    ) -> RelationalTrainingTables:
+        """
+        :param circuit: The circuit fitted on the tables.
+        :return: The tables without the columns of the class of the part at every
+            position of the relations of the instances and of their parts.
+        """
+        return RelationalTrainingTables(
+            example_rows=self.example_rows.drop(
+                columns=[position.name for position in circuit.position_variables]
+            ),
+            part_tables={
+                part: replace(
+                    table,
+                    rows=table.rows.drop(
+                        columns=[
+                            position.name
+                            for position in circuit.collection_distribution_templates[
+                                part
+                            ].template_distribution.position_variables
+                        ]
+                    ),
+                )
+                for part, table in self.part_tables.items()
+            },
+        )
+
 
 @dataclass(kw_only=True)
-class CollectionDistributionTemplate(RelationalDistributionTemplate, ABC):
+class CollectionDistributionTemplate(RelationalDistributionTemplate):
     """
     The fitted templates of one collection relation, ordered or not, one per concrete
     class of its parts, with the owner's aggregation statistics of the relation as
-    latent variables, and the distribution of the structures of the relation.
+    latent variables; the owner's class circuit models the relation's structure at its
+    :attr:`positions`.
 
-    The class of a part chooses its template and is never a variable.
+    The class of a part chooses its template and never its position: given the classes
+    of the parts in order, their attributes stay exchangeable.
     """
 
     relation: CollectionAssociation
@@ -167,11 +183,26 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate, ABC):
     The fitted template of every concrete class of the parts of the relation.
     """
 
+    maximum_number_of_parts: int
+    """
+    The most parts any training instance held in the relation.
+    """
+
     latent_variables: list[Variable] = field(default_factory=list)
     """
     Variables shared between the parent and child circuits that are used for
     conditioning but are not part of the final grounded distribution.
     """
+
+    @property
+    def positions(self) -> list[Symbolic]:
+        """
+        The variable of every position of the relation the class circuit models, one
+        more than :attr:`maximum_number_of_parts`, so the last one is always empty.
+        """
+        return self.relation.position_variables(
+            number_of_positions=self.maximum_number_of_parts + 1
+        )
 
     @property
     def template_distribution(self) -> RelationalProbabilisticCircuit:
@@ -208,86 +239,6 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate, ABC):
                 template.class_ for template in self.part_class_templates
             ],
         )
-
-    @abstractmethod
-    def order_log_probabilities(
-        self, *, sequences: Sequence[Sequence[type]]
-    ) -> npt.NDArray[np.float64]:
-        """
-        :param sequences: The concrete class of every part of the relation, in order,
-            for several structures of it.
-        :return: For every structure, the log of the probability of the order of its
-            classes given the number of parts of every class, up to a constant shared
-            by all of them.
-        """
-
-    @abstractmethod
-    def counts_explained_by_order(
-        self, *, part_classes: Sequence[type]
-    ) -> dict[str, int]:
-        """
-        :param part_classes: The concrete class of every part of the relation, in order.
-        :return: The counts of the class circuit, keyed by their names, whose
-            probability :meth:`order_log_probabilities` already gives.
-        """
-
-    @abstractmethod
-    def part_classes_left_open(
-        self,
-        *,
-        class_circuit: GroundableCircuit,
-        limits: OpenStructureLimits,
-        admitted: Callable[[tuple[type, ...]], bool] | None = None,
-    ) -> list[tuple[type, ...]]:
-        """
-        :param class_circuit: The fitted circuit of the owner class, which models the
-            counts of the relation.
-        :param limits: How many structures to give.
-        :param admitted: Whether a structure, given by the classes of its parts in
-            order, may be given at all; every structure may if ``None``.
-        :return: The classes of the parts of the most probable admitted structures the
-            relation may have, most probable first, as many as the limits allow.
-        """
-
-    def counts_in_support(
-        self, *, class_circuit: GroundableCircuit
-    ) -> set[tuple[int, ...]]:
-        """
-        :param class_circuit: The fitted circuit of the owner class, which models the
-            counts of the relation.
-        :return: The numbers of parts of every counted class, in the order of the
-            relation's counted part classes, that the class circuit's support allows.
-        :raises OpenRelationNotCountedError: If the class circuit does not model the
-            counts of the relation.
-        """
-        if not self.relation.counted_part_classes:
-            raise OpenRelationNotCountedError(
-                relation_name=self.relation.wrapped_field.name
-            )
-        count_variables = self.count_variables(class_circuit=class_circuit)
-        return {
-            counts
-            for simple_event in class_circuit.marginal(
-                count_variables
-            ).support.simple_sets
-            for counts in itertools.product(
-                *(
-                    list(simple_event[variable].contained_integers())
-                    for variable in count_variables
-                )
-            )
-        }
-
-    def count_variables(self, *, class_circuit: GroundableCircuit) -> list[Variable]:
-        """
-        :param class_circuit: The fitted circuit of the owner class.
-        :return: The variables of the counts of the relation's counted part classes, in
-            their order.
-        """
-        return [
-            class_circuit.get_variable_by_name(name)
-            for name in self.relation.count_names
-        ]
 
     def aggregation_statistic_values(self, *, instance: Any) -> dict[Variable, Any]:
         """
@@ -369,227 +320,6 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate, ABC):
         )
 
 
-@dataclass(kw_only=True)
-class UnorderedDistributionTemplate(CollectionDistributionTemplate):
-    """
-    The fitted templates of an unordered relation, such as a set, whose structure is the
-    number of parts of every class, as the class circuit models it.
-    """
-
-    def order_log_probabilities(
-        self, *, sequences: Sequence[Sequence[type]]
-    ) -> npt.NDArray[np.float64]:
-        """
-        The parts of a set have no order, so every structure has its one order with
-        certainty.
-        """
-        return np.zeros(len(sequences))
-
-    def counts_explained_by_order(
-        self, *, part_classes: Sequence[type]
-    ) -> dict[str, int]:
-        return {}
-
-    def part_classes_left_open(
-        self,
-        *,
-        class_circuit: GroundableCircuit,
-        limits: OpenStructureLimits,
-        admitted: Callable[[tuple[type, ...]], bool] | None = None,
-    ) -> list[tuple[type, ...]]:
-        """
-        The structures are the numbers of parts of every class the class circuit gives a
-        probability.
-
-        :raises OpenRelationNotCountedError: If the class circuit does not model the
-            counts of the relation.
-        """
-        count_variables = self.count_variables(class_circuit=class_circuit)
-        log_probabilities = {
-            counts: class_circuit.marginal_log_likelihood(
-                point=dict(zip(count_variables, counts))
-            )
-            for counts in self.counts_in_support(class_circuit=class_circuit)
-            if limits.allows_number_of_parts(number_of_parts=sum(counts))
-            and (
-                admitted is None or admitted(self.part_classes_of_counts(counts=counts))
-            )
-        }
-        most_probable_first = sorted(
-            log_probabilities, key=log_probabilities.get, reverse=True
-        )
-        probabilities = np.exp(
-            [log_probabilities[counts] for counts in most_probable_first]
-        )
-        if not probabilities.sum() > 0.0:
-            return []
-        kept = limits.most_probable_kept(
-            probabilities=probabilities / probabilities.sum()
-        )
-        return [
-            self.part_classes_of_counts(counts=counts)
-            for counts in most_probable_first[:kept]
-        ]
-
-    def part_classes_of_counts(self, *, counts: tuple[int, ...]) -> tuple[type, ...]:
-        """
-        :param counts: The number of parts of every counted part class, in the order of
-            the relation's counted part classes.
-        :return: The class of every part, those of one class next to each other.
-        """
-        return tuple(
-            part_class
-            for part_class, count in zip(self.relation.counted_part_classes, counts)
-            for _ in range(count)
-        )
-
-
-@dataclass(kw_only=True)
-class OrderedDistributionTemplate(CollectionDistributionTemplate):
-    """
-    The fitted templates of an ordered relation, such as a list, with a chain over the
-    concrete classes of its parts that gives the probability of every order of them.
-
-    Given the classes of the parts in order, their attributes stay exchangeable: the
-    template of a part depends on its class, never on its position.
-    """
-
-    part_class_chain: PartClassChain
-    """
-    The chain over the classes of the parts, fitted on their order in every training
-    instance.
-    """
-
-    def order_log_probabilities(
-        self, *, sequences: Sequence[Sequence[type]]
-    ) -> npt.NDArray[np.float64]:
-        """
-        The probability of a structure is that of its sequence under the circuit of
-        :attr:`part_class_chain`; a sequence of a class the chain does not know is
-        impossible.
-        """
-        if not sequences:
-            return np.zeros(0)
-        number_of_positions = max(len(sequence) for sequence in sequences) + 1
-        positions = self.relation.position_variables(
-            number_of_positions=number_of_positions
-        )
-        circuit = self.part_class_chain.to_circuit(positions=positions)
-        known = [
-            all(part_class in self.relation.part_classes for part_class in sequence)
-            for sequence in sequences
-        ]
-        log_probabilities = np.full(len(sequences), -np.inf)
-        if not any(known):
-            return log_probabilities
-        known_values = [
-            self.relation.position_values(part_classes=sequence, positions=positions)
-            for sequence, is_known in zip(sequences, known)
-            if is_known
-        ]
-        log_probabilities[known] = circuit.log_likelihood(
-            events=np.array(
-                [
-                    [hash(values[variable]) for variable in circuit.variables]
-                    for values in known_values
-                ],
-                dtype=float,
-            )
-        )
-        return log_probabilities
-
-    def counts_explained_by_order(
-        self, *, part_classes: Sequence[type]
-    ) -> dict[str, int]:
-        """
-        The order gives the number of parts of every class and of every succession of
-        classes.
-        """
-        return {
-            **self.relation.counts_of_part_classes(part_classes=part_classes),
-            **self.relation.transition_counts_of_part_classes(
-                part_classes=part_classes
-            ),
-        }
-
-    def part_classes_left_open(
-        self,
-        *,
-        class_circuit: GroundableCircuit,
-        limits: OpenStructureLimits,
-        admitted: Callable[[tuple[type, ...]], bool] | None = None,
-    ) -> list[tuple[type, ...]]:
-        """
-        The structures are the sequences the circuit of :attr:`part_class_chain` gives a
-        probability, whose counts of every class the class circuit allows if it models
-        them.
-        """
-        maximum_number_of_parts = (
-            self.part_class_chain.maximum_number_of_parts
-            if limits.maximum_number_of_parts is None
-            else limits.maximum_number_of_parts
-        )
-        positions = self.relation.position_variables(
-            number_of_positions=maximum_number_of_parts + 1
-        )
-        circuit = self.part_class_chain.to_circuit(positions=positions)
-        sequences = [
-            sequence
-            for sequence in self.sequences_in_support(
-                circuit=circuit, positions=positions
-            )
-            if limits.allows_number_of_parts(number_of_parts=len(sequence))
-            and (admitted is None or admitted(sequence))
-        ]
-        if not sequences:
-            return []
-        probabilities = np.exp(self.order_log_probabilities(sequences=sequences))
-        order = np.argsort(-probabilities, kind="stable")
-        kept = limits.most_probable_kept(
-            probabilities=probabilities[order] / probabilities.sum()
-        )
-        most_probable = [sequences[index] for index in order[:kept]]
-        if not self.relation.counted_part_classes:
-            return most_probable
-        counts_in_support = self.counts_in_support(class_circuit=class_circuit)
-        return [
-            sequence
-            for sequence in most_probable
-            if tuple(
-                sequence.count(part_class)
-                for part_class in self.relation.counted_part_classes
-            )
-            in counts_in_support
-        ]
-
-    @staticmethod
-    def sequences_in_support(
-        *, circuit: LayeredProbabilisticCircuit, positions: Sequence[Symbolic]
-    ) -> list[tuple[type, ...]]:
-        """
-        :param circuit: The circuit of a chain over positions.
-        :param positions: The variables of the circuit, in the order of their positions.
-        :return: Every sequence of classes the circuit gives a probability, each up to
-            its first empty position.
-        """
-        sequences = {
-            tuple(
-                itertools.takewhile(
-                    lambda value: value is not EmptyPosition.PAST_THE_LAST_PART,
-                    values,
-                )
-            )
-            for simple_event in circuit.support.simple_sets
-            for values in itertools.product(
-                *(
-                    [element.element for element in simple_event[variable].simple_sets]
-                    for variable in positions
-                )
-            )
-        }
-        return sorted(sequences, key=lambda sequence: (len(sequence), str(sequence)))
-
-
 @dataclass
 class RelationalProbabilisticCircuit:
     """
@@ -659,6 +389,18 @@ class RelationalProbabilisticCircuit:
     """
 
     @property
+    def position_variables(self) -> list[Symbolic]:
+        """
+        The variables of the class circuit of the class of the part at every position of
+        every relation, which make up the structure of an instance.
+        """
+        return [
+            position
+            for template in self.collection_distribution_templates.values()
+            for position in template.positions
+        ]
+
+    @property
     def collection_associations(self) -> list[CollectionAssociation]:
         """
         The relations of the class that the circuit models a template of, whose counts
@@ -686,7 +428,8 @@ class RelationalProbabilisticCircuit:
         :param dataframe_from_parent: Pre-built dataframe from a parent fit call, or
             ``None``.
         :param relations: The collection relations of the instances, whose counts of
-            part classes and of successions of them are each a column of their own.
+            part classes and of successions of them, and the class of the part at every
+            position, are each a column of their own.
         :return: A preprocessed, column-sorted dataframe ready for JPT training.
         """
         if dataframe_from_parent is not None:
@@ -694,18 +437,24 @@ class RelationalProbabilisticCircuit:
         dataframe = feature_extractor.create_dataframe(instances=instances)
         dataframe = feature_extractor.preprocess_dataframe(df=dataframe)
         for relation in relations:
-            counts = pd.DataFrame(
+            positions = relation.positions_in(instances=instances)
+            structure = pd.DataFrame(
                 [
                     {
                         **relation.counts_in(instance=instance),
                         **relation.transition_counts_in(instance=instance),
+                        **relation.position_columns_in(
+                            instance=instance, positions=positions
+                        ),
                     }
                     for instance in instances
                 ],
                 index=dataframe.index,
-                columns=relation.count_names + relation.transition_count_names,
+                columns=relation.count_names
+                + relation.transition_count_names
+                + [position.name for position in positions],
             )
-            dataframe = pd.concat([dataframe, counts], axis=1)
+            dataframe = pd.concat([dataframe, structure], axis=1)
         return dataframe.sort_index(axis=1)
 
     def _build_child_joint_dataframe(
@@ -734,9 +483,22 @@ class RelationalProbabilisticCircuit:
         :param child_feature_extractor: Feature extractor built from the child
             instances.
         :param child_relations: The collection relations of the child instances, whose
-            counts of part classes and of successions of them are columns of their own.
+            counts of part classes and of successions of them, and the class of the part
+            at every position, are columns of their own.
         :return: A dataframe with one row per child object across all instances.
         """
+        child_positions = {
+            child_relation.wrapped_field.name: child_relation.positions_in(
+                instances=[
+                    child
+                    for instance in instances
+                    for child in relation.parts_of_class_in(
+                        instance=instance, part_class=part_class
+                    )
+                ]
+            )
+            for child_relation in child_relations
+        }
         rows = []
         for instance in instances:
             feature_vector = self.feature_extractor.apply_mapping(instance=instance)
@@ -752,6 +514,12 @@ class RelationalProbabilisticCircuit:
                     for count in (
                         *child_relation.counts_in(instance=child).values(),
                         *child_relation.transition_counts_in(instance=child).values(),
+                        *child_relation.position_columns_in(
+                            instance=child,
+                            positions=child_positions[
+                                child_relation.wrapped_field.name
+                            ],
+                        ).values(),
                     )
                 ]
                 rows.append(aggregation_row + child_features + child_counts)
@@ -768,6 +536,10 @@ class RelationalProbabilisticCircuit:
             for child_relation in child_relations
             for name in child_relation.count_names
             + child_relation.transition_count_names
+            + [
+                position.name
+                for position in child_positions[child_relation.wrapped_field.name]
+            ]
         ]
         return pd.DataFrame(columns=aggregation_names + child_column_names, data=rows)
 
@@ -868,9 +640,7 @@ class RelationalProbabilisticCircuit:
         Fit a :class:`CollectionDistributionTemplate` for one exchangeable part: one
         :class:`RelationalProbabilisticCircuit` per concrete class of its parts, on
         their attributes and the parent's aggregation statistics, which are the latent
-        variables all of them share. An ordered relation gets an
-        :class:`OrderedDistributionTemplate`, which also learns the order of the
-        classes.
+        variables all of them share.
 
         :param relation: The relation whose parts are used to fit the template.
         :param instances: Training instances whose children are used to fit the
@@ -915,23 +685,11 @@ class RelationalProbabilisticCircuit:
                     part_circuit_type,
                 )
             part_class_templates.append(part_class_template)
-        if not relation.is_ordered:
-            return UnorderedDistributionTemplate(
-                relation=relation,
-                part_class_templates=part_class_templates,
-                latent_variables=latent_variables,
-            )
-        return OrderedDistributionTemplate(
+        return CollectionDistributionTemplate(
             relation=relation,
             part_class_templates=part_class_templates,
             latent_variables=latent_variables,
-            part_class_chain=PartClassChain.from_sequences(
-                sequences=[
-                    relation.part_classes_in(instance=instance)
-                    for instance in instances
-                ],
-                part_classes=relation.part_classes,
-            ),
+            maximum_number_of_parts=len(relation.positions_in(instances=instances)) - 1,
         )
 
     @staticmethod
@@ -987,7 +745,19 @@ class RelationalProbabilisticCircuit:
             dataframe_from_parent=dataframe_from_parent,
             relations=relations,
         )
-        variables = infer_variables_from_dataframe(class_dataframe)
+        positions = {
+            position.name: position
+            for relation in relations
+            for position in relation.positions_in(instances=instances)
+        }
+        variables = [
+            (
+                replace(inferred, variable=positions[inferred.variable.name])
+                if inferred.variable.name in positions
+                else inferred
+            )
+            for inferred in infer_variables_from_dataframe(class_dataframe)
+        ]
         self.class_probabilistic_circuit = self.learning_method.fit(
             class_dataframe, variables
         )

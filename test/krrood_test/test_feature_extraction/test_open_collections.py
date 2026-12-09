@@ -1,7 +1,6 @@
 """
 Relations a query leaves open with ``...``, weighed into a distribution over the
-structures the relational circuit gives a probability: counts of part classes for a set,
-sequences of part classes for a list.
+structures the class circuit of the relational circuit gives a probability.
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ import pytest
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import Match
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
+    NoPossibleStructureError,
     OpenRelationNotGroundableError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
@@ -22,8 +22,11 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
     RelationalProbabilisticCircuit,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+    StructureDistribution,
     StructureGrounding,
 )
+
+from .class_circuit_structures import ClassCircuitStructures
 
 from ..dataset.ordered_and_unordered_parts import (
     Dessert,
@@ -78,6 +81,45 @@ def part_classes(structure: Match, *, relation_name: str) -> list[type]:
     return [part._type_ for part in structure._kwargs_[relation_name]]
 
 
+def queries(structures: StructureDistribution) -> list[Match]:
+    """
+    :return: The query of every structure of the distribution, most probable first.
+    """
+    return [structure.query for structure in structures.most_probable_structures()]
+
+
+def probabilities(
+    structures: StructureDistribution, *, relation_name: str
+) -> dict[tuple[type, ...], float]:
+    """
+    :return: The probability of every structure of the distribution, keyed by the
+        classes of the parts of the relation.
+    """
+    return {
+        tuple(structure.part_classes[relation_name]): float(
+            np.exp(structure.log_weight)
+        )
+        for structure in structures.most_probable_structures()
+    }
+
+
+def expected_probabilities(
+    circuit: RelationalProbabilisticCircuit,
+    structures: StructureDistribution,
+    *,
+    relation_name: str,
+) -> dict[tuple[type, ...], float]:
+    """
+    :return: The probability the class circuit gives every structure of the
+        distribution, given that one of them holds.
+    """
+    sequences = list(probabilities(structures, relation_name=relation_name))
+    expected = ClassCircuitStructures(circuit=circuit).probabilities(
+        structures=[{relation_name: list(sequence)} for sequence in sequences]
+    )
+    return dict(zip(sequences, expected))
+
+
 # %% a set relation left open
 
 
@@ -96,28 +138,18 @@ def test_an_open_set_relation_allows_the_counts_of_the_training_instances(
             part_classes(structure, relation_name="garnishes").count(Herb),
             part_classes(structure, relation_name="garnishes").count(Flower),
         )
-        for structure in plate_structures.structures
+        for structure in queries(plate_structures)
     }
     assert structure_counts == seen_counts
 
 
-def test_the_structures_of_an_open_relation_weigh_by_their_counts(
+def test_the_structures_of_an_open_relation_weigh_by_the_class_circuit(
     plate_structures, plate_circuit
 ):
-    grounding = StructureGrounding(relational_circuit=plate_circuit)
-    relation = plate_circuit.collection_distribution_templates["garnishes"].relation
-    count_probabilities = np.exp(
-        [
-            grounding.counts_log_probability(
-                counts=relation.counts_of_part_classes(
-                    part_classes=part_classes(structure, relation_name="garnishes")
-                )
-            )
-            for structure in plate_structures.structures
-        ]
-    )
-    assert plate_structures.probabilities == pytest.approx(
-        count_probabilities / count_probabilities.sum()
+    assert probabilities(plate_structures, relation_name="garnishes") == pytest.approx(
+        expected_probabilities(
+            plate_circuit, plate_structures, relation_name="garnishes"
+        )
     )
 
 
@@ -132,10 +164,10 @@ def test_the_limits_keep_the_structures_of_an_allowed_number_of_parts(
     ).ground(query=a(Plate)())
     assert {
         tuple(part_classes(structure, relation_name="garnishes"))
-        for structure in structures.structures
+        for structure in queries(structures)
     } == {
         tuple(part_classes(structure, relation_name="garnishes"))
-        for structure in plate_structures.structures
+        for structure in queries(plate_structures)
         if len(part_classes(structure, relation_name="garnishes")) == 1
     }
 
@@ -143,7 +175,7 @@ def test_the_limits_keep_the_structures_of_an_allowed_number_of_parts(
 def test_the_parts_of_an_open_relation_state_no_fields(plate_structures):
     flower = next(
         part
-        for structure in plate_structures.structures
+        for structure in queries(plate_structures)
         for part in structure._kwargs_["garnishes"]
         if part._type_ is Flower
     )
@@ -153,10 +185,10 @@ def test_the_parts_of_an_open_relation_state_no_fields(plate_structures):
 # %% a list relation left open
 
 
-def test_an_open_list_relation_allows_the_orders_its_chain_gives(menu_structures):
+def test_an_open_list_relation_allows_the_orders_seen(menu_structures):
     assert {
         tuple(part_classes(structure, relation_name="courses"))
-        for structure in menu_structures.structures
+        for structure in queries(menu_structures)
     } == {
         (MainCourse,),
         (Starter, MainCourse),
@@ -165,98 +197,61 @@ def test_an_open_list_relation_allows_the_orders_its_chain_gives(menu_structures
     }
 
 
-def test_the_orders_of_an_open_list_relation_weigh_by_the_chain(
+def test_the_orders_of_an_open_list_relation_weigh_by_the_class_circuit(
     menu_structures, menu_circuit
 ):
-    order_probabilities = np.exp(
-        menu_circuit.collection_distribution_templates[
-            "courses"
-        ].order_log_probabilities(
-            sequences=[
-                part_classes(structure, relation_name="courses")
-                for structure in menu_structures.structures
-            ]
-        )
-    )
-    assert menu_structures.probabilities == pytest.approx(
-        order_probabilities / order_probabilities.sum()
+    assert probabilities(menu_structures, relation_name="courses") == pytest.approx(
+        expected_probabilities(menu_circuit, menu_structures, relation_name="courses")
     )
 
 
-def test_the_limits_keep_the_most_probable_orders(menu_circuit, menu_structures):
+def test_the_limits_keep_the_most_probable_orders_by_their_number(
+    menu_circuit, menu_structures
+):
+    limits = OpenStructureLimits(maximum_number_of_structures=2)
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(
+        query=a(Menu)()
+    )
+    assert [
+        structure.part_classes["courses"]
+        for structure in structures.most_probable_structures(limits=limits)
+    ] == [
+        structure.part_classes["courses"]
+        for structure in menu_structures.most_probable_structures()
+    ][:2]
+
+
+def test_the_most_probable_orders_come_first(menu_structures):
+    log_weights = [
+        structure.log_weight for structure in menu_structures.most_probable_structures()
+    ]
+    assert log_weights == sorted(log_weights, reverse=True)
+
+
+def test_the_limits_keep_the_orders_of_an_allowed_number_of_parts(
+    menu_circuit, menu_structures
+):
     structures = StructureGrounding(
         relational_circuit=menu_circuit,
-        open_structure_limits=OpenStructureLimits(maximum_number_of_structures=2),
+        open_structure_limits=OpenStructureLimits(
+            minimum_number_of_parts=2, maximum_number_of_parts=2
+        ),
     ).ground(query=a(Menu)())
-    most_probable_first = np.argsort(-menu_structures.probabilities, kind="stable")
-    assert [
-        part_classes(structure, relation_name="courses")
-        for structure in structures.structures
-    ] == [
-        part_classes(menu_structures.structures[index], relation_name="courses")
-        for index in most_probable_first[:2]
-    ]
+    assert set(probabilities(structures, relation_name="courses")) == {
+        courses
+        for courses in probabilities(menu_structures, relation_name="courses")
+        if len(courses) == 2
+    }
 
 
-# %% the orders of an open list relation
-
-
-@pytest.fixture
-def courses_template(menu_circuit):
-    return menu_circuit.collection_distribution_templates["courses"]
-
-
-def test_the_open_orders_come_most_probable_first(menu_circuit, courses_template):
-    sequences = courses_template.part_classes_left_open(
-        class_circuit=menu_circuit.class_probabilistic_circuit,
-        limits=OpenStructureLimits(
-            minimum_remaining_probability=0.0, maximum_number_of_structures=10
-        ),
-    )
-    log_probabilities = courses_template.order_log_probabilities(sequences=sequences)
-    assert len(sequences) == 4
-    assert list(log_probabilities) == sorted(log_probabilities, reverse=True)
-
-
-def test_the_open_orders_have_an_allowed_number_of_parts(
-    menu_circuit, courses_template
-):
-    every_sequence = courses_template.part_classes_left_open(
-        class_circuit=menu_circuit.class_probabilistic_circuit,
-        limits=OpenStructureLimits(
-            minimum_remaining_probability=0.0, maximum_number_of_structures=10
-        ),
-    )
-    assert courses_template.part_classes_left_open(
-        class_circuit=menu_circuit.class_probabilistic_circuit,
-        limits=OpenStructureLimits(
-            minimum_remaining_probability=0.0,
-            maximum_number_of_structures=10,
-            minimum_number_of_parts=2,
-            maximum_number_of_parts=2,
-        ),
-    ) == [sequence for sequence in every_sequence if len(sequence) == 2]
-
-
-def test_no_open_order_has_parts_when_none_is_allowed(menu_circuit, courses_template):
-    assert (
-        courses_template.part_classes_left_open(
-            class_circuit=menu_circuit.class_probabilistic_circuit,
-            limits=OpenStructureLimits(
+def test_no_order_is_possible_when_no_number_of_parts_is_allowed(menu_circuit):
+    with pytest.raises(NoPossibleStructureError):
+        StructureGrounding(
+            relational_circuit=menu_circuit,
+            open_structure_limits=OpenStructureLimits(
                 minimum_number_of_parts=1, maximum_number_of_parts=0
             ),
-        )
-        == []
-    )
-
-
-def test_the_only_open_order_without_parts_is_the_empty_one(
-    menu_circuit, courses_template
-):
-    assert courses_template.part_classes_left_open(
-        class_circuit=menu_circuit.class_probabilistic_circuit,
-        limits=OpenStructureLimits(maximum_number_of_parts=0),
-    ) == ([()] if courses_template.part_class_chain.empty_probability > 0.0 else [])
+        ).ground(query=a(Menu)())
 
 
 # %% an open relation outside a structure grounding

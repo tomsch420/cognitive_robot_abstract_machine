@@ -518,29 +518,26 @@ class StructureParameterModelsMissingError(ProbabilisticModelException):
 
 
 @dataclass(kw_only=True)
-class OpenRelationNotCountedError(ProbabilisticModelException):
+class StructureOfNoAlternativeError(ProbabilisticModelException):
     """
-    Raised when a query leaves a relation open whose counts of parts the class circuit
-    does not model, so it gives no structures for it.
+    Raised when a structure of a :class:`StructureDistribution` is one of none of the
+    alternatives of its query.
     """
 
-    relation_name: str
+    part_classes: dict[str, list[type]]
     """
-    The name of the relation left open.
+    The class of every part of every relation of the structure, in order, keyed by the
+    name of the relation.
     """
 
     def error_message(self) -> str:
         return (
-            f"The relation {self.relation_name} is left open, but the class circuit "
-            f"does not model the counts of its parts."
+            f"The structure {self.part_classes} is one of none of the alternatives of "
+            f"its query."
         )
 
     def suggest_correction(self) -> str:
-        return (
-            "Give the relation its parts, or alternatives of them with `or_`, or fit "
-            "the circuit on an owner class that declares no aggregation statistics of "
-            "the relation, so its counts are modelled."
-        )
+        return "Draw structures only from the distribution of the query they belong to."
 
 
 @dataclass(kw_only=True)

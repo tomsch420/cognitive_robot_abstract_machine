@@ -41,8 +41,11 @@ from krrood.parametrization.trials.records import InformedField
 from krrood.parametrization.trials.structure_campaigns import StructureThenParameters
 from krrood_compute_resources.exceptions import NotEnoughMemoryForWorkers
 from krrood_compute_resources.workers import WorkerPool
-from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
-    OpenStructureLimits,
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+    RelationalProbabilisticCircuit,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+    StructureGrounding,
 )
 from ..dataset.throwing_trials import (
     CatchStructureSpace,
@@ -840,25 +843,27 @@ def test_every_kind_of_step_gets_a_template_of_its_own(model_with_steps):
     }
 
 
+def orders_of_steps(circuit: RelationalProbabilisticCircuit) -> set[tuple[type, ...]]:
+    """
+    :return: The order of the kinds of steps of every structure of a throw the circuit
+        gives a probability.
+    """
+    return {
+        tuple(structure.part_classes[steps_field_name()])
+        for structure in StructureGrounding(relational_circuit=circuit)
+        .ground(query=a(ThrowWithSteps)())
+        .most_probable_structures()
+    }
+
+
 def test_the_model_learns_the_order_of_the_steps(model_with_steps):
     template = model_with_steps.circuit.collection_distribution_templates[
         steps_field_name()
     ]
     assert template.relation.is_ordered
-    chain = template.part_class_chain
-    transition = {
-        (transition.predecessor_class, transition.successor_class): (
-            transition.probability
-        )
-        for transition in chain.transitions
+    assert orders_of_steps(model_with_steps.circuit) == {
+        tuple(type(step) for step in trial.steps) for trial in model_with_steps.trials
     }
-    first_part = {
-        first_part.part_class: first_part.probability
-        for first_part in chain.first_part_probabilities
-    }
-    assert transition[WindUp, Release] == pytest.approx(0.5)
-    assert transition[Release, WindUp] == pytest.approx(1 / 3)
-    assert first_part[WindUp] == pytest.approx(1 / 3)
 
 
 def test_the_counts_of_the_steps_are_decided_with_the_parameters(model_with_steps):
@@ -895,19 +900,13 @@ def test_throws_that_wind_up_succeed_more_often(model_with_steps):
 
 
 def test_the_model_of_the_successes_holds_only_successful_orders(model_with_steps):
-    template = model_with_steps.circuit_of_successes.collection_distribution_templates[
-        steps_field_name()
-    ]
     successful_orders = {
         tuple(type(step) for step in trial.steps)
         for trial in model_with_steps.trials
         if trial.succeeded
     }
     assert successful_orders == {(WindUp, Release)}
-    assert template.part_classes_left_open(
-        class_circuit=model_with_steps.circuit_of_successes.class_probabilistic_circuit,
-        limits=OpenStructureLimits(),
-    ) == [(WindUp, Release)]
+    assert orders_of_steps(model_with_steps.circuit_of_successes) == successful_orders
 
 
 def test_a_model_of_no_successes_has_no_model_of_the_successes(
@@ -1019,13 +1018,7 @@ def test_an_open_list_of_steps_is_no_longer_than_the_steps_of_any_trial(
     explored_throws,
 ):
     circuit = ModelOfThrowsWithSteps(trials=explored_throws).circuit
-    sequences = circuit.collection_distribution_templates[
-        "steps"
-    ].part_classes_left_open(
-        class_circuit=circuit.class_probabilistic_circuit,
-        limits=OpenStructureLimits(),
-    )
-    assert max(len(sequence) for sequence in sequences) == max(
+    assert max(len(order) for order in orders_of_steps(circuit)) == max(
         len(trial.steps) for trial in explored_throws
     )
 

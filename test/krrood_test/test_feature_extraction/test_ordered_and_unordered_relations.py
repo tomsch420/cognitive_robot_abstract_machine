@@ -1,6 +1,7 @@
 """
 The declared collection type of a relation decides whether the order of its parts is
-learned: a list or a tuple is ordered, a set is not.
+learned: a list or a tuple is ordered, a set is not; the class circuit learns the class
+of the part at every position.
 """
 
 from __future__ import annotations
@@ -14,11 +15,17 @@ from sqlalchemy import select
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a
 from krrood.ormatic.data_access_objects.helper import to_dao
-from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
-    OrderedDistributionTemplate,
-    RelationalProbabilisticCircuit,
-    UnorderedDistributionTemplate,
+from krrood.parametrization.feature_extraction.collection_association import (
+    EmptyPosition,
 )
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+    CollectionDistributionTemplate,
+    RelationalProbabilisticCircuit,
+)
+from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.random_events.product_algebra import SimpleEvent
+
+from .class_circuit_structures import ClassCircuitStructures
 
 from ..dataset.ordered_and_unordered_parts import (
     Dessert,
@@ -57,7 +64,7 @@ def plate_circuit(kitchen: Kitchen) -> RelationalProbabilisticCircuit:
 
 
 @pytest.fixture
-def courses_template(menu_circuit) -> OrderedDistributionTemplate:
+def courses_template(menu_circuit) -> CollectionDistributionTemplate:
     return menu_circuit.collection_distribution_templates["courses"]
 
 
@@ -66,13 +73,11 @@ def courses_template(menu_circuit) -> OrderedDistributionTemplate:
 
 def test_a_list_relation_is_ordered(courses_template):
     assert courses_template.relation.is_ordered
-    assert isinstance(courses_template, OrderedDistributionTemplate)
 
 
 def test_a_set_relation_is_unordered(plate_circuit):
     template = plate_circuit.collection_distribution_templates["garnishes"]
     assert not template.relation.is_ordered
-    assert isinstance(template, UnorderedDistributionTemplate)
 
 
 def test_the_parts_of_a_set_relation_get_a_template_per_class(plate_circuit):
@@ -83,148 +88,43 @@ def test_the_parts_of_a_set_relation_get_a_template_per_class(plate_circuit):
     } == {Herb, Flower}
 
 
-# %% the chain over the classes of the parts
+# %% the class of the part at every position
 
 
-def chain_probabilities(
-    template: OrderedDistributionTemplate,
-    *,
-    sequences: list[list[type]],
-    number_of_positions: int,
-) -> np.ndarray:
-    """
-    :return: The probability the circuit of the chain over that many positions gives
-        every sequence.
-    """
-    positions = template.relation.position_variables(
-        number_of_positions=number_of_positions
-    )
-    circuit = template.part_class_chain.to_circuit(positions=positions)
-    values_of_sequences = [
-        template.relation.position_values(part_classes=sequence, positions=positions)
-        for sequence in sequences
-    ]
-    return np.exp(
-        circuit.log_likelihood(
-            events=np.array(
-                [
-                    [hash(values[variable]) for variable in circuit.variables]
-                    for values in values_of_sequences
-                ],
-                dtype=float,
-            )
-        )
-    )
-
-
-def test_the_chain_learns_which_class_comes_first(courses_template, menus):
-    first_part = {
-        first_part.part_class: first_part.probability
-        for first_part in courses_template.part_class_chain.first_part_probabilities
-    }
-    starts_with_starter = np.mean([type(menu.courses[0]) is Starter for menu in menus])
-    assert first_part[Starter] == starts_with_starter
-    assert first_part[MainCourse] == pytest.approx(1 - starts_with_starter)
-    assert first_part[Dessert] == 0.0
-
-
-def test_the_chain_learns_which_class_follows_which(courses_template):
-    transition = {
-        (transition.predecessor_class, transition.successor_class): (
-            transition.probability
-        )
-        for transition in courses_template.part_class_chain.transitions
-    }
-    assert transition[Starter, MainCourse] == 1.0
-    assert transition[MainCourse, Starter] == 0.0
-
-
-def test_the_chain_learns_where_a_sequence_ends(courses_template, menus):
-    last_part = {
-        last_part.part_class: last_part.probability
-        for last_part in courses_template.part_class_chain.last_part_probabilities
-    }
-    without_dessert = np.mean([type(menu.courses[-1]) is MainCourse for menu in menus])
-    assert last_part[MainCourse] == pytest.approx(without_dessert)
-    assert last_part[Dessert] == 1.0
-    assert last_part[Starter] == 0.0
-
-
-def test_the_chain_learns_the_most_parts_of_a_training_instance(
-    courses_template, menus
+def test_the_class_circuit_has_a_position_more_than_the_most_parts_seen(
+    menu_circuit, courses_template, menus
 ):
-    assert courses_template.part_class_chain.maximum_number_of_parts == max(
+    names = {
+        variable.name for variable in menu_circuit.class_probabilistic_circuit.variables
+    }
+    assert courses_template.maximum_number_of_parts == max(
         len(menu.courses) for menu in menus
     )
+    assert (
+        len(courses_template.positions) == courses_template.maximum_number_of_parts + 1
+    )
+    assert {position.name for position in courses_template.positions} <= names
 
 
-def test_the_circuit_of_the_chain_gives_the_orders_seen_all_probability(
-    courses_template,
-):
-    orders = [
-        [MainCourse],
-        [Starter, MainCourse],
-        [MainCourse, Dessert],
-        [Starter, MainCourse, Dessert],
-    ]
-    assert chain_probabilities(
-        courses_template, sequences=orders, number_of_positions=4
-    ).sum() == pytest.approx(1.0)
-
-
-def test_the_circuit_of_the_chain_gives_an_order_never_seen_no_probability(
-    courses_template,
-):
-    assert list(
-        chain_probabilities(
-            courses_template,
-            sequences=[[Dessert, MainCourse], []],
-            number_of_positions=4,
+def test_the_last_position_is_always_empty(menu_circuit, courses_template):
+    last = courses_template.positions[-1]
+    empty = SimpleEvent.from_data(
+        {last: last.make_value(value=[EmptyPosition.PAST_THE_LAST_PART])}
+    ).as_composite_set()
+    assert menu_circuit.class_probabilistic_circuit.probability(
+        empty.fill_missing_variables_pure(
+            variables=menu_circuit.class_probabilistic_circuit.variables
         )
-    ) == [0.0, 0.0]
+    ) == pytest.approx(1.0)
 
 
-def test_the_circuit_of_the_chain_holds_as_many_parts_as_positions(
-    courses_template,
-):
-    orders_of_two_parts_at_most = [
-        [MainCourse],
-        [Starter, MainCourse],
-        [MainCourse, Dessert],
-    ]
-    every_order = chain_probabilities(
-        courses_template,
-        sequences=[*orders_of_two_parts_at_most, [Starter, MainCourse, Dessert]],
-        number_of_positions=4,
-    )
-    two_positions = chain_probabilities(
-        courses_template, sequences=orders_of_two_parts_at_most, number_of_positions=2
-    )
-    assert two_positions == pytest.approx(every_order[:3] / every_order[:3].sum())
-
-
-def test_the_circuit_of_the_chain_leaves_out_parts_no_sequence_can_end_after(
-    courses_template,
-):
-    positions = courses_template.relation.position_variables(number_of_positions=1)
-    circuit = courses_template.part_class_chain.to_circuit(positions=positions)
-    assert courses_template.sequences_in_support(
-        circuit=circuit, positions=positions
-    ) == [(MainCourse,)]
-
-
-def test_the_support_of_the_chain_keeps_the_order_of_more_than_ten_positions(kitchen):
-    template = (
-        RelationalProbabilisticCircuit()
-        .fit(instances=kitchen.menus_of_starters(largest_number_of_starters=10, seed=0))
-        .collection_distribution_templates["courses"]
-    )
-    positions = template.relation.position_variables(number_of_positions=12)
-    circuit = template.part_class_chain.to_circuit(positions=positions)
-    assert template.sequences_in_support(circuit=circuit, positions=positions) == [
-        (*[Starter] * number_of_starters, MainCourse)
-        for number_of_starters in range(len(positions))
-    ]
+def test_a_set_relation_has_positions_in_the_order_of_its_part_classes(plate_circuit):
+    template = plate_circuit.collection_distribution_templates["garnishes"]
+    names = {
+        variable.name
+        for variable in plate_circuit.class_probabilistic_circuit.variables
+    }
+    assert {position.name for position in template.positions} <= names
 
 
 # %% the successions of part classes
@@ -306,6 +206,30 @@ def test_grounding_conditions_on_the_successions_of_the_query(menu_circuit):
     assert set(samples[:, 0]) == {1}
 
 
+def test_grounding_conditions_on_the_positions_of_the_query(menu_circuit):
+    courses = [Starter, MainCourse]
+    query = a(Menu)(courses=[a(part_class)() for part_class in courses])
+    query.resolve()
+    np.random.seed(0)
+    grounded = menu_circuit.ground(query)
+    cheap = a(Menu)(courses=[a(MainCourse)()])
+    cheap.where(cheap.price < 20.5)
+    cheap_event = UnderspecifiedParameters(
+        statement=cheap
+    ).truncation_assignments_from_where_conditions
+    class_circuit = menu_circuit.class_probabilistic_circuit
+    structure = ClassCircuitStructures(circuit=menu_circuit).structure_event(
+        structure={"courses": courses}
+    )
+    expected = class_circuit.probability(
+        structure
+        & cheap_event.fill_missing_variables_pure(variables=class_circuit.variables)
+    ) / class_circuit.probability(structure)
+    assert grounded.probability(
+        cheap_event.fill_missing_variables_pure(variables=grounded.variables)
+    ) == pytest.approx(expected)
+
+
 def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
     circuit = RelationalProbabilisticCircuit().fit(
         instances=kitchen.restaurants(count=30, seed=0)
@@ -340,15 +264,15 @@ def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
 # %% serialization and storage
 
 
-def test_a_deserialized_circuit_keeps_the_chain(courses_template, menu_circuit):
+def test_a_deserialized_circuit_keeps_the_positions(courses_template, menu_circuit):
     restored = from_json(json.loads(json.dumps(to_json(menu_circuit))))
     assert (
-        restored.collection_distribution_templates["courses"].part_class_chain
-        == courses_template.part_class_chain
+        restored.collection_distribution_templates["courses"].positions
+        == courses_template.positions
     )
 
 
-def test_a_stored_circuit_loads_back_with_the_chain(
+def test_a_stored_circuit_loads_back_with_the_positions(
     menu_circuit, courses_template, session, database
 ):
     from krrood.probabilistic_models.orm.ormatic_interface import (
@@ -368,6 +292,6 @@ def test_a_stored_circuit_loads_back_with_the_chain(
         .from_dao()
     )
     assert (
-        loaded.collection_distribution_templates["courses"].part_class_chain
-        == courses_template.part_class_chain
+        loaded.collection_distribution_templates["courses"].positions
+        == courses_template.positions
     )

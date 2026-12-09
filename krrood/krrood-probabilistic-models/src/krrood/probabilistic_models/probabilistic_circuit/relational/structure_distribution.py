@@ -6,11 +6,14 @@ of which concrete classes each relation holds, and in which order.
 from __future__ import annotations
 
 import copy
+import functools
 import itertools
+import operator
 from abc import ABC, abstractmethod
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import numpy as np
 import numpy.typing as npt
@@ -23,7 +26,7 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     OR,
     flatten_operands,
 )
-from krrood.entity_query_language.query.match import Match
+from krrood.entity_query_language.query.match import Match, SequencePattern
 from krrood.entity_query_language.query.query import MatchedEntity
 from krrood.entity_query_language.query.unstated_field_drawing import (
     UnstatedFieldDrawing,
@@ -37,6 +40,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     AlternativeIsNotAPatternError,
     NoPossibleStructureError,
     SameStructureTwiceError,
+    StructureOfNoAlternativeError,
     StructureParameterModelsMissingError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
@@ -63,17 +67,17 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.di
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from krrood.random_events.variable import Symbolic
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.variable import Symbolic, Variable
 
 if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
-    from krrood.random_events.product_algebra import Event
     from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
         CollectionDistributionTemplate,
         RelationalProbabilisticCircuit,
     )
 
-# %% the distribution over structures
+# %% structures
 
 
 @dataclass(kw_only=True)
@@ -101,89 +105,33 @@ class DrawnStructure:
 
 
 @dataclass(kw_only=True)
-class StructureDistribution:
+class WeighedStructure:
     """
-    The distribution over the structures a query allows, as a circuit over the class of
-    the part at every position of every relation, with the query of each structure.
-    """
-
-    circuit: LayeredProbabilisticCircuit
-    """
-    The distribution over the classes at the positions of every relation; a position
-    past the last part of its relation holds
-    :attr:`~krrood.parametrization.feature_extraction.collection_association.EmptyPosition.PAST_THE_LAST_PART`.
+    A structure a query allows, with the log of its probability.
     """
 
-    structure_queries: dict[tuple[type | EmptyPosition, ...], Match]
+    query: Match
     """
-    The query of every structure with a probability, with the parts of every relation
-    stated, keyed by the value of every variable of :attr:`circuit`, in their order.
-    """
-
-    parameter_conditions: dict[tuple[type | EmptyPosition, ...], Event] = field(
-        default_factory=dict
-    )
-    """
-    The condition the parameters of a structure satisfy, which its query does not
-    state, keyed like :attr:`structure_queries`; a structure without one is left out.
+    The query with the parts of every relation stated.
     """
 
-    @property
-    def structures(self) -> list[Match]:
-        """
-        The query of every structure, in the order of :attr:`structure_queries`.
-        """
-        return list(self.structure_queries.values())
+    part_classes: dict[str, list[type]]
+    """
+    The concrete class of every part of every relation, in order, keyed by the name of
+    the relation.
+    """
 
-    @property
-    def structure_events(self) -> npt.NDArray[np.float64]:
-        """
-        Every structure as the event :attr:`circuit` reads, the hash of the value of
-        every variable, in the order of :attr:`structures`.
-        """
-        return np.array(
-            [
-                [hash(position) for position in positions]
-                for positions in self.structure_queries
-            ],
-            dtype=float,
-        )
+    parameter_condition: Event | None = None
+    """
+    The condition the query's conditions put on the parameters of the structure, which
+    the query does not state; ``None`` if there is none.
+    """
 
-    @property
-    def probabilities(self) -> npt.NDArray[np.float64]:
-        """
-        The probability of every structure, in the order of :attr:`structures`.
-        """
-        return np.exp(self.circuit.log_likelihood(events=self.structure_events))
-
-    def most_probable_structure(self) -> Match:
-        """
-        :return: The query of the structure of the highest probability.
-        """
-        return self.structures[int(np.argmax(self.probabilities))]
-
-    def sample_structures(self, *, number_of_samples: int) -> list[DrawnStructure]:
-        """
-        :param number_of_samples: How many structures to draw from :attr:`circuit`, which
-            gives the hash of the value of every position.
-        :return: Every structure drawn at least once, with how often.
-        """
-        positions_of_sample = {
-            tuple(event): positions
-            for event, positions in zip(self.structure_events, self.structure_queries)
-        }
-        drawn = Counter(
-            positions_of_sample[tuple(float(value) for value in sample)]
-            for sample in self.circuit.sample(number_of_samples)
-        )
-        return [
-            DrawnStructure(
-                query=self.structure_queries[positions],
-                number_of_draws=number,
-                parameter_condition=self.parameter_conditions.get(positions),
-            )
-            for positions, number in drawn.items()
-        ]
+    log_weight: float = 0.0
+    """
+    The log of the probability of the structure, up to a constant shared by the
+    structures it is weighed against.
+    """
 
 
 # %% the parts a query states for a relation
@@ -198,21 +146,27 @@ class StatedParts(ABC):
 
     parts: list[Any]
     """
-    The stated parts, in order; ``[...]`` for a relation left open.
+    The stated parts, in order; ``[...]`` for a relation the query does not state.
+    """
+
+    template: CollectionDistributionTemplate
+    """
+    The fitted template of the relation, with the variables of its positions.
     """
 
     @classmethod
-    def from_value(cls, *, value: Any, is_ordered: bool) -> StatedParts:
+    def from_value(
+        cls, *, value: Any, template: CollectionDistributionTemplate
+    ) -> StatedParts:
         """
         :param value: What a query assigns a relation: its parts, or ``...``.
-        :param is_ordered: Whether the order of the parts of the relation carries
-            meaning.
+        :param template: The fitted template of the relation.
         :return: The parts the value states.
         """
         parts = [...] if value is ... else list(value)
-        if is_ordered:
-            return StatedSequence(parts=parts)
-        return StatedCollection(parts=parts)
+        if template.relation.is_ordered:
+            return StatedSequence(parts=parts, template=template)
+        return StatedCollection(parts=parts, template=template)
 
     @property
     def is_open(self) -> bool:
@@ -230,6 +184,63 @@ class StatedParts(ABC):
             class for every other part; ``None`` if the stated parts do not allow the
             structure.
         """
+
+    @abstractmethod
+    def event(self, *, limits: OpenStructureLimits) -> Event:
+        """
+        :param limits: How many parts a relation left open may have.
+        :return: The event over the positions of the relation that holds for exactly
+            the structures the stated parts allow.
+        """
+
+    def part_classes_of_values(self, *, values: Mapping[Variable, Any]) -> list[type]:
+        """
+        :param values: The class at every position of the relation, keyed by its
+            variable.
+        :return: The classes of the parts, up to the first empty position.
+        """
+        return list(
+            itertools.takewhile(
+                lambda value: value is not EmptyPosition.PAST_THE_LAST_PART,
+                (values[position] for position in self.template.positions),
+            )
+        )
+
+    def sequence_event(
+        self, *, classes_at_positions: Sequence[Sequence[type]]
+    ) -> Event:
+        """
+        :param classes_at_positions: The classes admitted at every position up to the
+            last part, in order.
+        :return: The event that the relation holds as many parts, of these classes, and
+            every later position is empty.
+        """
+        return SimpleEvent.from_data(
+            {
+                position: position.make_value(
+                    value=(
+                        classes_at_positions[index]
+                        if index < len(classes_at_positions)
+                        else [EmptyPosition.PAST_THE_LAST_PART]
+                    )
+                )
+                for index, position in enumerate(self.template.positions)
+            }
+        ).as_composite_set()
+
+    def union_of(self, *, events: Sequence[Event]) -> Event:
+        """
+        :param events: Events over the positions of the relation.
+        :return: Their union, which holds nowhere if there are none.
+        """
+        impossible = (
+            SimpleEvent.from_data(
+                {position: position.domain for position in self.template.positions}
+            )
+            .as_composite_set()
+            .complement()
+        )
+        return functools.reduce(operator.or_, events, impossible)
 
     @staticmethod
     def class_of(*, part: Any) -> type:
@@ -292,6 +303,56 @@ class StatedSequence(StatedParts):
                 ]
         return None
 
+    def event(self, *, limits: OpenStructureLimits) -> Event:
+        """
+        A stated part fixes the class at its position, counted from the start before the
+        first ``...`` and from the end after the last one.
+        """
+        stated = SequencePattern(elements=self.parts).stated_elements_by_position
+        relation = self.template.relation
+        if any(
+            self.class_of(part=part) not in relation.part_classes
+            for part in stated.values()
+        ):
+            return self.union_of(events=[])
+        numbers_of_parts = (
+            range(len(stated), self.template.maximum_number_of_parts + 1)
+            if self.is_open
+            else [len(self.parts)]
+        )
+        return self.union_of(
+            events=[
+                self.sequence_event(
+                    classes_at_positions=[
+                        self.classes_at(
+                            index=index, number_of_parts=number_of_parts, stated=stated
+                        )
+                        for index in range(number_of_parts)
+                    ]
+                )
+                for number_of_parts in numbers_of_parts
+                if number_of_parts <= self.template.maximum_number_of_parts
+                and limits.allows_number_of_parts(number_of_parts=number_of_parts)
+            ]
+        )
+
+    def classes_at(
+        self, *, index: int, number_of_parts: int, stated: Mapping[int, Any]
+    ) -> list[type]:
+        """
+        :param index: A position of a structure of the relation.
+        :param number_of_parts: How many parts the structure has.
+        :param stated: The stated parts, keyed as
+            :attr:`~krrood.entity_query_language.query.match.SequencePattern.stated_elements_by_position`
+            gives them.
+        :return: The class of the part stated at the position, or every class of the
+            relation if none is.
+        """
+        part = stated.get(index, stated.get(index - number_of_parts))
+        if part is None:
+            return list(self.template.relation.part_classes)
+        return [self.class_of(part=part)]
+
 
 @dataclass(kw_only=True)
 class StatedCollection(StatedParts):
@@ -315,37 +376,368 @@ class StatedCollection(StatedParts):
             *(self.drawn_part(part_class=part_class) for part_class in remaining),
         ]
 
+    def event(self, *, limits: OpenStructureLimits) -> Event:
+        """
+        The parts of an unordered relation take its positions in the order of its part
+        classes, so every number of parts of every class is one sequence.
+        """
+        stated = Counter(
+            self.class_of(part=part) for part in self.parts if part is not ...
+        )
+        part_classes = self.template.relation.part_classes
+        if any(part_class not in part_classes for part_class in stated):
+            return self.union_of(events=[])
+        largest = self.template.maximum_number_of_parts
+        counts_of_classes = (
+            itertools.product(
+                *(range(stated[part_class], largest + 1) for part_class in part_classes)
+            )
+            if self.is_open
+            else [tuple(stated[part_class] for part_class in part_classes)]
+        )
+        return self.union_of(
+            events=[
+                self.sequence_event(
+                    classes_at_positions=[
+                        [part_class]
+                        for part_class, count in zip(part_classes, counts)
+                        for _ in range(count)
+                    ]
+                )
+                for counts in counts_of_classes
+                if sum(counts) <= largest
+                and limits.allows_number_of_parts(number_of_parts=sum(counts))
+            ]
+        )
 
-# %% grounding the structures of a query
+
+# %% the alternatives of a query
 
 
 @dataclass(kw_only=True)
-class WeighedStructure:
+class StructureAlternative:
     """
-    A structure a query allows, with its unnormalized log probability.
+    An alternative of a query, with the parts it states for every relation and its
+    conditions.
     """
 
     query: Match
     """
-    The query with the parts of every relation stated.
+    The pattern of the alternative.
     """
 
-    part_classes: dict[str, list[type]]
+    stated_parts: dict[str, StatedParts]
     """
-    The concrete class of every part of every relation, in order, keyed by the name of
-    the relation.
-    """
-
-    parameter_condition: Event | None = None
-    """
-    The condition the query's conditions put on the parameters of the structure, which
-    the query does not state; ``None`` if there is none.
+    The parts the alternative states for every relation, keyed by its name.
     """
 
-    log_weight: float = 0.0
+    condition: StructureConditionTranslator
     """
-    The log of the unnormalized probability of the structure.
+    The translator of the alternative's conditions.
     """
+
+    @property
+    def states_its_structure(self) -> bool:
+        """
+        Whether the alternative states the parts of every relation and has no
+        conditions, so that it is the query of its one structure.
+        """
+        return not self.query._where_conditions_ and not any(
+            stated.is_open for stated in self.stated_parts.values()
+        )
+
+    def structure_event(self, *, limits: OpenStructureLimits) -> Event:
+        """
+        :param limits: How many parts a relation left open may have.
+        :return: The event over the positions of every relation that holds for exactly
+            the structures the stated parts allow.
+        """
+        events = [stated.event(limits=limits) for stated in self.stated_parts.values()]
+        variables = [variable for event in events for variable in event.variables]
+        return functools.reduce(
+            operator.and_,
+            (
+                event.fill_missing_variables_pure(variables=variables)
+                for event in events
+            ),
+        )
+
+    def condition_event(
+        self, *, variables: Sequence[Variable], with_parameters: bool
+    ) -> Event:
+        """
+        :param variables: The variables of the class circuit.
+        :param with_parameters: Whether the conditions on the parameters among the
+            variables are kept, not only those on the classes at positions.
+        :return: The event over the variables that holds where the conditions can hold;
+            a condition on a position past the last one holds only for an empty part.
+        """
+        unconstrained = SimpleEvent.from_data(
+            {variable: variable.domain for variable in variables}
+        ).as_composite_set()
+        if not self.query._where_conditions_:
+            return unconstrained
+        kept = [
+            self.simple_set_on_circuit(
+                simple_set=simple_set,
+                variables=variables,
+                with_parameters=with_parameters,
+            )
+            for simple_set in self.condition.event.simple_sets
+        ]
+        return functools.reduce(
+            operator.or_,
+            (
+                event.fill_missing_variables_pure(variables=variables)
+                for event in kept
+                if event is not None
+            ),
+            unconstrained.complement(),
+        )
+
+    def simple_set_on_circuit(
+        self,
+        *,
+        simple_set: SimpleEvent,
+        variables: Sequence[Variable],
+        with_parameters: bool,
+    ) -> Event | None:
+        """
+        :param simple_set: A simple set of the event of the conditions.
+        :param variables: The variables of the class circuit.
+        :param with_parameters: Whether the constraints on parameters among the
+            variables are kept.
+        :return: The event over the variables where the simple set can hold, which
+            holds only where every part whose parameter it constrains is there;
+            ``None`` if it holds for no structure the class circuit models.
+        """
+        if not all(
+            simple_set[variable].contains(item=EmptyPosition.PAST_THE_LAST_PART)
+            for variable in simple_set.variables
+            if variable in self.condition.positions and variable not in variables
+        ):
+            return None
+        result = SimpleEvent.from_data(
+            {
+                variable: simple_set[variable]
+                for variable in simple_set.variables
+                if variable in variables
+                and (with_parameters or variable in self.condition.positions)
+            }
+        )
+        for variable in simple_set.variables:
+            position = self.condition.parameter_positions.get(variable)
+            if position is None or simple_set[variable].complement().is_empty():
+                continue
+            template = self.stated_parts[position.relation_name].template
+            if position.index >= template.maximum_number_of_parts:
+                return None
+            part = template.positions[position.index]
+            present = part.make_value(value=list(template.relation.part_classes))
+            result[part] = (
+                result[part] & present if part in result.variables else present
+            )
+        return result.as_composite_set()
+
+    def needs_parameter_models(self, *, variables: Sequence[Variable]) -> bool:
+        """
+        :param variables: The variables of the class circuit.
+        :return: Whether the conditions constrain a parameter the class circuit does not
+            model, such as one of a part, which only the model of the parameters of a
+            structure gives a probability.
+        """
+        return any(
+            variable not in variables for variable in self.condition.parameter_positions
+        )
+
+    def structure(self, *, values: Mapping[Variable, Any]) -> WeighedStructure | None:
+        """
+        :param values: The class at every position of every relation, keyed by its
+            variable.
+        :return: The structure with its query and the condition on its parameters;
+            ``None`` if it is not one of this alternative.
+        """
+        part_classes = {
+            name: stated.part_classes_of_values(values=values)
+            for name, stated in self.stated_parts.items()
+        }
+        parts = {
+            name: stated.parts_of(part_classes=part_classes[name])
+            for name, stated in self.stated_parts.items()
+        }
+        if any(
+            relation_parts is None for relation_parts in parts.values()
+        ) or not self.condition.admits(part_classes=part_classes):
+            return None
+        query = (
+            self.query
+            if self.states_its_structure
+            else self.query._pattern_copy_(
+                replaced_values=parts,
+                satisfied_conditions=tuple(self.query._where_conditions_),
+            )
+        )
+        return WeighedStructure(
+            query=query,
+            part_classes=part_classes,
+            parameter_condition=self.condition.parameter_condition(
+                part_classes=part_classes
+            ),
+        )
+
+
+# %% the distribution over structures
+
+
+@dataclass(kw_only=True)
+class StructureDistribution:
+    """
+    The distribution over the structures a query allows, as a circuit over the class of
+    the part at every position of every relation, with the alternatives of the query
+    that give every structure its query.
+    """
+
+    circuit: ProbabilisticModel
+    """
+    The distribution over the classes at the positions of every relation; a position
+    past the last part of its relation holds
+    :attr:`~krrood.parametrization.feature_extraction.collection_association.EmptyPosition.PAST_THE_LAST_PART`.
+    """
+
+    alternatives: list[StructureAlternative]
+    """
+    The alternatives of the query; every structure of :attr:`circuit` is one of exactly
+    one of them.
+    """
+
+    @cached_property
+    def variables(self) -> list[Symbolic]:
+        """
+        The variables of :attr:`circuit`, in the order of the columns of its samples.
+        """
+        return list(self.circuit.variables)
+
+    @cached_property
+    def values_of_hashes(self) -> dict[Symbolic, dict[float, Any]]:
+        """
+        The value of every hash :attr:`circuit` gives a variable, keyed by the variable.
+        """
+        return {
+            variable: {
+                float(hash(element.element)): element.element
+                for element in variable.domain.simple_sets
+            }
+            for variable in self.variables
+        }
+
+    def weighed_structure(
+        self, *, values: Mapping[Variable, Any], log_weight: float = 0.0
+    ) -> WeighedStructure:
+        """
+        :param values: The class at every position of every relation, keyed by its
+            variable.
+        :param log_weight: The log of the probability of the structure.
+        :return: The structure, built by the alternative it is one of.
+        :raises StructureOfNoAlternativeError: If it is one of no alternative.
+        """
+        for alternative in self.alternatives:
+            structure = alternative.structure(values=values)
+            if structure is not None:
+                structure.log_weight = log_weight
+                return structure
+        raise StructureOfNoAlternativeError(
+            part_classes={
+                name: stated.part_classes_of_values(values=values)
+                for name, stated in self.alternatives[0].stated_parts.items()
+            }
+        )
+
+    def sample_structures(self, *, number_of_samples: int) -> list[DrawnStructure]:
+        """
+        :param number_of_samples: How many structures to draw from :attr:`circuit`.
+        :return: Every structure drawn at least once, with how often.
+        """
+        drawn = Counter(
+            tuple(float(value) for value in sample)
+            for sample in self.circuit.sample(number_of_samples)
+        )
+        result = []
+        for sample, number_of_draws in drawn.items():
+            structure = self.weighed_structure(
+                values={
+                    variable: self.values_of_hashes[variable][value]
+                    for variable, value in zip(self.variables, sample)
+                }
+            )
+            result.append(
+                DrawnStructure(
+                    query=structure.query,
+                    number_of_draws=number_of_draws,
+                    parameter_condition=structure.parameter_condition,
+                )
+            )
+        return result
+
+    def most_probable_structures(
+        self, *, limits: OpenStructureLimits | None = None
+    ) -> list[WeighedStructure]:
+        """
+        :param limits: How many of the structures to give; all of them if ``None``.
+        :return: The structures :attr:`circuit` gives a probability, most probable
+            first, each weighed by the log of its probability.
+        """
+        structures = list(
+            dict.fromkeys(
+                values
+                for simple_set in self.circuit.support.simple_sets
+                for values in itertools.product(
+                    *(
+                        [
+                            element.element
+                            for element in simple_set[variable].simple_sets
+                        ]
+                        for variable in self.variables
+                    )
+                )
+            )
+        )
+        with np.errstate(divide="ignore"):
+            log_probabilities = np.log(
+                [
+                    self.circuit.probability(
+                        SimpleEvent.from_data(
+                            {
+                                variable: variable.make_value(value=[value])
+                                for variable, value in zip(self.variables, values)
+                            }
+                        ).as_composite_set()
+                    )
+                    for values in structures
+                ]
+            )
+        order = np.argsort(-log_probabilities, kind="stable")
+        kept = (
+            len(order)
+            if limits is None
+            else limits.most_probable_kept(
+                probabilities=np.exp(log_probabilities[order])
+            )
+        )
+        return [
+            self.weighed_structure(
+                values=dict(zip(self.variables, structures[index])),
+                log_weight=float(log_probabilities[index]),
+            )
+            for index in order[:kept]
+        ]
+
+    def most_probable_structure(self) -> Match:
+        """
+        :return: The query of the structure of the highest probability.
+        """
+        return self.most_probable_structures(
+            limits=OpenStructureLimits(maximum_number_of_structures=1)
+        )[0].query
 
 
 # %% the models of the parameters of structures
@@ -367,17 +759,16 @@ class StructureParameterModels(ABC):
         """
 
 
+# %% grounding the structures of a query
+
+
 @dataclass(kw_only=True)
 class StructureGrounding:
     """
-    Gives the distribution over the structures a query of a relational circuit allows,
-    each weighed by its probability times that of its parameters satisfying the query's
-    conditions.
-
-    A relation is given its parts, among which ``...`` allows further parts, as
-    :class:`StatedParts` reads them; the conditions are read by
-    :class:`StructureConditionTranslator`, and alternative structures are the
-    alternatives of an :func:`~krrood.entity_query_language.factories.or_` of patterns.
+    Gives the distribution over the structures a query allows: the class circuit,
+    truncated to them and to the query's conditions. A condition on a parameter the
+    class circuit does not model, such as one of a part, instead weighs the most
+    probable structures by the probability :attr:`parameter_models` give it.
     """
 
     relational_circuit: RelationalProbabilisticCircuit
@@ -389,13 +780,14 @@ class StructureGrounding:
         default_factory=OpenStructureLimits
     )
     """
-    How many structures of a relation left open are weighed.
+    How many parts a relation left open may have, and how many structures are weighed
+    by the models of their parameters.
     """
 
     parameter_models: StructureParameterModels | None = None
     """
     The models of the parameters of the structures, needed only by conditions on
-    parameters.
+    parameters the class circuit does not model.
     """
 
     field_drawing: UnstatedFieldDrawing = field(default_factory=RelationDrawing)
@@ -409,6 +801,13 @@ class StructureGrounding:
         The fitted template of every relation of the circuit, keyed by its name.
         """
         return self.relational_circuit.collection_distribution_templates
+
+    @property
+    def class_circuit(self) -> ProbabilisticModel:
+        """
+        The fitted circuit of the owner class.
+        """
+        return self.relational_circuit.class_probabilistic_circuit
 
     def leaves_structure_open(self, *, query: Match | OR) -> bool:
         """
@@ -424,7 +823,7 @@ class StructureGrounding:
         return any(
             name in query._kwargs_
             and StatedParts.from_value(
-                value=query._kwargs_[name], is_ordered=template.relation.is_ordered
+                value=query._kwargs_[name], template=template
             ).is_open
             for name, template in self.templates.items()
         )
@@ -435,70 +834,143 @@ class StructureGrounding:
         :return: The distribution over the structures the query allows, the impossible
             ones left out.
         :raises NoPossibleStructureError: If every structure is impossible.
-        :raises SameStructureTwiceError: If two alternatives have the same structure.
+        :raises SameStructureTwiceError: If two alternatives allow the same structure.
+        :raises StructureParameterModelsMissingError: If a condition constrains a
+            parameter the class circuit does not model and there are no
+            :attr:`parameter_models`.
         """
         self.field_drawing.draw_unstated_fields(pattern=query)
-        structures = self.weighed_structures(query=query)
+        alternatives = [
+            self.structure_alternative(alternative=alternative)
+            for alternative in self.alternatives(query=query)
+        ]
+        structure_events = [
+            alternative.structure_event(limits=self.open_structure_limits)
+            for alternative in alternatives
+        ]
+        for (first, first_event), (second, second_event) in itertools.combinations(
+            zip(alternatives, structure_events), 2
+        ):
+            if not (first_event & second_event).is_empty():
+                raise SameStructureTwiceError(first=first.query, second=second.query)
+        variables = list(self.class_circuit.variables)
+        needs_parameter_models = any(
+            alternative.needs_parameter_models(variables=variables)
+            for alternative in alternatives
+        )
+        event = functools.reduce(
+            operator.or_,
+            (
+                structure_event.fill_missing_variables_pure(variables=variables)
+                & alternative.condition_event(
+                    variables=variables, with_parameters=not needs_parameter_models
+                )
+                for alternative, structure_event in zip(alternatives, structure_events)
+            ),
+        )
+        truncation = self.class_circuit.log_truncated(event)
+        if truncation.log_probability == -np.inf:
+            raise NoPossibleStructureError(query=query)
+        distribution = StructureDistribution(
+            circuit=truncation.distribution.marginal(
+                self.relational_circuit.position_variables
+            ),
+            alternatives=alternatives,
+        )
+        if not needs_parameter_models:
+            return distribution
+        return self.weighed_by_parameter_models(distribution=distribution, query=query)
+
+    def structure_alternative(self, *, alternative: Match) -> StructureAlternative:
+        """
+        :param alternative: A query of the class of the circuit.
+        :return: The alternative with the parts it states for every relation and its
+            conditions.
+        """
+        return StructureAlternative(
+            query=alternative,
+            stated_parts={
+                name: StatedParts.from_value(
+                    value=alternative._kwargs_.get(name, ...), template=template
+                )
+                for name, template in self.templates.items()
+            },
+            condition=StructureConditionTranslator(
+                conditions_root=(
+                    and_(*alternative._where_conditions_)
+                    if alternative._where_conditions_
+                    else None
+                ),
+                owner_class=self.relational_circuit.class_,
+                templates=self.templates,
+            ),
+        )
+
+    def weighed_by_parameter_models(
+        self, *, distribution: StructureDistribution, query: Match | OR
+    ) -> StructureDistribution:
+        """
+        :param distribution: The distribution over the structures the query allows,
+            without its conditions on parameters.
+        :param query: The query.
+        :return: The distribution over the most probable of the structures, each
+            weighed by the probability the model of its parameters gives its condition
+            on them.
+        :raises NoPossibleStructureError: If no structure can satisfy the conditions.
+        """
+        structures = [
+            structure
+            for structure in distribution.most_probable_structures(
+                limits=self.open_structure_limits
+            )
+        ]
+        for structure in structures:
+            structure.log_weight += self.parameter_condition_log_probability(
+                structure=structure
+            )
         possible = [
             structure for structure in structures if structure.log_weight > -np.inf
         ]
         if not possible:
             raise NoPossibleStructureError(query=query)
-        number_of_positions = {
-            name: max(len(structure.part_classes[name]) for structure in possible) + 1
-            for name in self.templates
-        }
-        positions_of_relation = {
-            name: template.relation.position_variables(
-                number_of_positions=number_of_positions[name]
-            )
-            for name, template in self.templates.items()
-        }
-        variables = SortedSet(itertools.chain(*positions_of_relation.values()))
-        structure_queries = {}
-        parameter_conditions = {}
-        log_weights = []
-        for structure in possible:
-            values = {
-                variable: value
-                for name, template in self.templates.items()
-                for variable, value in template.relation.position_values(
-                    part_classes=structure.part_classes[name],
-                    positions=positions_of_relation[name],
-                ).items()
-            }
-            key = tuple(values[variable] for variable in variables)
-            if key in structure_queries:
-                raise SameStructureTwiceError(
-                    first=structure_queries[key], second=structure.query
-                )
-            structure_queries[key] = structure.query
-            if structure.parameter_condition is not None:
-                parameter_conditions[key] = structure.parameter_condition
-            log_weights.append(structure.log_weight)
+        log_weights = np.array([structure.log_weight for structure in possible])
         return StructureDistribution(
             circuit=self.circuit_of_structures(
-                variables=variables,
-                keys=list(structure_queries),
-                log_weights=np.array(log_weights) - logsumexp(log_weights),
+                variables=SortedSet(self.relational_circuit.position_variables),
+                structures=possible,
+                log_weights=log_weights - logsumexp(log_weights),
             ),
-            structure_queries=structure_queries,
-            parameter_conditions=parameter_conditions,
+            alternatives=distribution.alternatives,
         )
 
-    @staticmethod
     def circuit_of_structures(
+        self,
         *,
         variables: SortedSet[Symbolic],
-        keys: list[tuple[type | EmptyPosition, ...]],
+        structures: list[WeighedStructure],
         log_weights: npt.NDArray[np.float64],
     ) -> LayeredProbabilisticCircuit:
         """
         :param variables: The variables of the positions of every relation.
-        :param keys: The value of every variable, in their order, for every structure.
+        :param structures: The structures.
         :param log_weights: The log of the probability of every structure.
         :return: The mixture that gives every structure its probability.
         """
+        values_of_structures = [
+            {
+                variable: value
+                for name, template in self.templates.items()
+                for variable, value in template.relation.position_values(
+                    part_classes=structure.part_classes[name],
+                    positions=template.positions,
+                ).items()
+            }
+            for structure in structures
+        ]
+        keys = [
+            tuple(values[variable] for variable in variables)
+            for values in values_of_structures
+        ]
         node_of_value = [
             {value: node for node, value in enumerate(dict.fromkeys(column))}
             for column in zip(*keys)
@@ -515,7 +987,7 @@ class StructureGrounding:
             )
             for index, variable in enumerate(variables)
         ]
-        structures = ProductLayer.from_edges(
+        products = ProductLayer.from_edges(
             leaves,
             InnerLayerEdges(
                 np.repeat(np.arange(len(keys)), len(variables)),
@@ -531,38 +1003,13 @@ class StructureGrounding:
             len(keys),
         )
         root = SumLayer.from_entries(
-            [structures],
+            [products],
             SparseEntries(
                 log_weights, np.zeros(len(keys), dtype=np.int64), np.arange(len(keys))
             ),
             1,
         )
         return LayeredProbabilisticCircuit(variables, root)
-
-    def weighed_structures(self, *, query: Match | OR) -> list[WeighedStructure]:
-        """
-        :param query: A query of the class of the circuit, or alternatives of them.
-        :return: Every structure the query allows, with its unnormalized log
-            probability.
-        """
-        structures = [
-            structure
-            for alternative in self.alternatives(query=query)
-            for structure in self.structures_of_alternative(alternative=alternative)
-        ]
-        order_log_probabilities = sum(
-            template.order_log_probabilities(
-                sequences=[structure.part_classes[name] for structure in structures]
-            )
-            for name, template in self.templates.items()
-        )
-        for structure, order_log_probability in zip(
-            structures, order_log_probabilities
-        ):
-            structure.log_weight = self.structure_log_weight(
-                structure=structure, order_log_probability=order_log_probability
-            ) + self.parameter_condition_log_probability(structure=structure)
-        return structures
 
     @staticmethod
     def alternatives(*, query: Match | OR) -> list[Match]:
@@ -581,115 +1028,6 @@ class StructureGrounding:
             ):
                 raise AlternativeIsNotAPatternError(alternative=alternative)
         return [alternative._match_ for alternative in alternatives]
-
-    def structures_of_alternative(
-        self, *, alternative: Match
-    ) -> list[WeighedStructure]:
-        """
-        :param alternative: A query of the class of the circuit.
-        :return: The query of every structure it allows that can satisfy its
-            conditions, which go into the condition on its parameters; the alternative
-            itself, if it gives every relation its parts and has no conditions.
-        """
-        if (
-            not self.leaves_structure_open(query=alternative)
-            and not alternative._where_conditions_
-        ):
-            return [
-                WeighedStructure(
-                    query=alternative,
-                    part_classes=self.classes_of_parts(
-                        parts={
-                            name: alternative._kwargs_[name] for name in self.templates
-                        }
-                    ),
-                )
-            ]
-        condition = self.structure_condition(alternative=alternative)
-        parts_of_relations = [
-            [
-                (name, parts)
-                for parts in self.alternative_parts(
-                    name=name, value=alternative._kwargs_[name], condition=condition
-                )
-            ]
-            for name in self.templates
-        ]
-        structures = []
-        for parts_of_each_relation in itertools.product(*parts_of_relations):
-            parts = dict(parts_of_each_relation)
-            part_classes = self.classes_of_parts(parts=parts)
-            if not condition.admits(part_classes=part_classes):
-                continue
-            structures.append(
-                WeighedStructure(
-                    query=alternative._pattern_copy_(
-                        replaced_values=parts,
-                        satisfied_conditions=tuple(alternative._where_conditions_),
-                    ),
-                    part_classes=part_classes,
-                    parameter_condition=condition.parameter_condition(
-                        part_classes=part_classes
-                    ),
-                )
-            )
-        return structures
-
-    @staticmethod
-    def classes_of_parts(*, parts: dict[str, Sequence[Any]]) -> dict[str, list[type]]:
-        """
-        :param parts: The parts of every relation, in order, keyed by its name.
-        :return: The class of every part of every relation, in the same order.
-        """
-        return {
-            name: [StatedParts.class_of(part=part) for part in relation_parts]
-            for name, relation_parts in parts.items()
-        }
-
-    def structure_condition(
-        self, *, alternative: Match
-    ) -> StructureConditionTranslator:
-        """
-        :param alternative: A query of the class of the circuit.
-        :return: The translator of the alternative's conditions.
-        """
-        return StructureConditionTranslator(
-            conditions_root=(
-                and_(*alternative._where_conditions_)
-                if alternative._where_conditions_
-                else None
-            ),
-            owner_class=self.relational_circuit.class_,
-            templates=self.templates,
-        )
-
-    def alternative_parts(
-        self, *, name: str, value: Any, condition: StructureConditionTranslator
-    ) -> list[list[Any]]:
-        """
-        :param name: The name of a relation of the circuit.
-        :param value: What the query assigns the relation.
-        :param condition: The query's conditions on the classes of its parts.
-        :return: The alternative parts of the relation the value and the conditions
-            allow, as :meth:`StatedParts.parts_of` gives them.
-        """
-        template = self.templates[name]
-        stated = StatedParts.from_value(
-            value=value, is_ordered=template.relation.is_ordered
-        )
-        if not stated.is_open:
-            return [list(value)]
-        return [
-            stated.parts_of(part_classes=part_classes)
-            for part_classes in template.part_classes_left_open(
-                class_circuit=self.relational_circuit.class_probabilistic_circuit,
-                limits=self.open_structure_limits,
-                admitted=lambda part_classes: (
-                    stated.parts_of(part_classes=part_classes) is not None
-                    and condition.admits(part_classes={name: part_classes})
-                ),
-            )
-        ]
 
     def parameter_condition_log_probability(
         self, *, structure: WeighedStructure
@@ -711,58 +1049,3 @@ class StructureGrounding:
         if probability <= 0.0:
             return -np.inf
         return float(np.log(probability))
-
-    def structure_log_weight(
-        self, *, structure: WeighedStructure, order_log_probability: float
-    ) -> float:
-        """
-        :param structure: A structure of the relations of the circuit.
-        :param order_log_probability: The log of the probability of the order of the
-            parts of every relation, as :meth:`CollectionDistributionTemplate.order_log_probabilities`
-            gives it.
-        :return: The log of the unnormalized probability of the structure: the
-            probability the class circuit gives its counts, with the counts every
-            relation's order explains replaced by the probability of that order.
-        """
-        all_counts: dict[str, int] = {}
-        counts_explained_by_order: dict[str, int] = {}
-        for name, template in self.templates.items():
-            part_classes = structure.part_classes[name]
-            all_counts.update(
-                template.relation.counts_of_part_classes(part_classes=part_classes)
-            )
-            all_counts.update(
-                template.relation.transition_counts_of_part_classes(
-                    part_classes=part_classes
-                )
-            )
-            counts_explained_by_order.update(
-                template.counts_explained_by_order(part_classes=part_classes)
-            )
-        counts_log_probability = self.counts_log_probability(counts=all_counts)
-        if counts_log_probability == -np.inf or order_log_probability == -np.inf:
-            return -np.inf
-        if counts_explained_by_order == all_counts:
-            return order_log_probability
-        return (
-            counts_log_probability
-            - self.counts_log_probability(counts=counts_explained_by_order)
-            + order_log_probability
-        )
-
-    def counts_log_probability(self, *, counts: dict[str, int]) -> float:
-        """
-        :param counts: Numbers of parts or of successions of part classes, keyed by
-            the name of their count.
-        :return: The log of the probability the class circuit gives exactly these
-            counts.
-        """
-        if not counts:
-            return 0.0
-        class_circuit = self.relational_circuit.class_probabilistic_circuit
-        return class_circuit.marginal_log_likelihood(
-            point={
-                class_circuit.get_variable_by_name(name): count
-                for name, count in counts.items()
-            }
-        )

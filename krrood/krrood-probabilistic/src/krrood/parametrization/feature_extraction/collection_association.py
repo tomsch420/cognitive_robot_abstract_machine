@@ -193,6 +193,38 @@ class CollectionAssociation(Association):
             for position in range(number_of_positions)
         ]
 
+    def positions_in(self, *, instances: Sequence[Any]) -> list[Symbolic]:
+        """
+        :param instances: Objects of the owner class.
+        :return: The variable of every position of the relation, one more than the most
+            parts any of the objects holds in it, so the last position is always empty.
+        """
+        return self.position_variables(
+            number_of_positions=max(
+                (len(self.parts_in(instance=instance)) for instance in instances),
+                default=0,
+            )
+            + 1
+        )
+
+    def position_columns_in(
+        self, *, instance: Any, positions: Sequence[Symbolic]
+    ) -> dict[str, type | EmptyPosition]:
+        """
+        :param instance: An object of the owner class.
+        :param positions: The variable of every position, in order.
+        :return: The class of the part at every position in the relation of the object,
+            as :meth:`positions_of_part_classes` gives it, keyed by the name of the
+            variable of the position.
+        """
+        return {
+            variable.name: value
+            for variable, value in self.position_values(
+                part_classes=self.part_classes_in(instance=instance),
+                positions=positions,
+            ).items()
+        }
+
     def positions_of_part_classes(
         self, *, part_classes: Sequence[type], number_of_positions: int
     ) -> list[type | EmptyPosition]:
