@@ -123,8 +123,8 @@ def test_the_probabilities_of_an_ordered_relation_follow_its_chain(menu_circuit)
 
 def test_the_probabilities_of_an_unordered_relation_follow_the_counts(plate_circuit):
     query = or_(
-        a(Plate)(garnishes=[a(Herb)()]),
-        a(Plate)(garnishes=[a(Herb)(), a(Flower)()]),
+        a(Plate)(garnishes={a(Herb)()}),
+        a(Plate)(garnishes={a(Herb)(), a(Flower)()}),
     )
     grounding = StructureGrounding(relational_circuit=plate_circuit)
     structures = grounding.ground(query=query)
@@ -436,7 +436,7 @@ def test_a_stated_part_of_a_partly_open_list_keeps_its_pattern(menu_circuit):
 def test_a_partly_open_unordered_relation_holds_its_parts(plate_circuit):
     grounding = StructureGrounding(relational_circuit=plate_circuit)
     open_structures = grounding.ground(query=a(Plate)())
-    structures = grounding.ground(query=a(Plate)(garnishes=[a(Flower)(), ...]))
+    structures = grounding.ground(query=a(Plate)(garnishes={a(Flower)(), ...}))
 
     def garnish_counts(distribution) -> set[tuple[int, int]]:
         return {

@@ -39,9 +39,9 @@ instance with any value there, and a generative backend draws one, as its
 
 ## Any number of elements with `...`
 
-`...` stands only for elements of a list or tuple, never for a field: `an(Type)(x=...)` and
-`an(Type)(...)` raise `EllipsisOutsideOfList`. In a list, every `...` stands for any number
-of elements, none included, at its place:
+`...` stands only for elements of a list, tuple or set, never for a field: `an(Type)(x=...)`
+and `an(Type)(...)` raise `EllipsisOutsideOfCollection`. In a list, every `...` stands for
+any number of elements, none included, at its place:
 
 ```{code-cell} ipython3
 from dataclasses import dataclass, field
@@ -67,6 +67,25 @@ first_part_a_gripper = an(ExampleArm)(parts=[an(ExampleGripper)(), ...]).from_(d
 last_part_a_gripper = an(ExampleArm)(parts=[..., an(ExampleGripper)()]).from_(domain=arms)
 print(list(first_part_a_gripper.evaluate()) == [gripper_first])
 print(list(last_part_a_gripper.evaluate()) == [gripper_last])
+```
+
+A set has no order: each pattern it states is matched by a distinct element, and a `...` in
+it allows further elements besides them. Without `...`, the set holds exactly the stated
+elements. A list stated for a set field raises `SequencePatternForUnorderedCollection`.
+
+```{code-cell} ipython3
+@dataclass(kw_only=True, eq=False)
+class ExampleToolRack:
+    tools: set[ExamplePart] = field(default_factory=set)
+
+only_a_gripper = ExampleToolRack(tools={ExampleGripper(name="hand")})
+gripper_and_link = ExampleToolRack(tools={ExampleGripper(name="hand"), ExamplePart(name="link")})
+racks = [only_a_gripper, gripper_and_link]
+
+holds_a_gripper = an(ExampleToolRack)(tools={an(ExampleGripper)(), ...}).from_(domain=racks)
+holds_only_a_gripper = an(ExampleToolRack)(tools={an(ExampleGripper)()}).from_(domain=racks)
+print(list(holds_a_gripper.evaluate()) == racks)
+print(list(holds_only_a_gripper.evaluate()) == [only_a_gripper])
 ```
 
 Elements stated between two `...` have no known position and raise

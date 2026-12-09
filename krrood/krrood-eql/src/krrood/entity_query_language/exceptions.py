@@ -983,10 +983,10 @@ class StatedElementsBetweenEllipsesInPattern(DataclassException):
 
 
 @dataclass(kw_only=True)
-class EllipsisOutsideOfList(DataclassException, TypeError):
+class EllipsisOutsideOfCollection(DataclassException, TypeError):
     """
     Raised when a pattern states ``...`` for a field, or as its only positional
-    argument, where ``...`` stands only for elements of a list or tuple.
+    argument, where ``...`` stands only for elements of a list, tuple or set.
     """
 
     match: AbstractMatchExpression
@@ -1007,7 +1007,7 @@ class EllipsisOutsideOfList(DataclassException, TypeError):
         )
         return (
             f"The pattern of '{self.match}' states '...' {place}, and '...' stands only "
-            f"for elements of a list or tuple."
+            f"for elements of a list, tuple or set."
         )
 
     def suggest_correction(self) -> str:
@@ -1045,6 +1045,34 @@ class UnstatedFieldCannotBeDrawn(DataclassException):
             "State a value for the field in the pattern, or evaluate with a backend "
             "that can draw values of its type."
         )
+
+
+@dataclass(kw_only=True)
+class SequencePatternForUnorderedCollection(DataclassException, TypeError):
+    """
+    Raised when a pattern states the elements of a collection without order, such as a
+    set, as a list or tuple, whose positions the collection does not have.
+    """
+
+    match: AbstractMatchExpression
+    """
+    The match whose pattern states the elements.
+    """
+
+    field_name: str
+    """
+    The field holding the collection.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The pattern of '{self.match}' states the elements of the field "
+            f"'{self.field_name}' as a list or tuple, but the field holds a collection "
+            f"without order."
+        )
+
+    def suggest_correction(self) -> str:
+        return "State the elements as a set, such as {a(Part)(), ...}."
 
 
 @dataclass(kw_only=True)

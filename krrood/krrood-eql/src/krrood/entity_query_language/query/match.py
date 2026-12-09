@@ -31,6 +31,7 @@ from typing_extensions import (
     Any,
     Sequence,
     get_args,
+    get_origin,
 )
 
 import rustworkx as rx
@@ -61,14 +62,16 @@ from krrood.entity_query_language.exceptions import (
     CalledMatchAfterResolution,
     CalledMatchMultipleTimes,
     MatchTypeCannotBeDetermined,
-    EllipsisOutsideOfList,
+    EllipsisOutsideOfCollection,
     PositionalArgumentsInMatchPattern,
+    SequencePatternForUnorderedCollection,
     RequiredFieldsFormACycle,
     PatternWithConditionsCopied,
     NoAttributeWithAccessPathName,
     StatedElementsBetweenEllipsesInPattern,
     UnboundPatternVariable,
 )
+from krrood.entity_query_language.operators.logical_quantifiers import Exists
 from krrood.entity_query_language.operators.core_logical_operators import (
     AND,
     chained_logic,
@@ -338,8 +341,8 @@ class Match(
         :param args: The positional arguments of a symbolic call.
         :param kwargs: The pattern's keyword arguments, or a symbolic call's.
         :return: This match when the pattern was set, otherwise the symbolic call.
-        :raises EllipsisOutsideOfList: If the pattern states ``...`` for a field or as a
-            positional argument.
+        :raises EllipsisOutsideOfCollection: If the pattern states ``...`` for a field or
+            as a positional argument.
         :raises PositionalArgumentsInMatchPattern: If the pattern is given any other
             positional argument.
         :raises CalledMatchMultipleTimes: If the pattern of a match whose instances are
@@ -356,12 +359,12 @@ class Match(
                 )
             return HasSymbolicOperations.__call__(self, *args, **kwargs)
         if args == (...,):
-            raise EllipsisOutsideOfList(match=self, field_name=None)
+            raise EllipsisOutsideOfCollection(match=self, field_name=None)
         if args:
             raise PositionalArgumentsInMatchPattern(match=self, arguments=args)
         for name, value in kwargs.items():
             if value is ...:
-                raise EllipsisOutsideOfList(match=self, field_name=name)
+                raise EllipsisOutsideOfCollection(match=self, field_name=name)
         return self._state_pattern_(kwargs=kwargs)
 
     def _state_pattern_(self, *, kwargs: dict[str, Any]) -> Self:
@@ -414,7 +417,7 @@ class Match(
         """
         if isinstance(value, Match):
             return value._pattern_copy_(replaced_values={})
-        if isinstance(value, (list, tuple)):
+        if isinstance(value, (list, tuple, set, frozenset)):
             return type(value)(Match._copied_value_(value=element) for element in value)
         return value
 
@@ -567,7 +570,9 @@ class Match(
         one.
         """
         for value in self._kwargs_.values():
-            elements = value if isinstance(value, (list, tuple)) else [value]
+            elements = (
+                value if isinstance(value, (list, tuple, set, frozenset)) else [value]
+            )
             yield from (element for element in elements if isinstance(element, Match))
 
     @property
@@ -643,11 +648,8 @@ class Match(
         parent = parent or self
         self._update_fields_(variable=variable, parent=parent)
         for attr_name, attr_assigned_value in self._kwargs_.items():
-            if isinstance(attr_assigned_value, (list, tuple)) and any(
-                isinstance(element, AbstractMatchExpression)
-                for element in attr_assigned_value
-            ):
-                self._resolve_list_like_value(
+            if self._states_elements_one_by_one_(value=attr_assigned_value):
+                self._resolve_elements_(
                     key=attr_name, value=attr_assigned_value, parent=parent
                 )
                 continue
@@ -684,6 +686,74 @@ class Match(
         self._children_.append(attr_match)
         self._conditions_.extend(attr_match._conditions_)
         return attr_match
+
+    @staticmethod
+    def _states_elements_one_by_one_(*, value: Any) -> bool:
+        """
+        :param value: A value a pattern states for a field.
+        :return: Whether it is a list or tuple with a pattern among its elements, or a
+            set with a pattern or ``...`` among them, whose elements are matched one by
+            one rather than compared as one value.
+        """
+        if isinstance(value, (set, frozenset)):
+            return any(
+                element is ... or isinstance(element, AbstractMatchExpression)
+                for element in value
+            )
+        return isinstance(value, (list, tuple)) and any(
+            isinstance(element, AbstractMatchExpression) for element in value
+        )
+
+    def _resolve_elements_(
+        self, *, key: str, value: list | tuple | set | frozenset, parent: Match
+    ) -> None:
+        """
+        Resolve the elements a pattern states for a collection one by one, as a sequence
+        or, for a set, as a collection without order.
+
+        :param key: The name of the field holding the collection.
+        :param value: The elements the pattern states.
+        :param parent: The match whose variable owns the field.
+        :raises SequencePatternForUnorderedCollection: If a list or tuple is stated for
+            a field holding a collection without order.
+        """
+        if isinstance(value, (set, frozenset)):
+            self._resolve_set_like_value(key=key, value=value, parent=parent)
+            return
+        if get_origin(self._field_type_hint_(name=key)) in (set, frozenset):
+            raise SequencePatternForUnorderedCollection(match=self, field_name=key)
+        self._resolve_list_like_value(key=key, value=value, parent=parent)
+
+    def _resolve_set_like_value(
+        self, *, key: str, value: set | frozenset, parent: Match
+    ) -> None:
+        """
+        Resolve the elements a pattern states for a collection without order, each
+        matched by an element of its own.
+
+        :param key: The name of the field holding the collection.
+        :param value: The elements the pattern states, among them ``...``.
+        :param parent: The match whose variable owns the field.
+        """
+        pattern = CollectionPattern(elements=value)
+        element_matches = [
+            AttributeMatch(
+                _parent_=parent,
+                attribute_name=key,
+                assigned_value=element,
+                ranges_over_elements=True,
+            )
+            for element in pattern.stated_elements
+        ]
+        for element_match in element_matches:
+            element_match.resolve()
+            self._children_.append(element_match)
+        self._conditions_.extend(
+            pattern.conditions(
+                collection=getattr(parent._variable_, key),
+                element_matches=element_matches,
+            )
+        )
 
     def _resolve_list_like_value(self, *, key: str, value: list | tuple, parent: Match):
         """
@@ -848,7 +918,7 @@ class Match(
             for attribute_match in self._children_
             if attribute_match.attribute_name == keyword
         ]
-        if attribute_matches[0].index_access is None:
+        if not self._states_elements_one_by_one_(value=self._kwargs_[keyword]):
             return attribute_matches[0].construct_value_from_bindings(bindings=bindings)
         return type(self._kwargs_[keyword])(
             attribute_match.construct_value_from_bindings(bindings=bindings)
@@ -1115,6 +1185,12 @@ class AttributeMatch(AbstractMatchExpression[T]):
     Is not None if the attribute is an indexable object.
     """
 
+    ranges_over_elements: bool = False
+    """
+    Whether this match stands for an element of the collection the attribute holds,
+    rather than for the attribute itself.
+    """
+
     assigned_value: Literal | Match | None = None
     """
     The value to assign to the attribute, which can be a Match instance or a Literal.
@@ -1205,6 +1281,8 @@ class AttributeMatch(AbstractMatchExpression[T]):
         attr: Attribute = getattr(self._parent_._variable_, self.attribute_name)
         if self.index_access is not None:
             attr = attr[self.index_access]
+        if self.ranges_over_elements:
+            attr = Variable(_domain_=attr)
         self._variable_ = attr
         return attr
 
@@ -1383,3 +1461,72 @@ class SequencePattern:
                 for position, element in self.stated_elements_by_position.items()
             ),
         ]
+
+
+@dataclass(kw_only=True)
+class CollectionPattern:
+    """
+    The elements a pattern states for a collection without order, each matched by a
+    distinct element of it, where a ``...`` allows further elements besides them.
+    """
+
+    elements: set | frozenset
+    """
+    The set the pattern states.
+    """
+
+    @property
+    def stated_elements(self) -> list[Any]:
+        """
+        Every element other than ``...``.
+        """
+        return [element for element in self.elements if element is not ...]
+
+    @property
+    def leaves_elements_open(self) -> bool:
+        """
+        Whether the pattern contains a ``...``.
+        """
+        return ... in self.elements
+
+    def conditions(
+        self,
+        *,
+        collection: CanBehaveLikeAVariable,
+        element_matches: list[AttributeMatch],
+    ) -> list[ConditionType]:
+        """
+        :param collection: The collection the pattern constrains.
+        :param element_matches: The resolved match of every stated element, each
+            standing for an element of the collection.
+        :return: The conditions that the collection holds as many elements as stated,
+            or at least as many with ``...``, and some distinct elements of it match the
+            stated ones; a stated element that states nothing needs only its place.
+        """
+        number_stated = len(element_matches)
+        length = Length(iterable=collection)
+        length_condition = (
+            length >= number_stated
+            if self.leaves_elements_open
+            else length == number_stated
+        )
+        element_conditions = [
+            condition
+            for element_match in element_matches
+            for condition in element_match._conditions_
+        ]
+        if not element_conditions:
+            return [length_condition]
+        elements = [element_match.attribute for element_match in element_matches]
+        matched = chained_logic(
+            AND,
+            *element_conditions,
+            *(
+                first != second
+                for index, first in enumerate(elements)
+                for second in elements[index + 1 :]
+            ),
+        )
+        for element in reversed(elements):
+            matched = Exists(left=element, right=matched)
+        return [length_condition, matched]
