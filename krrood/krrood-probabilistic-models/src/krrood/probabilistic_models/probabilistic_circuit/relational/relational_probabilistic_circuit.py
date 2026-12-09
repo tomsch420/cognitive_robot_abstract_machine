@@ -43,8 +43,8 @@ if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
         OpenStructureLimits,
     )
-    from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
-        ProbabilisticCircuit,
+    from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+        LayeredProbabilisticCircuit,
     )
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
@@ -485,13 +485,17 @@ class OrderedDistributionTemplate(ExchangeableDistributionTemplate):
         log_probabilities[known] = circuit.log_likelihood(
             events=np.array(
                 [
-                    self.relation.positions_of_part_classes(
-                        part_classes=sequence, number_of_positions=number_of_positions
-                    )
+                    [
+                        hash(value)
+                        for value in self.relation.positions_of_part_classes(
+                            part_classes=sequence,
+                            number_of_positions=number_of_positions,
+                        )
+                    ]
                     for sequence, is_known in zip(sequences, known)
                     if is_known
                 ],
-                dtype=object,
+                dtype=float,
             )
         )
         return log_probabilities
@@ -560,7 +564,7 @@ class OrderedDistributionTemplate(ExchangeableDistributionTemplate):
 
     @staticmethod
     def sequences_in_support(
-        *, circuit: ProbabilisticCircuit
+        *, circuit: LayeredProbabilisticCircuit
     ) -> list[tuple[type, ...]]:
         """
         :param circuit: The circuit of a chain over positions.

@@ -105,12 +105,16 @@ def chain_probabilities(
         circuit.log_likelihood(
             events=np.array(
                 [
-                    template.relation.positions_of_part_classes(
-                        part_classes=sequence, number_of_positions=number_of_positions
-                    )
+                    [
+                        hash(value)
+                        for value in template.relation.positions_of_part_classes(
+                            part_classes=sequence,
+                            number_of_positions=number_of_positions,
+                        )
+                    ]
                     for sequence in sequences
                 ],
-                dtype=object,
+                dtype=float,
             )
         )
     )
@@ -200,6 +204,15 @@ def test_the_circuit_of_the_chain_holds_as_many_parts_as_positions(
         courses_template, sequences=orders_of_two_parts_at_most, number_of_positions=2
     )
     assert two_positions == pytest.approx(every_order[:3] / every_order[:3].sum())
+
+
+def test_the_circuit_of_the_chain_leaves_out_parts_no_sequence_can_end_after(
+    courses_template,
+):
+    circuit = courses_template.part_class_chain.to_circuit(
+        positions=courses_template.relation.position_variables(number_of_positions=1)
+    )
+    assert courses_template.sequences_in_support(circuit=circuit) == [(MainCourse,)]
 
 
 # %% the successions of part classes
