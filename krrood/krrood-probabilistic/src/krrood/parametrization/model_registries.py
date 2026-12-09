@@ -148,7 +148,7 @@ class StructureRegistry(ABC):
         """
         :param statement: A statement, or alternatives of statements.
         :return: The distribution over the structures the statement allows; ``None``
-            when the statement states its one structure.
+            when the statement states its one structure in an order it can be drawn in.
         """
 
 
@@ -193,7 +193,9 @@ class RelationalCircuitRegistry(
             open_structure_limits=self.open_structure_limits,
             parameter_models=self,
         )
-        if not grounding.leaves_structure_open(query=statement):
+        if not grounding.leaves_structure_open(
+            query=statement
+        ) and not grounding.states_parts_without_order(query=statement):
             return None
         return grounding.ground(query=statement)
 

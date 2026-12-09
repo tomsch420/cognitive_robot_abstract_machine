@@ -625,3 +625,38 @@ def test_the_backend_draws_instances_of_an_open_relation(menu_circuit):
         (MainCourse, Dessert),
         (Starter, MainCourse, Dessert),
     }
+
+
+def garnish_classes(plates: list[Plate]) -> set[tuple[type, ...]]:
+    """
+    :return: The classes of the garnishes of every plate, sorted by name.
+    """
+    return {
+        tuple(sorted((type(garnish) for garnish in plate.garnishes), key=str))
+        for plate in plates
+    }
+
+
+def test_the_backend_draws_instances_of_an_open_unordered_relation(
+    plate_circuit, kitchen
+):
+    backend = ProbabilisticBackend(
+        model_registry=RelationalCircuitRegistry(
+            relational_probabilistic_circuit=plate_circuit
+        )
+    )
+    plates = list(a(Plate)().limit(n=20).evaluate(backend=backend))
+    assert len(plates) == 20
+    assert garnish_classes(plates) <= garnish_classes(kitchen.plates(count=30, seed=0))
+
+
+def test_the_backend_draws_instances_of_a_stated_unordered_relation(plate_circuit):
+    backend = ProbabilisticBackend(
+        model_registry=RelationalCircuitRegistry(
+            relational_probabilistic_circuit=plate_circuit
+        )
+    )
+    query = a(Plate)(garnishes={a(Herb)(), a(Flower)()})
+    plates = list(query.limit(n=10).evaluate(backend=backend))
+    assert len(plates) == 10
+    assert garnish_classes(plates) == {tuple(sorted((Flower, Herb), key=str))}

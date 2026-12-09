@@ -11,7 +11,7 @@ import itertools
 import operator
 from abc import ABC, abstractmethod
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 
@@ -26,7 +26,11 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     OR,
     flatten_operands,
 )
-from krrood.entity_query_language.query.match import Match, SequencePattern
+from krrood.entity_query_language.query.match import (
+    Match,
+    PositionedElements,
+    SequencePattern,
+)
 from krrood.entity_query_language.query.query import MatchedEntity
 from krrood.entity_query_language.query.unstated_field_drawing import (
     UnstatedFieldDrawing,
@@ -176,13 +180,13 @@ class StatedParts(ABC):
         return any(part is ... for part in self.parts)
 
     @abstractmethod
-    def parts_of(self, *, part_classes: Sequence[type]) -> list[Any] | None:
+    def parts_of(self, *, part_classes: Sequence[type]) -> Collection[Any] | None:
         """
         :param part_classes: The classes of the parts of a structure of the relation,
             in order.
-        :return: The parts of that structure: every stated part, and a pattern of its
-            class for every other part; ``None`` if the stated parts do not allow the
-            structure.
+        :return: The parts of that structure, in the collection type of the relation:
+            every stated part, and a pattern of its class for every other part;
+            ``None`` if the stated parts do not allow the structure.
         """
 
     @abstractmethod
@@ -361,8 +365,16 @@ class StatedCollection(StatedParts):
     parts besides them.
     """
 
-    def parts_of(self, *, part_classes: Sequence[type]) -> list[Any] | None:
-        stated = [part for part in self.parts if part is not ...]
+    def parts_of(self, *, part_classes: Sequence[type]) -> PositionedElements | None:
+        """
+        The parts come in the order the structure draws them in, every stated pattern
+        copied, since the query matched it as an element of a set.
+        """
+        stated = [
+            part._pattern_copy_(replaced_values={}) if isinstance(part, Match) else part
+            for part in self.parts
+            if part is not ...
+        ]
         remaining = list(part_classes)
         for part in stated:
             part_class = self.class_of(part=part)
@@ -371,10 +383,12 @@ class StatedCollection(StatedParts):
             remaining.remove(part_class)
         if remaining and not self.is_open:
             return None
-        return [
-            *stated,
-            *(self.drawn_part(part_class=part_class) for part_class in remaining),
-        ]
+        return PositionedElements(
+            [
+                *stated,
+                *(self.drawn_part(part_class=part_class) for part_class in remaining),
+            ]
+        )
 
     def event(self, *, limits: OpenStructureLimits) -> Event:
         """
@@ -439,11 +453,12 @@ class StructureAlternative:
     @property
     def states_its_structure(self) -> bool:
         """
-        Whether the alternative states the parts of every relation and has no
-        conditions, so that it is the query of its one structure.
+        Whether the alternative states the parts of every relation, every relation in
+        order, and has no conditions, so that it is the query of its one structure.
         """
         return not self.query._where_conditions_ and not any(
-            stated.is_open for stated in self.stated_parts.values()
+            stated.is_open or not stated.template.relation.is_ordered
+            for stated in self.stated_parts.values()
         )
 
     def structure_event(self, *, limits: OpenStructureLimits) -> Event:
@@ -826,6 +841,22 @@ class StructureGrounding:
                 value=query._kwargs_[name], template=template
             ).is_open
             for name, template in self.templates.items()
+        )
+
+    def states_parts_without_order(self, *, query: Match | OR) -> bool:
+        """
+        :param query: A query of the class of the circuit, or alternatives of them.
+        :return: Whether the query states the parts of a relation without order, such
+            as a set, whose parts are drawn by the positions of its structure.
+        """
+        return (
+            isinstance(query, Match)
+            and query._type_ is self.relational_circuit.class_
+            and any(
+                isinstance(query._kwargs_.get(name), (set, frozenset))
+                for name, template in self.templates.items()
+                if not template.relation.is_ordered
+            )
         )
 
     def ground(self, *, query: Match | OR) -> StructureDistribution:

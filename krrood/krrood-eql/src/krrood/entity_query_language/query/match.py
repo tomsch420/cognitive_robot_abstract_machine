@@ -341,8 +341,8 @@ class Match(
         :param args: The positional arguments of a symbolic call.
         :param kwargs: The pattern's keyword arguments, or a symbolic call's.
         :return: This match when the pattern was set, otherwise the symbolic call.
-        :raises EllipsisOutsideOfCollection: If the pattern states ``...`` for a field or
-            as a positional argument.
+        :raises EllipsisOutsideOfCollection: If the pattern states ``...`` for a field
+            or as a positional argument.
         :raises PositionalArgumentsInMatchPattern: If the pattern is given any other
             positional argument.
         :raises CalledMatchMultipleTimes: If the pattern of a match whose instances are
@@ -714,13 +714,16 @@ class Match(
         :param key: The name of the field holding the collection.
         :param value: The elements the pattern states.
         :param parent: The match whose variable owns the field.
-        :raises SequencePatternForUnorderedCollection: If a list or tuple is stated for
-            a field holding a collection without order.
+        :raises SequencePatternForUnorderedCollection: If a list or tuple other than
+            :class:`PositionedElements` is stated for a field holding a collection
+            without order.
         """
         if isinstance(value, (set, frozenset)):
             self._resolve_set_like_value(key=key, value=value, parent=parent)
             return
-        if get_origin(self._field_type_hint_(name=key)) in (set, frozenset):
+        if not isinstance(value, PositionedElements) and get_origin(
+            self._field_type_hint_(name=key)
+        ) in (set, frozenset):
             raise SequencePatternForUnorderedCollection(match=self, field_name=key)
         self._resolve_list_like_value(key=key, value=value, parent=parent)
 
@@ -911,16 +914,23 @@ class Match(
         :param bindings: The values of the pattern's variables, keyed by the identifier
             of the variable assigned to each attribute.
         :return: The value the keyword's attribute takes under the bindings; a list-like
-            value whose elements are matched one by one is rebuilt from its elements.
+            value whose elements are matched one by one is rebuilt from its elements,
+            :class:`PositionedElements` into the collection type of the field.
         """
         attribute_matches = [
             attribute_match
             for attribute_match in self._children_
             if attribute_match.attribute_name == keyword
         ]
-        if not self._states_elements_one_by_one_(value=self._kwargs_[keyword]):
+        value = self._kwargs_[keyword]
+        if not self._states_elements_one_by_one_(value=value):
             return attribute_matches[0].construct_value_from_bindings(bindings=bindings)
-        return type(self._kwargs_[keyword])(
+        collection_type = (
+            get_origin(self._field_type_hint_(name=keyword))
+            if isinstance(value, PositionedElements)
+            else type(value)
+        )
+        return collection_type(
             attribute_match.construct_value_from_bindings(bindings=bindings)
             for attribute_match in attribute_matches
         )
@@ -1461,6 +1471,14 @@ class SequencePattern:
                 for position, element in self.stated_elements_by_position.items()
             ),
         ]
+
+
+class PositionedElements(list):
+    """
+    The elements of a collection without order, such as a set, each at a position of its
+    own, for a backend that draws them by position; the collection built from them has
+    the type of its field.
+    """
 
 
 @dataclass(kw_only=True)

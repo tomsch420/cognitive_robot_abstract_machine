@@ -13,6 +13,7 @@ from krrood.entity_query_language.exceptions import (
     SequencePatternForUnorderedCollection,
 )
 from krrood.entity_query_language.factories import a
+from krrood.entity_query_language.query.match import PositionedElements
 
 from ..dataset.set_patterns import Light, LightColour, LightRack, LightRow
 
@@ -52,9 +53,9 @@ def selected_racks(*, pattern: set, racks: dict[str, LightRack]) -> set[str]:
 
 
 def test_a_set_pattern_without_ellipsis_selects_exactly_the_stated_elements(racks):
-    assert selected_racks(
-        pattern={a(Light)(colour=LightColour.RED)}, racks=racks
-    ) == {"red"}
+    assert selected_racks(pattern={a(Light)(colour=LightColour.RED)}, racks=racks) == {
+        "red"
+    }
 
 
 def test_a_set_pattern_with_ellipsis_allows_further_elements(racks):
@@ -94,6 +95,13 @@ def test_a_set_pattern_matches_a_list_in_any_order():
 def test_a_list_pattern_for_a_set_raises():
     with pytest.raises(SequencePatternForUnorderedCollection):
         a(LightRack)(lights=[a(Light)(colour=LightColour.RED)]).resolve()
+
+
+def test_positioned_elements_of_a_set_resolve_by_position():
+    red = a(Light)(colour=LightColour.RED)
+    rack = a(LightRack)(lights=PositionedElements([red]))
+    rack.resolve()
+    assert [child.index_access for child in rack._children_] == [0]
 
 
 def test_ellipsis_for_a_field_names_every_kind_of_collection():
