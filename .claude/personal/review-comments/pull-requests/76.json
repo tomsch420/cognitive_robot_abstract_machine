@@ -1,6 +1,6 @@
 {
   "number": 76,
-  "read_at": "2026-12-09T14:42:36.690805Z",
+  "read_at": "2026-12-09T17:29:48.988402Z",
   "threads": {
     "4837624993": {
       "id": "PRRT_kwDOQhJLGM7BERoC",
@@ -668,6 +668,16 @@
           "diffHunk": "",
           "createdAt": "2026-12-09T09:56:43Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4854653856"
+        },
+        {
+          "databaseId": 4859628575,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "in the future that should also be learnable, i think a tensorized structure would be better here. do it",
+          "diffHunk": "",
+          "createdAt": "2026-12-09T16:11:02Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4859628575"
         }
       ]
     },
@@ -697,6 +707,25 @@
           "diffHunk": "@@ -60,32 +60,54 @@ class WhereExpressionToRandomEventTranslator:\n     @cached_property\n     def variables(self) -> dict[MappedVariable, krrood.random_events.variable.Variable]:\n         \"\"\"\n-        The random variable of every attribute a literal comparison of the query\n-        constrains.\n+        The random variable of every attribute a comparison of the query that this\n+        translator translates constrains.\n         \"\"\"\n         result = {}\n         if self.conditions_root is None:\n             return result\n-        for comparator in itertools.chain(\n+        for condition in itertools.chain(\n             [self.conditions_root], self.conditions_root._descendants_\n         ):\n-            if (\n-                not isinstance(comparator, BinaryExpression)\n-                or not comparator._is_literal_comparator_()\n-            ):\n+            if not self.translates(expression=condition):\n                 continue\n-            # A random-events variable is identified by its name, so the two spellings\n-            # of one field have to arrive here as one: a chain taken from a query is\n-            # read in the variable-rooted form the same chain taken from the variable\n-            # already has.\n-            subject = comparator.left._variable_rooted_\n-            result[comparator.left] = (\n-                krrood.random_events.variable.variable_from_name_and_type(\n-                    subject._name_, subject._type_\n-                )\n-            )\n+            subject = self.subject_of(condition=condition)\n+            result[subject] = self.random_variable_of(subject=subject)\n         return result\n \n+    def translates(self, *, expression: SymbolicExpression) -> bool:\n+        \"\"\"\n+        :param expression: A part of the query that is not a logical operator.\n+        :return: Whether the expression is a comparison this translator gives an event,\n+            here one of an attribute with a literal.\n+        \"\"\"\n+        return (\n+            isinstance(expression, BinaryExpression)\n+            and expression._is_literal_comparator_()\n+        )\n+\n+    def subject_of(self, *, condition: SymbolicExpression) -> SymbolicExpression:\n+        \"\"\"\n+        :param condition: A condition :meth:`translates`.\n+        :return: What the condition constrains, here the left side of the comparison.\n+        \"\"\"\n+        return condition.left\n+\n+    def random_variable_of(\n+        self, *, subject: SymbolicExpression\n+    ) -> krrood.random_events.variable.Variable:\n+        \"\"\"\n+        :param subject: What a condition constrains, as :meth:`subject_of` gives it.\n+        :return: The random variable that stands for the subject.\n+        \"\"\"\n+        # A random-events variable is identified by its name, so a chain taken from",
           "createdAt": "2026-12-09T09:56:44Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4854654122"
+        }
+      ]
+    },
+    "4859536726": {
+      "id": "PRRT_kwDOQhJLGM7B2tKf",
+      "isResolved": false,
+      "isOutdated": false,
+      "path": "krrood/krrood-eql/src/krrood/entity_query_language/exceptions.py",
+      "line": 986,
+      "comments": [
+        {
+          "databaseId": 4859536726,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "what is with ellipsis in sets? The name is oddly specific",
+          "diffHunk": "@@ -958,26 +958,118 @@ def suggest_correction(self) -> str:\n \n \n @dataclass(kw_only=True)\n-class SelectiveBackendCannotResolveEllipsisMatch(DataclassException):\n+class StatedElementsBetweenEllipsesInPattern(DataclassException):\n     \"\"\"\n-    Exception raised when a match with an ``...`` (Ellipsis) attribute is evaluated with\n-    a selective backend.\n+    Raised when a list or tuple in a pattern states elements between two ``...``, which\n+    stand for any number of elements each, so no position of those elements is known.\n     \"\"\"\n \n-    match: Match\n+    elements: Sequence\n+    \"\"\"\n+    The list or tuple the pattern states.\n+    \"\"\"\n+\n+    def error_message(self) -> str:\n+        return (\n+            f\"The pattern {self.elements} states elements between two '...', so their \"\n+            f\"positions in the list are unknown.\"\n+        )\n+\n+    def suggest_correction(self) -> str:\n+        return (\n+            \"State elements only before the first '...' and after the last one, or \"\n+            \"constrain the elements in between with a where condition.\"\n+        )\n+\n+\n+@dataclass(kw_only=True)\n+class EllipsisOutsideOfList(DataclassException, TypeError):",
+          "createdAt": "2026-12-09T16:05:08Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4859536726"
         }
       ]
     }
