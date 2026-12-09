@@ -90,12 +90,23 @@ from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTrea
 backend = ProbabilisticBackend(unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS)
 ```
 
+An optional field holding a dataclass, one with a default or typed `Part | None`, keeps its
+default or is `None`.  With `follows_optional_fields=True`, the backend draws it as a nested
+pattern too, except where a pattern enclosing it already builds that dataclass, so drawing
+always ends.  A required field that would close such a cycle raises
+`RequiredFieldsFormACycle`: state it in the pattern.
+
+```python
+backend = ProbabilisticBackend(follows_optional_fields=True)
+```
+
 ```{important}
 The `ProbabilisticBackend` draws fields whose Python type appears in
 {py:data}`krrood.random_events.variable.compatible_types` — currently `int`, `float`, `bool`,
-and `enum.Enum` subclasses — and relations when its registry gives their structures.  A field
-holding a dataclass is drawn as a nested pattern of that dataclass.  A field it cannot draw
-keeps its default, and one without a default raises `UnstatedFieldCannotBeDrawn`.  Evaluating
+and `enum.Enum` subclasses — and relations when its registry gives their structures.  A
+required field holding a dataclass is drawn as a nested pattern of that dataclass.  A field
+it cannot draw keeps its default, is `None` if its type admits it, and otherwise raises
+`UnstatedFieldCannotBeDrawn`.  Evaluating
 a pattern states the fields it draws in the pattern: its fields are drawn once, by the first
 backend that evaluates it.
 ```

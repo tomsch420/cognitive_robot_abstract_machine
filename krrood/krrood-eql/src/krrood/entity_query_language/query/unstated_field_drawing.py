@@ -35,6 +35,13 @@ class UnstatedFieldDrawing(ABC):
     not drawn before; a pattern's fields are drawn once.
     """
 
+    follows_optional_fields: bool = False
+    """
+    Whether an optional unstated field holding a dataclass is drawn as a nested pattern,
+    unless a pattern enclosing it builds that dataclass; otherwise it keeps its default,
+    or is ``None`` without one.
+    """
+
     @abstractmethod
     def can_draw(self, *, unstated_field: UnstatedField) -> bool:
         """
@@ -49,20 +56,21 @@ class UnstatedFieldDrawing(ABC):
         :param unstated_field: A field a pattern does not state.
         :param treatment: The treatment of unstated fields that holds for the pattern.
         :return: Whether the field is drawn, a field holding a dataclass as a nested
-            pattern if it has no default; a field that is not drawn keeps its default.
+            pattern; a field that is not drawn keeps its default, or is ``None`` without
+            one.
         :raises UnstatedFieldCannotBeDrawn: If the field can be neither drawn nor left
-            to its default.
+            to its default or ``None``.
         """
         if (
             unstated_field.has_default
             and treatment is UnstatedFieldTreatment.KEEP_DEFAULTS
         ):
             return False
-        if unstated_field.holds_dataclass:
-            return not unstated_field.has_default
+        if unstated_field.dataclass_type is not None:
+            return self.follows_optional_fields or not unstated_field.is_optional
         if self.can_draw(unstated_field=unstated_field):
             return True
-        if unstated_field.has_default:
+        if unstated_field.is_optional:
             return False
         raise UnstatedFieldCannotBeDrawn(
             owner_type=unstated_field.owner_type, field_name=unstated_field.name

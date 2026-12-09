@@ -14,6 +14,7 @@ from krrood.entity_query_language.backends import (
 )
 from krrood.entity_query_language.exceptions import (
     EllipsisOutsideOfList,
+    RequiredFieldsFormACycle,
     UnstatedFieldCannotBeDrawn,
 )
 from krrood.entity_query_language.factories import a, variable
@@ -21,11 +22,15 @@ from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTrea
 
 from ..dataset.unstated_fields import (
     Bulb,
+    ChainedLamp,
     Colour,
     DefaultColouredLamp,
     Lamp,
     LampShelf,
     LitShelf,
+    MountedLamp,
+    PairedLamp,
+    ShadedLamp,
     Torch,
 )
 
@@ -137,3 +142,72 @@ def test_an_unstated_field_holding_a_dataclass_with_a_default_keeps_it():
     assert [shelf.lamp for shelf in shelves] == [
         LitShelf(colour=shelf.colour).lamp for shelf in shelves
     ]
+
+
+# %% optional fields holding dataclasses
+
+
+def test_an_optional_field_is_not_followed_by_default():
+    lamps = list(
+        a(ShadedLamp)().evaluate(backend=EntityQueryLanguageGenerativeBackend())
+    )
+    assert {(lamp.colour, lamp.shade) for lamp in lamps} == {
+        (colour, None) for colour in Colour
+    }
+
+
+def test_an_optional_field_without_a_default_that_is_not_followed_is_none():
+    lamps = list(
+        a(MountedLamp)().evaluate(backend=EntityQueryLanguageGenerativeBackend())
+    )
+    assert [lamp.shade for lamp in lamps] == [None]
+
+
+def test_a_followed_optional_field_is_drawn_as_a_nested_pattern():
+    lamps = list(
+        a(ShadedLamp)().evaluate(
+            backend=EntityQueryLanguageGenerativeBackend(follows_optional_fields=True)
+        )
+    )
+    assert {(lamp.colour, lamp.shade.colour) for lamp in lamps} == {
+        (lamp_colour, shade_colour) for lamp_colour in Colour for shade_colour in Colour
+    }
+
+
+def test_a_followed_field_holding_a_dataclass_with_a_default_is_drawn():
+    shelves = list(
+        a(LitShelf)().evaluate(
+            backend=EntityQueryLanguageGenerativeBackend(follows_optional_fields=True)
+        )
+    )
+    assert {(shelf.colour, shelf.lamp.colour) for shelf in shelves} == {
+        (shelf_colour, lamp_colour) for shelf_colour in Colour for lamp_colour in Colour
+    }
+
+
+def test_keeping_defaults_keeps_a_followed_optional_field_at_its_default():
+    lamps = list(
+        a(ShadedLamp)().evaluate(
+            backend=EntityQueryLanguageGenerativeBackend(
+                follows_optional_fields=True,
+                unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS,
+            )
+        )
+    )
+    assert {lamp.shade for lamp in lamps} == {ShadedLamp.shade}
+
+
+def test_a_followed_optional_field_of_an_enclosing_class_keeps_its_default():
+    lamps = list(
+        a(ChainedLamp)().evaluate(
+            backend=EntityQueryLanguageGenerativeBackend(follows_optional_fields=True)
+        )
+    )
+    assert {(lamp.colour, lamp.next_lamp) for lamp in lamps} == {
+        (colour, ChainedLamp.next_lamp) for colour in Colour
+    }
+
+
+def test_required_fields_that_form_a_cycle_raise():
+    with pytest.raises(RequiredFieldsFormACycle):
+        list(a(PairedLamp)().evaluate(backend=EntityQueryLanguageGenerativeBackend()))

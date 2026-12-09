@@ -1048,6 +1048,31 @@ class UnstatedFieldCannotBeDrawn(DataclassException):
 
 
 @dataclass(kw_only=True)
+class RequiredFieldsFormACycle(UnstatedFieldCannotBeDrawn):
+    """
+    Raised when an unstated field without a default holds an instance of a class that
+    a pattern enclosing it already builds, so drawing it as a nested pattern never ends.
+    """
+
+    def error_message(self) -> str:
+        """
+        Unlike :meth:`UnstatedFieldCannotBeDrawn.error_message`, names the cycle.
+        """
+        return (
+            f"The field '{self.field_name}' of {self.owner_type.__name__} is not "
+            f"stated, has no default and holds an instance of a class an enclosing "
+            f"pattern builds, so drawing it would never end."
+        )
+
+    def suggest_correction(self) -> str:
+        """
+        Unlike :meth:`UnstatedFieldCannotBeDrawn.suggest_correction`, only stating the
+        field helps.
+        """
+        return "State a value for the field in the pattern."
+
+
+@dataclass(kw_only=True)
 class BackendCannotEvaluateCause(DataclassException):
     """
     Raised when a match with a :class:`~krrood.entity_query_language.operators.causal.Cause`

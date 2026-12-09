@@ -114,3 +114,76 @@ class LitShelf:
     """
     The colour of the shelf.
     """
+
+
+# %% classes with optional parts
+
+
+@dataclass(kw_only=True)
+class Shade:
+    """
+    A lampshade.
+    """
+
+    colour: Colour
+    """
+    The colour of the shade.
+    """
+
+
+@dataclass(kw_only=True)
+class ShadedLamp:
+    """
+    A lamp that may have a shade, and has none unless one is given.
+    """
+
+    colour: Colour
+    """
+    The colour of the light.
+    """
+
+    shade: Shade | None = None
+    """
+    The shade over the lamp.
+    """
+
+
+@dataclass(kw_only=True)
+class MountedLamp:
+    """
+    A lamp whose shade has to be given, as a shade or as none.
+    """
+
+    shade: Shade | None
+    """
+    The shade over the lamp.
+    """
+
+
+@dataclass(kw_only=True)
+class ChainedLamp:
+    """
+    A lamp that may be wired to a next lamp of its own kind.
+    """
+
+    colour: Colour
+    """
+    The colour of the light.
+    """
+
+    next_lamp: ChainedLamp | None = None
+    """
+    The lamp wired after this one.
+    """
+
+
+@dataclass(kw_only=True)
+class PairedLamp:
+    """
+    A lamp that is always paired with another lamp of its own kind.
+    """
+
+    partner: PairedLamp
+    """
+    The lamp this one is paired with.
+    """

@@ -60,8 +60,20 @@ class UnstatedField:
     Whether the factory has a default for the field.
     """
 
-    holds_dataclass: bool
+    dataclass_type: type | None
     """
-    Whether the field holds an instance of a dataclass, which is drawn as a nested
-    pattern of that dataclass if the field has no default.
+    The dataclass whose instance the field holds, which is drawn as a nested pattern of
+    it; ``None`` if the field holds no instance of a dataclass.
     """
+
+    admits_none: bool
+    """
+    Whether the field's type hint admits ``None``.
+    """
+
+    @property
+    def is_optional(self) -> bool:
+        """
+        Whether the factory can be called with the field left out or ``None``.
+        """
+        return self.has_default or self.admits_none

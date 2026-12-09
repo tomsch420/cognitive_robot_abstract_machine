@@ -30,6 +30,7 @@ from typing_extensions import (
     Iterable,
     Any,
     Sequence,
+    get_args,
 )
 
 import rustworkx as rx
@@ -62,6 +63,7 @@ from krrood.entity_query_language.exceptions import (
     MatchTypeCannotBeDetermined,
     EllipsisOutsideOfList,
     PositionalArgumentsInMatchPattern,
+    RequiredFieldsFormACycle,
     PatternWithConditionsCopied,
     NoAttributeWithAccessPathName,
     StatedElementsBetweenEllipsesInPattern,
@@ -430,8 +432,9 @@ class Match(
                 value_type=self._field_type_(name=parameter.name),
                 holds_collection=self._field_holds_collection_(name=parameter.name),
                 has_default=parameter.default is not inspect.Parameter.empty,
-                holds_dataclass=self._dataclass_of_field_(name=parameter.name)
-                is not None,
+                dataclass_type=self._dataclass_of_field_(name=parameter.name),
+                admits_none=type(None)
+                in get_args(self._field_type_hint_(name=parameter.name)),
             )
             for parameter in parameters.parameters.values()
             if parameter.kind in CallSignature.kinds_passed_by_name
@@ -456,14 +459,29 @@ class Match(
         wrapped_field = get_wrapped_field(self._type_, name)
         return wrapped_field is not None and wrapped_field.holds_collection
 
+    def _field_type_hint_(self, *, name: str) -> Any:
+        """
+        :param name: The name of a field the factory of this match takes.
+        :return: The field's type hint; ``None`` if the factory gives none.
+        """
+        if dataclasses.is_dataclass(self._type_):
+            return get_type_hints_of_object(self._type_).get(name)
+        return get_type_hints_of_object(self._factory_).get(name)
+
     def _dataclass_of_field_(self, *, name: str) -> type | None:
         """
         :param name: The name of a field the factory of this match takes.
-        :return: The dataclass the field's type hint names; ``None`` for any other hint.
+        :return: The dataclass the field's type hint names, alone or with ``None``;
+            ``None`` for any other hint or a factory that is no dataclass.
         """
         if not dataclasses.is_dataclass(self._type_):
             return None
-        type_hint = get_type_hints_of_object(self._type_).get(name)
+        type_hint = self._field_type_hint_(name=name)
+        candidates = [
+            argument for argument in get_args(type_hint) if argument is not type(None)
+        ]
+        if len(candidates) == 1 and type(None) in get_args(type_hint):
+            type_hint = candidates[0]
         return type_hint if dataclasses.is_dataclass(type_hint) else None
 
     def _draw_unstated_fields_(
@@ -471,6 +489,7 @@ class Match(
         *,
         drawing: UnstatedFieldDrawing,
         enclosing_treatment: UnstatedFieldTreatment | None = None,
+        enclosing_types: tuple[type, ...] = (),
     ) -> None:
         """
         Leave every field this pattern and the patterns nested in it do not state, and
@@ -480,43 +499,60 @@ class Match(
         :param drawing: What draws the fields.
         :param enclosing_treatment: The treatment the pattern this one is nested in was
             drawn under, which then holds for this one too.
+        :param enclosing_types: The classes the patterns enclosing this one build.
         """
+        built_types = enclosing_types + (self._type_,)
         if self._unstated_field_treatment_ is None:
             self._unstated_field_treatment_ = (
                 enclosing_treatment or drawing.unstated_field_treatment
             )
-            self._state_drawn_fields_(drawing=drawing)
+            self._state_drawn_fields_(drawing=drawing, built_types=built_types)
         for nested_pattern in self._nested_patterns_:
             nested_pattern._draw_unstated_fields_(
-                drawing=drawing, enclosing_treatment=self._unstated_field_treatment_
+                drawing=drawing,
+                enclosing_treatment=self._unstated_field_treatment_,
+                enclosing_types=built_types,
             )
 
-    def _state_drawn_fields_(self, *, drawing: UnstatedFieldDrawing) -> None:
+    def _state_drawn_fields_(
+        self, *, drawing: UnstatedFieldDrawing, built_types: tuple[type, ...]
+    ) -> None:
         """
         State every field this pattern does not state and that the drawing draws as left
-        to be drawn, a field holding a dataclass as a pattern of that dataclass.
+        to be drawn, a field holding a dataclass as a pattern of that dataclass, and an
+        optional field without a default that is not drawn as ``None``.
 
         :param drawing: What draws the fields.
+        :param built_types: The classes this pattern and the patterns enclosing it
+            build.
+        :raises RequiredFieldsFormACycle: If a field without a default would be drawn as
+            a pattern of one of those classes.
         """
         for unstated_field in self._unstated_fields_:
-            if not drawing.draws(
+            is_drawn = drawing.draws(
                 unstated_field=unstated_field,
                 treatment=self._unstated_field_treatment_,
-            ):
-                continue
-            dataclass_of_field = self._dataclass_of_field_(name=unstated_field.name)
-            self._state_drawn_field_(
-                name=unstated_field.name,
-                value=...
-                if dataclass_of_field is None
-                else Match(_factory_=dataclass_of_field)(),
             )
+            closes_cycle = unstated_field.dataclass_type in built_types
+            if is_drawn and closes_cycle and not unstated_field.is_optional:
+                raise RequiredFieldsFormACycle(
+                    owner_type=self._type_, field_name=unstated_field.name
+                )
+            if is_drawn and not closes_cycle:
+                self._state_drawn_field_(
+                    name=unstated_field.name,
+                    value=...
+                    if unstated_field.dataclass_type is None
+                    else Match(_factory_=unstated_field.dataclass_type)(),
+                )
+            elif not unstated_field.has_default:
+                self._state_drawn_field_(name=unstated_field.name, value=None)
 
     def _state_drawn_field_(self, *, name: str, value: Any) -> None:
         """
         :param name: The name of a field the pattern does not state.
-        :param value: ``...``, or the pattern of the field's dataclass, which is then
-            stated for the field, in the conditions too if they were already built.
+        :param value: ``...``, the pattern of the field's dataclass or ``None``, which is
+            then stated for the field, in the conditions too if they were already built.
         """
         self._kwargs_[name] = value
         if self._resolved_:
