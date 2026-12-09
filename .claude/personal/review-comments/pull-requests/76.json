@@ -1,6 +1,6 @@
 {
   "number": 76,
-  "read_at": "2026-12-09T17:29:48.988402Z",
+  "read_at": "2026-12-09T19:45:30.685118Z",
   "threads": {
     "4837624993": {
       "id": "PRRT_kwDOQhJLGM7BERoC",
@@ -616,9 +616,9 @@
     "4854131759": {
       "id": "PRRT_kwDOQhJLGM7BqPpF",
       "isResolved": true,
-      "isOutdated": false,
+      "isOutdated": true,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/structure_distribution.py",
-      "line": 104,
+      "line": null,
       "comments": [
         {
           "databaseId": 4854131759,
@@ -644,7 +644,7 @@
     },
     "4854165067": {
       "id": "PRRT_kwDOQhJLGM7BqUnC",
-      "isResolved": false,
+      "isResolved": true,
       "isOutdated": false,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/structure_distribution.py",
       "line": 1,
@@ -678,6 +678,16 @@
           "diffHunk": "",
           "createdAt": "2026-12-09T16:11:02Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4859628575"
+        },
+        {
+          "databaseId": 4861734221,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Done in 9b8e01d74c: the structure is now learned in the class circuit.\n\n- **Fitting.** The class circuit gets one symbolic column per position of every relation: the class of the part at that position, or past-the-last-part. There is one more position than the most parts any training instance held. The structure is fitted with the class circuit's own learning method, jointly with the owner's attributes and counts, so `LayeredLearning` gives a tensorized structure model. An unordered relation fills its positions in the order of its part classes.\n- **Grounding** no longer lists structures. `StructureGrounding.ground` builds the event of the structures the query allows (stated parts, `...` prefixes and suffixes, `OpenStructureLimits` part counts) and intersects it with the query's conditions on classes at positions and on owner attributes. It then truncates the class circuit (`log_truncated`) and marginalizes it onto the positions. Queries are built lazily, only for the structures that are sampled or asked for (`sample_structures`, `most_probable_structures`).\n- **Conditions on parameters of parts** (e.g. `menu.courses[2].calories > 0`) keep a bounded re-weighting: the most probable structures under `OpenStructureLimits`, each weighed by the probability the parameter models give the condition.\n- **Removed:** `PartClassChain` and the order methods of the templates; one `CollectionDistributionTemplate` class now serves ordered and unordered relations. Grounded circuits are conditioned on the stated positions.\n\nThe tests derive their expected probabilities from the fitted class circuit (`class_circuit_structures.py`). Circuits serialized before this change must be refitted.\n",
+          "diffHunk": "",
+          "createdAt": "2026-12-09T18:40:22Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4861734221"
         }
       ]
     },
@@ -712,10 +722,10 @@
     },
     "4859536726": {
       "id": "PRRT_kwDOQhJLGM7B2tKf",
-      "isResolved": false,
-      "isOutdated": false,
+      "isResolved": true,
+      "isOutdated": true,
       "path": "krrood/krrood-eql/src/krrood/entity_query_language/exceptions.py",
-      "line": 986,
+      "line": null,
       "comments": [
         {
           "databaseId": 4859536726,
@@ -726,6 +736,16 @@
           "diffHunk": "@@ -958,26 +958,118 @@ def suggest_correction(self) -> str:\n \n \n @dataclass(kw_only=True)\n-class SelectiveBackendCannotResolveEllipsisMatch(DataclassException):\n+class StatedElementsBetweenEllipsesInPattern(DataclassException):\n     \"\"\"\n-    Exception raised when a match with an ``...`` (Ellipsis) attribute is evaluated with\n-    a selective backend.\n+    Raised when a list or tuple in a pattern states elements between two ``...``, which\n+    stand for any number of elements each, so no position of those elements is known.\n     \"\"\"\n \n-    match: Match\n+    elements: Sequence\n+    \"\"\"\n+    The list or tuple the pattern states.\n+    \"\"\"\n+\n+    def error_message(self) -> str:\n+        return (\n+            f\"The pattern {self.elements} states elements between two '...', so their \"\n+            f\"positions in the list are unknown.\"\n+        )\n+\n+    def suggest_correction(self) -> str:\n+        return (\n+            \"State elements only before the first '...' and after the last one, or \"\n+            \"constrain the elements in between with a where condition.\"\n+        )\n+\n+\n+@dataclass(kw_only=True)\n+class EllipsisOutsideOfList(DataclassException, TypeError):",
           "createdAt": "2026-12-09T16:05:08Z",
           "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4859536726"
+        },
+        {
+          "databaseId": 4861733853,
+          "author": {
+            "login": "tomsch420"
+          },
+          "body": "Done in cf0289c1db: sets are patterns now, not literal values.\n\n- `a(LightRack)(lights={a(Light)(colour=RED)})` matches a rack with exactly one light, and that light is red. A `...` inside the set (`{a(Light)(colour=RED), ...}`) allows further lights. Each stated pattern needs a *distinct* element, so `{a(Light)(), a(Light)()}` needs two lights.\n- The exception is now `EllipsisOutsideOfCollection` (\"list, tuple or set\").\n- A list pattern stated for a field declared as a set raises the new `SequencePatternForUnorderedCollection`. Before, it raised `TypeError: 'set' object is not subscriptable`.\n- On the generative side, a set value reads as an unordered relation, and the structure tests now use set patterns for `Plate.garnishes`.\n- Tests: `test/krrood_test/test_eql/test_set_patterns.py`. Docs: the set section in `match.md`.\n",
+          "diffHunk": "@@ -958,26 +958,118 @@ def suggest_correction(self) -> str:\n \n \n @dataclass(kw_only=True)\n-class SelectiveBackendCannotResolveEllipsisMatch(DataclassException):\n+class StatedElementsBetweenEllipsesInPattern(DataclassException):\n     \"\"\"\n-    Exception raised when a match with an ``...`` (Ellipsis) attribute is evaluated with\n-    a selective backend.\n+    Raised when a list or tuple in a pattern states elements between two ``...``, which\n+    stand for any number of elements each, so no position of those elements is known.\n     \"\"\"\n \n-    match: Match\n+    elements: Sequence\n+    \"\"\"\n+    The list or tuple the pattern states.\n+    \"\"\"\n+\n+    def error_message(self) -> str:\n+        return (\n+            f\"The pattern {self.elements} states elements between two '...', so their \"\n+            f\"positions in the list are unknown.\"\n+        )\n+\n+    def suggest_correction(self) -> str:\n+        return (\n+            \"State elements only before the first '...' and after the last one, or \"\n+            \"constrain the elements in between with a where condition.\"\n+        )\n+\n+\n+@dataclass(kw_only=True)\n+class EllipsisOutsideOfList(DataclassException, TypeError):",
+          "createdAt": "2026-12-09T18:40:21Z",
+          "url": "https://github.com/tomsch420/cognitive_robot_abstract_machine/pull/76#discussion_r4861733853"
         }
       ]
     }
