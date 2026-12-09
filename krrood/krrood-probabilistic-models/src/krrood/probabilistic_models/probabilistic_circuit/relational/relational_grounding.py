@@ -10,6 +10,10 @@ import itertools
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+from krrood.entity_query_language.query.unstated_field_drawing import (
+    UnstatedFieldDrawing,
+)
+from krrood.parametrization.parameterizer import RelationDrawing
 from krrood.random_events.product_algebra import Event
 from sortedcontainers import SortedSet
 from typing_extensions import TYPE_CHECKING, Any, Generic, TypeVar
@@ -582,11 +586,16 @@ class RelationalGrounding:
     relations of the circuit and of every nested template.
     """
 
+    field_drawing: UnstatedFieldDrawing = field(default_factory=RelationDrawing)
+    """
+    What draws the fields and relations a query does not state.
+    """
+
     def ground(self, *, query: Match) -> GroundableCircuit:
         """
-        :param query: An underspecified, resolved query whose structure determines which
-            parts are grounded and how many child objects every collection relation
-            contains.
+        :param query: An underspecified query whose structure determines which parts
+            are grounded and how many child objects every collection relation contains;
+            its unstated fields are left to :attr:`field_drawing`.
         :return: The grounded circuit over all variables implied by the query.
         :raises CircuitNotFittedError: If the relational circuit is not fitted.
         :raises OpenRelationNotGroundableError: If the query leaves a relation open.
@@ -594,11 +603,12 @@ class RelationalGrounding:
         relational_circuit = self.relational_circuit
         if relational_circuit.class_probabilistic_circuit is None:
             raise CircuitNotFittedError()
+        self.field_drawing.draw_unstated_fields(pattern=query)
         circuit = copy.deepcopy(relational_circuit.class_probabilistic_circuit)
         if not relational_circuit.collection_distribution_templates:
             return circuit
         for relation_name in relational_circuit.collection_distribution_templates:
-            if query._kwargs_[relation_name] is ...:
+            if query._kwargs_.get(relation_name, ...) is ...:
                 raise OpenRelationNotGroundableError(relation_name=relation_name)
         instance = query.construct_instance()
         transition_counts = self.transition_counts_of_query(

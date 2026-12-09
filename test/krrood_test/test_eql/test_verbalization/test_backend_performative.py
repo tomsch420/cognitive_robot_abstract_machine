@@ -103,33 +103,22 @@ def test_directive_for_backend_maps_backend_kind_to_verb():
     assert directive_for_backend(EntityQueryLanguageBackend()) is Directive.FIND
 
 
-# %% values left open with ...
+# %% unstated fields
 
 
-def test_selective_backend_leaves_out_a_field_assigned_ellipsis():
+def test_selective_backend_does_not_predict_an_unstated_field():
     """
-    A selective backend reads ``...`` as any value, so the field is said as if the
-    pattern never stated it.
+    A selective backend reads an unstated field as any value, which states nothing.
     """
-    backend = EntityQueryLanguageBackend()
-    assert verbalize_expression(
-        a(Position)(x=1, y=...), backend=backend
-    ) == verbalize_expression(a(Position)(x=1), backend=backend)
+    text = verbalize_expression(
+        a(Segment)(start=a(Position)(x=1)), backend=EntityQueryLanguageBackend()
+    )
+    assert Keywords.PREDICT.text not in text
 
 
-def test_selective_backend_leaves_out_a_nested_field_assigned_ellipsis():
+def test_generative_backend_predicts_an_unstated_field():
     """
-    A field assigned ``...`` on a nested pattern is left out as well.
+    A generative backend draws an unstated field, so it is said as predicted.
     """
-    backend = EntityQueryLanguageBackend()
-    assert verbalize_expression(
-        a(Segment)(start=a(Position)(x=1, y=...)), backend=backend
-    ) == verbalize_expression(a(Segment)(start=a(Position)(x=1)), backend=backend)
-
-
-def test_generative_backend_predicts_a_field_assigned_ellipsis():
-    """
-    A generative backend draws a field assigned ``...``, so it is said as predicted.
-    """
-    text = verbalize_expression(a(Position)(x=1, y=...), backend=ProbabilisticBackend())
+    text = verbalize_expression(a(Position)(x=1), backend=ProbabilisticBackend())
     assert Keywords.PREDICT.text in text

@@ -75,18 +75,22 @@ class AttributeGroup:
         """:return: The assignments with a concrete value (the *"given that …"* part).
 
         >>> from krrood.entity_query_language.verbalization.grammar.match.planner import MatchPlanner
-        >>> plan = MatchPlanner(node=a(Robot)(name="R2", battery=...)).plan()
+        >>> robot = a(Robot)(name="R2", operational=True)
+        >>> ProbabilisticBackend().draw_unstated_fields(pattern=robot)
+        >>> plan = MatchPlanner(node=robot).plan()
         >>> len(plan.groups[0].concrete)
-        1
+        2
         """
         return [a for a in self.assignments if not a.is_predicted]
 
     @property
     def predicted(self) -> list[AttributeAssignment]:
-        """:return: The Ellipsis assignments (the *"predict …"* part).
+        """:return: The assignments left to be drawn (the *"predict …"* part).
 
         >>> from krrood.entity_query_language.verbalization.grammar.match.planner import MatchPlanner
-        >>> plan = MatchPlanner(node=a(Robot)(name="R2", battery=...)).plan()
+        >>> robot = a(Robot)(name="R2", operational=True)
+        >>> ProbabilisticBackend().draw_unstated_fields(pattern=robot)
+        >>> plan = MatchPlanner(node=robot).plan()
         >>> len(plan.groups[0].predicted)
         1
         """

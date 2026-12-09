@@ -16,6 +16,7 @@ import numpy as np
 from typing_extensions import Any, Hashable, Iterable, Iterator, TYPE_CHECKING, get_args
 from krrood.parametrization.exceptions import (
     AmbiguousVariableName,
+    AssignedValueOfIncompatibleType,
     AssignedValueHasNoRandomEventRepresentation,
     AttributeNotParameterized,
     DomainElementsIndistinguishableInSamples,
@@ -43,6 +44,10 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match, AttributeMatch
+from krrood.entity_query_language.query.unstated_field_drawing import (
+    UnstatedFieldDrawing,
+)
+from krrood.entity_query_language.query.unstated_fields import UnstatedField
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
@@ -213,6 +218,42 @@ class SampleColumn:
 
 
 @dataclass(kw_only=True)
+class RandomVariableDrawing(UnstatedFieldDrawing):
+    """
+    Drawing the unstated fields of a pattern as random variables of a model.
+    """
+
+    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        A field of a type a random variable takes can be drawn.
+        """
+        value_type = UnderspecifiedParameters._process_attribute_match_type(
+            type_=unstated_field.value_type
+        )
+        return (
+            not unstated_field.holds_collection
+            and isinstance(value_type, type)
+            and issubclass(value_type, compatible_types)
+        )
+
+
+@dataclass(kw_only=True)
+class RelationDrawing(RandomVariableDrawing):
+    """
+    Drawing the unstated fields of a pattern for a model that also gives the structures
+    of relations, so an unstated relation is drawn as well.
+    """
+
+    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        Unlike :meth:`RandomVariableDrawing.can_draw`, a relation can be drawn as well.
+        """
+        return unstated_field.holds_collection or super().can_draw(
+            unstated_field=unstated_field
+        )
+
+
+@dataclass(kw_only=True)
 class UnderspecifiedParameters(ModelQueryParameters):
     """
     A class that extracts all necessary information from a
@@ -232,6 +273,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
     """
     A condition on the parameters that the statement does not state itself, which the
     model is truncated on together with the where conditions.
+    """
+
+    field_drawing: UnstatedFieldDrawing = field(default_factory=RandomVariableDrawing)
+    """
+    What draws the fields the statement does not state.
     """
 
     _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
@@ -336,9 +382,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
     def __post_init__(self) -> None:
         """
-        Builds the statement and translates its conditions, restricted by
+        Leaves the fields the statement does not state to :attr:`field_drawing`, builds
+        the statement and translates its conditions, restricted by
         :attr:`parameter_condition`, into the truncation of the model.
         """
+        self.field_drawing.draw_unstated_fields(pattern=self.statement)
         self.statement._get_expression_().build()
         self._random_event_compiler = WhereExpressionToRandomEventTranslator(
             conditions_root=and_(*self.statement._where_conditions_)
@@ -529,7 +577,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         Handle attribute matches assigned a
         :class:`~krrood.entity_query_language.operators.causal.Cause` (``cause``) marker:
-        register the variable to search over, the same way a free ``...`` field would
+        register the variable to search over, the same way an unstated field would
         be, and record it as a cause variable for
         :class:`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend`'s
         interventional search.
@@ -554,8 +602,8 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         Handle attribute matches assigned a
         :class:`~krrood.entity_query_language.operators.causal.Confounder`
-        (``confounder``) marker: register the variable to search over, the same way a
-        free ``...`` field would be, and record it as an adjustment variable for
+        (``confounder``) marker: register the variable to search over, the same way an
+        unstated field would be, and record it as an adjustment variable for
         :class:`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend`'s
         interventional search.
 
@@ -635,10 +683,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             and not isinstance(value, (list, tuple, set))
             and not isinstance(value, EllipsisType)
         ):
-            raise TypeError(
-                f"The attribute type is {type_}, but the assigned value is of type {type(value)}."
-                f"Please enter a value of a valid type. Valid types are {type_} or Ellipsis"
-            )
+            raise AssignedValueOfIncompatibleType(attribute_type=type_, value=value)
 
         if isinstance(value, EllipsisType) and not issubclass(type_, compatible_types):
             raise InvalidEllipsis(type_=type_)

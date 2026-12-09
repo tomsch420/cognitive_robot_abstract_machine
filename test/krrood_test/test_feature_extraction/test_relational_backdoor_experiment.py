@@ -95,13 +95,12 @@ def test_grounding_a_fully_observed_query_yields_one_connected_circuit(
     avoiding the Monte-Carlo integration path).
     """
     query = a(PickingRobot)(
-        skill=...,
         attempts=[
             a(GraspAttempt)(arm=1.0, grasped=True),
             a(GraspAttempt)(arm=1.0, grasped=True),
             a(GraspAttempt)(arm=1.0, grasped=False),
             a(GraspAttempt)(arm=0.0, grasped=True),
-        ],
+        ]
     )
     query.resolve()
 
@@ -130,10 +129,7 @@ def test_grounding_an_underspecified_query_yields_one_connected_circuit(
     directly from the query's attempt count.
     """
     query = a(PickingRobot)(
-        skill=...,
-        attempts=[
-            a(GraspAttempt)(arm=..., grasped=...) for _ in range(ATTEMPTS_PER_ROBOT)
-        ],
+        attempts=[a(GraspAttempt)() for _ in range(ATTEMPTS_PER_ROBOT)]
     )
     query.resolve()
 

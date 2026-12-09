@@ -488,7 +488,7 @@ class AlternativeIsNotAPatternError(ProbabilisticModelException):
     def suggest_correction(self) -> str:
         return (
             "Give the alternatives as patterns, as in "
-            "`or_(a(Toolbox)(tools=[a(Hammer)(...)]), a(Toolbox)(tools=[a(Saw)(...)]))`."
+            "`or_(a(Toolbox)(tools=[a(Hammer)()]), a(Toolbox)(tools=[a(Saw)()]))`."
         )
 
 

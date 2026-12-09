@@ -6,7 +6,6 @@ sequences of part classes for a list.
 
 from __future__ import annotations
 
-import dataclasses
 
 import numpy as np
 import pytest
@@ -64,16 +63,12 @@ def menu_circuit(kitchen: Kitchen) -> RelationalProbabilisticCircuit:
 
 @pytest.fixture
 def plate_structures(plate_circuit):
-    return StructureGrounding(relational_circuit=plate_circuit).ground(
-        query=a(Plate)(diameter=..., garnishes=...)
-    )
+    return StructureGrounding(relational_circuit=plate_circuit).ground(query=a(Plate)())
 
 
 @pytest.fixture
 def menu_structures(menu_circuit):
-    return StructureGrounding(relational_circuit=menu_circuit).ground(
-        query=a(Menu)(price=..., courses=...)
-    )
+    return StructureGrounding(relational_circuit=menu_circuit).ground(query=a(Menu)())
 
 
 def part_classes(structure: Match, *, relation_name: str) -> list[type]:
@@ -134,7 +129,7 @@ def test_the_limits_keep_the_structures_of_an_allowed_number_of_parts(
         open_structure_limits=OpenStructureLimits(
             minimum_number_of_parts=1, maximum_number_of_parts=1
         ),
-    ).ground(query=a(Plate)(diameter=..., garnishes=...))
+    ).ground(query=a(Plate)())
     assert {
         tuple(part_classes(structure, relation_name="garnishes"))
         for structure in structures.structures
@@ -145,16 +140,14 @@ def test_the_limits_keep_the_structures_of_an_allowed_number_of_parts(
     }
 
 
-def test_the_parts_of_an_open_relation_are_left_to_be_drawn(plate_structures):
+def test_the_parts_of_an_open_relation_state_no_fields(plate_structures):
     flower = next(
         part
         for structure in plate_structures.structures
         for part in structure._kwargs_["garnishes"]
         if part._type_ is Flower
     )
-    assert flower._kwargs_ == {
-        flower_field.name: ... for flower_field in dataclasses.fields(Flower)
-    }
+    assert flower._kwargs_ == {}
 
 
 # %% a list relation left open
@@ -194,7 +187,7 @@ def test_the_limits_keep_the_most_probable_orders(menu_circuit, menu_structures)
     structures = StructureGrounding(
         relational_circuit=menu_circuit,
         open_structure_limits=OpenStructureLimits(maximum_number_of_structures=2),
-    ).ground(query=a(Menu)(price=..., courses=...))
+    ).ground(query=a(Menu)())
     most_probable_first = np.argsort(-menu_structures.probabilities, kind="stable")
     assert [
         part_classes(structure, relation_name="courses")
@@ -270,7 +263,7 @@ def test_the_only_open_order_without_parts_is_the_empty_one(
 
 
 def test_grounding_an_open_relation_into_one_circuit_raises(menu_circuit):
-    query = a(Menu)(price=..., courses=...)
+    query = a(Menu)()
     query.resolve()
     with pytest.raises(OpenRelationNotGroundableError):
         menu_circuit.ground(query)

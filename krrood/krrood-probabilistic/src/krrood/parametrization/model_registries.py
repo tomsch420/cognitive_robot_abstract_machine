@@ -24,6 +24,9 @@ from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit imp
 from krrood.probabilistic_models.probabilistic_circuit.relational.causal import (
     RelationalCausalCircuit,
 )
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
+    RelationalGrounding,
+)
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     GroundingMode,
     RelationalProbabilisticCircuit,
@@ -217,9 +220,11 @@ class RelationalCircuitRegistry(
         :param parameters: The parameters extracted from the queried statement.
         :return: The grounded, renamed circuit.
         """
-        grounded = self.relational_probabilistic_circuit.ground(
-            parameters.statement, self.grounding_mode
-        )
+        grounded = RelationalGrounding(
+            relational_circuit=self.relational_probabilistic_circuit,
+            grounding_mode=self.grounding_mode,
+            field_drawing=parameters.field_drawing,
+        ).ground(query=parameters.statement)
         class_prefix = self.relational_probabilistic_circuit.class_.__name__
         rename_map = {}
         for circuit_var in grounded.variables:

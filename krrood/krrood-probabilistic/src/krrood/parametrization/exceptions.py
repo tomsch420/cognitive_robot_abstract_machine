@@ -103,6 +103,33 @@ class InvalidEllipsis(InputError):
 
 
 @dataclass(kw_only=True)
+class AssignedValueOfIncompatibleType(InputError, TypeError):
+    """
+    Raised when a pattern assigns a field that a random variable stands for a value of
+    another type.
+    """
+
+    attribute_type: type
+    """
+    The type of the field.
+    """
+
+    value: Any
+    """
+    The value the pattern assigns the field.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The attribute type is {self.attribute_type}, but the assigned value is of "
+            f"type {type(self.value)}."
+        )
+
+    def suggest_correction(self) -> str:
+        return f"Assign a value of type {self.attribute_type}."
+
+
+@dataclass(kw_only=True)
 class ModelVariableNotBound(ProbabilisticModelException):
     """
     Raised when bindings are translated into a sample of a probabilistic model, but

@@ -273,11 +273,10 @@ def test_a_succession_count_counts_how_often_one_class_follows_another(
 
 def test_an_ordered_relation_grounds_a_template_per_part(menu_circuit):
     query = a(Menu)(
-        price=...,
         courses=[
-            a(Starter)(calories=...),
-            a(MainCourse)(calories=..., portion=...),
-        ],
+            a(Starter)(),
+            a(MainCourse)(),
+        ]
     )
     query.resolve()
     np.random.seed(0)
@@ -293,10 +292,7 @@ def test_an_ordered_relation_grounds_a_template_per_part(menu_circuit):
 
 def test_grounding_conditions_on_the_successions_of_the_query(menu_circuit):
     relation = menu_circuit.collection_distribution_templates["courses"].relation
-    query = a(Menu)(
-        price=...,
-        courses=[a(Starter)(calories=...), a(MainCourse)(calories=..., portion=...)],
-    )
+    query = a(Menu)(courses=[a(Starter)(), a(MainCourse)()])
     query.resolve()
     np.random.seed(0)
     grounded = menu_circuit.ground(query)
@@ -321,16 +317,14 @@ def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
         .relation
     )
     query = a(Restaurant)(
-        seats=...,
         menus=[
             a(Menu)(
-                price=...,
                 courses=[
-                    a(Starter)(calories=...),
-                    a(MainCourse)(calories=..., portion=...),
-                ],
+                    a(Starter)(),
+                    a(MainCourse)(),
+                ]
             )
-        ],
+        ]
     )
     query.resolve()
     np.random.seed(0)

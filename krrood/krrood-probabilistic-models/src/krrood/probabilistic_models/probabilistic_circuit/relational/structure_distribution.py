@@ -25,6 +25,10 @@ from krrood.entity_query_language.operators.core_logical_operators import (
 )
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.query import MatchedEntity
+from krrood.entity_query_language.query.unstated_field_drawing import (
+    UnstatedFieldDrawing,
+)
+from krrood.parametrization.parameterizer import RelationDrawing
 from krrood.parametrization.feature_extraction.collection_association import (
     EmptyPosition,
 )
@@ -223,8 +227,8 @@ class StatedParts(ABC):
         :param part_classes: The classes of the parts of a structure of the relation,
             in order.
         :return: The parts of that structure: every stated part, and a pattern of its
-            class with all of its fields left to be drawn for every other part;
-            ``None`` if the stated parts do not allow the structure.
+            class for every other part; ``None`` if the stated parts do not allow the
+            structure.
         """
 
     @staticmethod
@@ -239,16 +243,16 @@ class StatedParts(ABC):
     def drawn_part(*, part_class: type) -> Match:
         """
         :param part_class: The class of a part no query states.
-        :return: The pattern of the part, with all of its fields left to be drawn.
+        :return: The pattern of the part, which states none of its fields.
         """
-        return Match(_factory_=part_class)(...)
+        return Match(_factory_=part_class)()
 
 
 @dataclass(kw_only=True)
 class StatedSequence(StatedParts):
     """
     The parts a query states for an ordered relation, where every ``...`` stands for
-    further parts at its place, as in ``[a(WindUp)(...), ...]`` for the structures that
+    further parts at its place, as in ``[a(WindUp)(), ...]`` for the structures that
     begin with a wind-up.
     """
 
@@ -394,6 +398,11 @@ class StructureGrounding:
     parameters.
     """
 
+    field_drawing: UnstatedFieldDrawing = field(default_factory=RelationDrawing)
+    """
+    What draws the fields and relations a query does not state.
+    """
+
     @property
     def templates(self) -> dict[str, CollectionDistributionTemplate]:
         """
@@ -407,6 +416,7 @@ class StructureGrounding:
         :return: Whether the query allows more than the one structure it states; a
             query of another class states no structure of the circuit.
         """
+        self.field_drawing.draw_unstated_fields(pattern=query)
         if isinstance(query, OR):
             return True
         if query._type_ is not self.relational_circuit.class_:
@@ -427,6 +437,7 @@ class StructureGrounding:
         :raises NoPossibleStructureError: If every structure is impossible.
         :raises SameStructureTwiceError: If two alternatives have the same structure.
         """
+        self.field_drawing.draw_unstated_fields(pattern=query)
         structures = self.weighed_structures(query=query)
         possible = [
             structure for structure in structures if structure.log_weight > -np.inf

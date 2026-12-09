@@ -148,7 +148,7 @@ class StructureSpace(Generic[ParametersWithStepsTypeVar], SubClassSafeGeneric, A
         :param step_class: A concrete kind of step.
         :return: The statement of every step of that kind this space allows.
         """
-        step = a(step_class)(...)
+        step = a(step_class)()
         conditions = self.step_conditions(step=step)
         if not conditions:
             return step
@@ -323,7 +323,7 @@ class StructureThenParameters(
             of as many steps as the structure space allows.
         """
         return self.registry_of_successes().structure_distribution(
-            statement=a(self.trial_model.trial_type)(...)
+            statement=a(self.trial_model.trial_type)()
         )
 
     def exploited(self, *, number_of_draws: int) -> list[ParametersWithStepsTypeVar]:
@@ -344,5 +344,5 @@ class StructureThenParameters(
             self.structure_space.parameters_with_steps_type(
                 trial_parameters=trial.parameters, steps=trial.steps
             )
-            for trial in a(self.trial_model.trial_type)(...).evaluate(backend=backend)
+            for trial in a(self.trial_model.trial_type)().evaluate(backend=backend)
         ]

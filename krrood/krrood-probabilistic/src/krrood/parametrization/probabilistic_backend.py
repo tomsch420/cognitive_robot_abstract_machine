@@ -40,6 +40,7 @@ from krrood.entity_query_language.exceptions import (
 )
 from krrood.entity_query_language.operators.core_logical_operators import OR
 from krrood.entity_query_language.query.match import Match
+from krrood.entity_query_language.query.unstated_fields import UnstatedField
 from krrood.entity_query_language.query.query import Entity
 
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
@@ -55,6 +56,7 @@ from krrood.parametrization.model_registries import (
     StructureRegistry,
 )
 from krrood.parametrization.parameterizer import (
+    RandomVariableDrawing,
     UnderspecifiedParameters,
     SelectedAttributesParameters,
 )
@@ -84,7 +86,7 @@ T = TypeVar("T")
 
 
 @dataclass(kw_only=True)
-class ProbabilisticBackend(GenerativeBackend):
+class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
     """
     A backend that samples instances from a tractable probabilistic model.
 
@@ -137,6 +139,8 @@ class ProbabilisticBackend(GenerativeBackend):
         if bare_average is not None:
             yield self._resolve_average(average=bare_average)
             return
+        if isinstance(expression, (Match, OR)):
+            self.draw_unstated_fields(pattern=expression)
         structures = self.structure_distribution(expression=expression)
         if structures is not None:
             yield from self._evaluate_drawn_structures(
@@ -144,6 +148,17 @@ class ProbabilisticBackend(GenerativeBackend):
             )
             return
         yield from super().evaluate(expression=expression)
+
+    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        Unlike :meth:`RandomVariableDrawing.can_draw`, a relation can be drawn as well
+        when :attr:`model_registry` gives the structures of relations.
+        """
+        if unstated_field.holds_collection and isinstance(
+            self.model_registry, StructureRegistry
+        ):
+            return True
+        return super().can_draw(unstated_field=unstated_field)
 
     def structure_distribution(
         self, *, expression: Evaluable
@@ -270,7 +285,9 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
         """
         parameters = UnderspecifiedParameters(
-            statement=expression, parameter_condition=parameter_condition
+            statement=expression,
+            parameter_condition=parameter_condition,
+            field_drawing=self,
         )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
@@ -308,7 +325,7 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises ValueOutsideVariableDomain: If a value the bindings give is outside the
             domain of a variable of the model.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(statement=expression, field_drawing=self)
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
@@ -592,7 +609,7 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises EffectNotIdentified: If the structure leaves the effect of a cause
             unidentified, with no candidate sets.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(statement=expression, field_drawing=self)
         structure = self.causal_structures.get(parameters.queried_class)
         if structure is None:
             raise NoLearnedCausalStructure(
@@ -871,7 +888,7 @@ class ProbabilisticBackend(GenerativeBackend):
             :class:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
         :return: Every scoreable candidate, ranked highest-scoring first.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(statement=expression, field_drawing=self)
         if (
             not parameters.search_cause_variables
             and parameters.queried_class in self.causal_structures

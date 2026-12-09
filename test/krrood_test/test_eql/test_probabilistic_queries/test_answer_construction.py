@@ -63,7 +63,7 @@ class Die:
 
 
 def die_query():
-    return a(Die)(face=..., color=...)
+    return a(Die)()
 
 
 def backend_of_dice() -> ProbabilisticBackend:
@@ -159,7 +159,7 @@ def test_a_variable_named_like_several_attributes_is_refused(monkeypatch):
 
 
 def test_domain_elements_that_samples_cannot_tell_apart_are_refused():
-    query = a(Counter)(number=...)
+    query = a(Counter)()
     number = UnderspecifiedParameters(statement=query).variables["Counter.number"]
     circuit = ProbabilisticCircuit()
     leaf(

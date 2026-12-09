@@ -14,6 +14,7 @@ fields are reachable directly as symbolic attributes.
 from __future__ import annotations
 
 import dataclasses
+import inspect
 import uuid
 from abc import ABC, abstractmethod
 from collections import deque
@@ -59,6 +60,7 @@ from krrood.entity_query_language.exceptions import (
     CalledMatchAfterResolution,
     CalledMatchMultipleTimes,
     MatchTypeCannotBeDetermined,
+    EllipsisOutsideOfList,
     PositionalArgumentsInMatchPattern,
     PatternWithConditionsCopied,
     NoAttributeWithAccessPathName,
@@ -77,10 +79,20 @@ from krrood.entity_query_language.utils import T
 from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
 from krrood.class_diagrams.call_signature import CallSignature
 from krrood.rustworkx_utils.rxnode import RWXNode
-from krrood.entity_query_language.class_diagram_lookup import get_field_type_endpoint
+from krrood.entity_query_language.class_diagram_lookup import (
+    get_field_type_endpoint,
+    get_wrapped_field,
+)
+from krrood.entity_query_language.query.unstated_fields import (
+    UnstatedField,
+    UnstatedFieldTreatment,
+)
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.factories import ConditionType
+    from krrood.entity_query_language.query.unstated_field_drawing import (
+        UnstatedFieldDrawing,
+    )
     from krrood.entity_query_language.query.query import Entity, Query
 
 
@@ -277,6 +289,14 @@ class Match(
     Flag indicating whether the match instance has been called with keyword arguments.
     """
 
+    _unstated_field_treatment_: UnstatedFieldTreatment | None = field(
+        init=False, default=None
+    )
+    """
+    The treatment of unstated fields the pattern's fields were drawn under; ``None``
+    while they were not drawn.
+    """
+
     _quantifier_type_: type[ResultQuantifier] = field(init=False, default=An)
     """
     The result quantifier applied when this match is materialized into a runnable query.
@@ -308,15 +328,16 @@ class Match(
 
     def __call__(self, *args: Any, **kwargs: Any) -> T | Self:
         """
-        State the pattern the first time, as in ``a(Drawer)(handle=...)``, where a
-        single positional ``...`` leaves every field it does not state to be drawn, as
-        in ``a(Throw)(..., speed=2.0)``; every later call calls the matched instance
-        symbolically, as in ``an(Adder)(offset=1)(2)``.
+        State the pattern the first time, as in ``a(Drawer)(handle=a(Handle)())``; every
+        later call calls the matched instance symbolically, as in
+        ``an(Adder)(offset=1)(2)``. A field the pattern does not state is any value for
+        a selective backend, and drawn by a generative one.
 
-        :param args: The positional arguments of a symbolic call, or the single ``...``
-            of a pattern.
+        :param args: The positional arguments of a symbolic call.
         :param kwargs: The pattern's keyword arguments, or a symbolic call's.
         :return: This match when the pattern was set, otherwise the symbolic call.
+        :raises EllipsisOutsideOfList: If the pattern states ``...`` for a field or as a
+            positional argument.
         :raises PositionalArgumentsInMatchPattern: If the pattern is given any other
             positional argument.
         :raises CalledMatchMultipleTimes: If the pattern of a match whose instances are
@@ -333,9 +354,20 @@ class Match(
                 )
             return HasSymbolicOperations.__call__(self, *args, **kwargs)
         if args == (...,):
-            kwargs = {**self._unstated_fields_left_to_be_drawn_(), **kwargs}
-        elif args:
+            raise EllipsisOutsideOfList(match=self, field_name=None)
+        if args:
             raise PositionalArgumentsInMatchPattern(match=self, arguments=args)
+        for name, value in kwargs.items():
+            if value is ...:
+                raise EllipsisOutsideOfList(match=self, field_name=name)
+        return self._state_pattern_(kwargs=kwargs)
+
+    def _state_pattern_(self, *, kwargs: dict[str, Any]) -> Self:
+        """
+        :param kwargs: The values of the fields the pattern states; a field left to be
+            drawn is assigned ``...``.
+        :return: This match, with the pattern stated.
+        """
         self._kwargs_ = kwargs
         self._has_been_called = True
         if self._variable_ is None:
@@ -353,8 +385,9 @@ class Match(
             the field name.
         :param satisfied_conditions: Conditions of this match that the pattern of the
             copy satisfies, so that the copy does without them.
-        :return: An unresolved match of the same class and pattern, every pattern nested
-            in it copied the same way, with the replaced values.
+        :return: An unresolved match of the same class, pattern and treatment of
+            unstated fields, every pattern nested in it copied the same way, with the
+            replaced values.
         :raises PatternWithConditionsCopied: If the match or a pattern nested in it has
             other conditions of its own, which a copy of its pattern loses.
         """
@@ -367,9 +400,9 @@ class Match(
             name: self._copied_value_(value=value)
             for name, value in self._kwargs_.items()
         }
-        return Match(_factory_=self._factory_, _declared_type_=self._declared_type_)(
-            **{**copied_values, **replaced_values}
-        )
+        copy = Match(_factory_=self._factory_, _declared_type_=self._declared_type_)
+        copy._unstated_field_treatment_ = self._unstated_field_treatment_
+        return copy._state_pattern_(kwargs={**copied_values, **replaced_values})
 
     @staticmethod
     def _copied_value_(*, value: Any) -> Any:
@@ -383,21 +416,123 @@ class Match(
             return type(value)(Match._copied_value_(value=element) for element in value)
         return value
 
-    def _unstated_fields_left_to_be_drawn_(self) -> dict[str, Any]:
+    @property
+    def _unstated_fields_(self) -> list[UnstatedField]:
         """
-        :return: Every field of the matched dataclass assigned ``...``, except a field
-            holding a dataclass, which is assigned the pattern of that dataclass with
-            all of its own fields left to be drawn.
+        The public fields the factory of this match takes by name and its pattern does
+        not state.
         """
-        type_hints = get_type_hints_of_object(self._type_)
-        return {
-            pattern_field.name: (
-                Match(_factory_=type_hints[pattern_field.name])(...)
-                if dataclasses.is_dataclass(type_hints[pattern_field.name])
-                else ...
+        parameters = CallSignature.from_callable(callee=self._factory_).parameters
+        return [
+            UnstatedField(
+                owner_type=self._type_,
+                name=parameter.name,
+                value_type=self._field_type_(name=parameter.name),
+                holds_collection=self._field_holds_collection_(name=parameter.name),
+                has_default=parameter.default is not inspect.Parameter.empty,
+                holds_dataclass=self._dataclass_of_field_(name=parameter.name)
+                is not None,
             )
-            for pattern_field in dataclasses.fields(self._type_)
-        }
+            for parameter in parameters.parameters.values()
+            if parameter.kind in CallSignature.kinds_passed_by_name
+            and not parameter.name.startswith("_")
+            and parameter.name not in self._kwargs_
+        ]
+
+    def _field_type_(self, *, name: str) -> type | None:
+        """
+        :param name: The name of a field the factory of this match takes.
+        :return: The type of its value, of its elements for a collection.
+        """
+        if isclass(self._factory_):
+            return get_field_type_endpoint(self._type_, name)
+        return get_type_hints_of_object(self._factory_).get(name)
+
+    def _field_holds_collection_(self, *, name: str) -> bool:
+        """
+        :param name: The name of a field the factory of this match takes.
+        :return: Whether the field holds a collection.
+        """
+        wrapped_field = get_wrapped_field(self._type_, name)
+        return wrapped_field is not None and wrapped_field.holds_collection
+
+    def _dataclass_of_field_(self, *, name: str) -> type | None:
+        """
+        :param name: The name of a field the factory of this match takes.
+        :return: The dataclass the field's type hint names; ``None`` for any other hint.
+        """
+        if not dataclasses.is_dataclass(self._type_):
+            return None
+        type_hint = get_type_hints_of_object(self._type_).get(name)
+        return type_hint if dataclasses.is_dataclass(type_hint) else None
+
+    def _draw_unstated_fields_(
+        self,
+        *,
+        drawing: UnstatedFieldDrawing,
+        enclosing_treatment: UnstatedFieldTreatment | None = None,
+    ) -> None:
+        """
+        Leave every field this pattern and the patterns nested in it do not state, and
+        that the drawing draws, to be drawn; a pattern whose fields were drawn before is
+        left as it is.
+
+        :param drawing: What draws the fields.
+        :param enclosing_treatment: The treatment the pattern this one is nested in was
+            drawn under, which then holds for this one too.
+        """
+        if self._unstated_field_treatment_ is None:
+            self._unstated_field_treatment_ = (
+                enclosing_treatment or drawing.unstated_field_treatment
+            )
+            self._state_drawn_fields_(drawing=drawing)
+        for nested_pattern in self._nested_patterns_:
+            nested_pattern._draw_unstated_fields_(
+                drawing=drawing, enclosing_treatment=self._unstated_field_treatment_
+            )
+
+    def _state_drawn_fields_(self, *, drawing: UnstatedFieldDrawing) -> None:
+        """
+        State every field this pattern does not state and that the drawing draws as left
+        to be drawn, a field holding a dataclass as a pattern of that dataclass.
+
+        :param drawing: What draws the fields.
+        """
+        for unstated_field in self._unstated_fields_:
+            if not drawing.draws(
+                unstated_field=unstated_field,
+                treatment=self._unstated_field_treatment_,
+            ):
+                continue
+            dataclass_of_field = self._dataclass_of_field_(name=unstated_field.name)
+            self._state_drawn_field_(
+                name=unstated_field.name,
+                value=...
+                if dataclass_of_field is None
+                else Match(_factory_=dataclass_of_field)(),
+            )
+
+    def _state_drawn_field_(self, *, name: str, value: Any) -> None:
+        """
+        :param name: The name of a field the pattern does not state.
+        :param value: ``...``, or the pattern of the field's dataclass, which is then
+            stated for the field, in the conditions too if they were already built.
+        """
+        self._kwargs_[name] = value
+        if self._resolved_:
+            self._create_attribute_match_and_resolve(
+                parent=self._parent_, attribute_name=name, assigned_value=value
+            )
+
+    @property
+    def _nested_patterns_(self) -> Iterator[Match]:
+        """
+        The patterns this pattern states as the value of a field or as an element of
+        one.
+        """
+        for value in self._kwargs_.values():
+            elements = value if isinstance(value, (list, tuple)) else [value]
+            yield from (element for element in elements if isinstance(element, Match))
 
     @property
     def _matched_instances_are_callable_(self) -> bool:
@@ -690,7 +825,7 @@ class Match(
         :return: The conditions requiring an attribute to have the plain value the
             pattern states for it, anywhere in the pattern, where the factory building
             the attribute's owner does not take it. A value the factory takes is its
-            to keep under any name, and an attribute left open with ``...`` or given a
+            to keep under any name, and an attribute left to be drawn or given a
             symbolic value states no single value.
         """
         for attribute_match in self._matches_with_variables_:
@@ -704,18 +839,6 @@ class Match(
             ):
                 continue
             yield from attribute_match._conditions_
-
-    @property
-    def _has_ellipsis_attributes_(self) -> bool:
-        """
-        :return: Whether any attribute anywhere in this match's pattern (including nested
-            matches, and ``...`` elements inside an otherwise-concrete list/tuple attribute)
-            is left fully unspecified via ``...``.
-        """
-        return any(
-            self._is_or_contains_ellipsis(value=attribute_match.assigned_value)
-            for attribute_match in self._matches_with_variables_
-        )
 
     @staticmethod
     def _is_or_contains_ellipsis(*, value: Any) -> bool:

@@ -51,9 +51,9 @@ class ParameterSpace(Generic[ParametersTypeVar], SubClassSafeGeneric, ABC):
 
     def pattern(self) -> Match[ParametersTypeVar]:
         """
-        :return: The pattern of the parameters, with every field left to be drawn.
+        :return: The pattern of the parameters, which states none of their fields.
         """
-        return a(self.get_type_of_generic_parameter(parameter=ParametersTypeVar))(...)
+        return a(self.get_type_of_generic_parameter(parameter=ParametersTypeVar))()
 
     @classproperty
     def informed_fields(cls) -> list[InformedField]:

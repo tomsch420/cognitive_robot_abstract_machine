@@ -31,13 +31,17 @@ from krrood.entity_query_language.factories import an
 robot_pattern = an(ExampleRobot)(name="R2D2")
 ```
 
-## Leaving a value open with `...`
+## Fields a pattern does not state
 
-A field assigned `...` takes any value, and `an(Type)(...)` leaves every field the pattern
-does not state open. A selective backend finds every instance with any value there; a
-generative backend draws one.
+A field the pattern does not state takes any value: a selective backend finds every
+instance with any value there, and a generative backend draws one, as its
+`unstated_field_treatment` says (see [Underspecified Queries](underspecified.md)).
 
-In a list, every `...` stands for any number of elements, none included, at its place:
+## Any number of elements with `...`
+
+`...` stands only for elements of a list or tuple, never for a field: `an(Type)(x=...)` and
+`an(Type)(...)` raise `EllipsisOutsideOfList`. In a list, every `...` stands for any number
+of elements, none included, at its place:
 
 ```{code-cell} ipython3
 from dataclasses import dataclass, field
@@ -59,8 +63,8 @@ gripper_last = ExampleArm(parts=[ExamplePart(name="link"), ExampleGripper(name="
 gripper_first = ExampleArm(parts=[ExampleGripper(name="hand"), ExamplePart(name="link")])
 arms = [gripper_last, gripper_first]
 
-first_part_a_gripper = an(ExampleArm)(parts=[an(ExampleGripper)(...), ...]).from_(domain=arms)
-last_part_a_gripper = an(ExampleArm)(parts=[..., an(ExampleGripper)(...)]).from_(domain=arms)
+first_part_a_gripper = an(ExampleArm)(parts=[an(ExampleGripper)(), ...]).from_(domain=arms)
+last_part_a_gripper = an(ExampleArm)(parts=[..., an(ExampleGripper)()]).from_(domain=arms)
 print(list(first_part_a_gripper.evaluate()) == [gripper_first])
 print(list(last_part_a_gripper.evaluate()) == [gripper_last])
 ```
@@ -108,7 +112,7 @@ r = an(ExampleRobot)(name="R2D2").from_(domain=world.robots)
 ```
 
 ```{hint}
-Use `an(Type)(...).from_(domain=...)` as the entry point for your structural queries when you need to
+Use `an(Type)(field=value).from_(domain=...)` as the entry point for your structural queries when you need to
 specify a domain, and `an(Type)` for nested child attributes. Use `the(...)` instead of `an(...)`
 when exactly one solution is expected.
 ```

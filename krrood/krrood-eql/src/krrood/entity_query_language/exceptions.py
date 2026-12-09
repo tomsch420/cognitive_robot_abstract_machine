@@ -983,6 +983,71 @@ class StatedElementsBetweenEllipsesInPattern(DataclassException):
 
 
 @dataclass(kw_only=True)
+class EllipsisOutsideOfList(DataclassException, TypeError):
+    """
+    Raised when a pattern states ``...`` for a field, or as its only positional
+    argument, where ``...`` stands only for elements of a list or tuple.
+    """
+
+    match: AbstractMatchExpression
+    """
+    The match whose pattern states ``...``.
+    """
+
+    field_name: str | None
+    """
+    The field the pattern states ``...`` for; ``None`` for a positional ``...``.
+    """
+
+    def error_message(self) -> str:
+        place = (
+            "as its positional argument"
+            if self.field_name is None
+            else f"for the field '{self.field_name}'"
+        )
+        return (
+            f"The pattern of '{self.match}' states '...' {place}, and '...' stands only "
+            f"for elements of a list or tuple."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Leave the field out: a selective backend reads it as any value, and a "
+            "generative backend draws it as its unstated_field_treatment says."
+        )
+
+
+@dataclass(kw_only=True)
+class UnstatedFieldCannotBeDrawn(DataclassException):
+    """
+    Raised when generating instances of a pattern meets a field the pattern does not
+    state, that cannot be drawn and that has no default.
+    """
+
+    owner_type: type
+    """
+    The class the pattern builds.
+    """
+
+    field_name: str
+    """
+    The field that is not stated.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The field '{self.field_name}' of {self.owner_type.__name__} is not "
+            f"stated, has no default and cannot be drawn."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "State a value for the field in the pattern, or evaluate with a backend "
+            "that can draw values of its type."
+        )
+
+
+@dataclass(kw_only=True)
 class BackendCannotEvaluateCause(DataclassException):
     """
     Raised when a match with a :class:`~krrood.entity_query_language.operators.causal.Cause`
@@ -1164,7 +1229,8 @@ class PositionalArgumentsInMatchPattern(DataclassException, TypeError):
 
     def suggest_correction(self) -> str:
         return (
-            "Name the fields to match, as in `a(Drawer)(handle=...)`. To call a matched "
+            "Name the fields to match, as in `a(Drawer)(handle=a(Handle)())`. To call a "
+            "matched "
             "instance that is itself callable, state the pattern first and call the "
             "result: `an(Adder)(offset=1)(2)`, or `an(Adder)()(2)` for an empty pattern."
         )
@@ -1200,13 +1266,21 @@ class CalledMatchAfterResolution(DataclassException):
 class UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration(
     DataclassException
 ):
+    """
+    Raised when deterministic generation meets a field to draw whose values it cannot
+    enumerate.
+    """
+
     attribute_match: AttributeMatch
+    """
+    The attribute match of the field.
+    """
 
     def error_message(self) -> str:
         return (
             "If you want to use EQL to generate answers, "
             f"assignments in underspecified queries must be concrete objects or a symbolic expression. "
-            f"If the assignment is Ellipsis, the type of the field must be an Enum, otherwise EQL can't "
+            f"A field left to be drawn must hold an Enum, otherwise EQL can't "
             f"generate it. "
             f"Got {self.attribute_match.name_from_variable_access_path} = {self.attribute_match.assigned_variable._type_}."
         )
@@ -1268,7 +1342,8 @@ class NoAttributeWithAccessPathName(UsageError):
     def suggest_correction(self) -> str:
         return (
             "Name the access path from the matched class, e.g. 'Rectangle.width', and "
-            "leave the attribute open with '...' or give it a value in the pattern."
+            "leave the attribute unstated so that it is drawn, or give it a value in the "
+            "pattern."
         )
 
 
