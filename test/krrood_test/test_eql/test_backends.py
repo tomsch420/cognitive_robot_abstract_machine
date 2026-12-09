@@ -213,6 +213,27 @@ def test_underspecified_parameters_with_full_symbolic_expression():
         UnderspecifiedParameters(statement=prob_q)
 
 
+def test_underspecified_parameters_truncate_on_a_parameter_condition_and_the_where():
+    query = a(KRROODPosition)(x=..., y=..., z=...)
+    query.where(query.x < 3.0)
+    condition_query = a(KRROODPosition)(x=..., y=..., z=...)
+    condition_query.where(condition_query.y > 1.0)
+    parameters = UnderspecifiedParameters(
+        statement=query,
+        parameter_condition=UnderspecifiedParameters(
+            statement=condition_query
+        ).truncation_assignments_from_where_conditions,
+    )
+    both = a(KRROODPosition)(x=..., y=..., z=...)
+    both.where(both.x < 3.0, both.y > 1.0)
+    assert (
+        parameters.truncation_assignments_from_where_conditions
+        == UnderspecifiedParameters(
+            statement=both
+        ).truncation_assignments_from_where_conditions
+    )
+
+
 def test_underspecified_parameters_with_only_underspecified():
     prob_q = a(KRROODPose)(
         position=a(KRROODPosition)(x=..., y=..., z=...),

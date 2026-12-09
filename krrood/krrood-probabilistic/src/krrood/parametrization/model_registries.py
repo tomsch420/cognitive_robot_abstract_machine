@@ -37,6 +37,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
     StructureDistribution,
     StructureGrounding,
+    StructureParameterModels,
 )
 from krrood.probabilistic_models.probabilistic_circuit.probabilistic_circuit_representation import (
     RepresentationType,
@@ -149,7 +150,9 @@ class StructureRegistry(ABC):
 
 
 @dataclass(kw_only=True)
-class RelationalCircuitRegistry(ModelRegistry, StructureRegistry):
+class RelationalCircuitRegistry(
+    ModelRegistry, StructureRegistry, StructureParameterModels
+):
     """
     A registry that grounds a relational circuit for the queried statement, with
     :attr:`grounding_mode`, in the circuit type it was fitted in.
@@ -185,10 +188,16 @@ class RelationalCircuitRegistry(ModelRegistry, StructureRegistry):
         grounding = StructureGrounding(
             relational_circuit=self.relational_probabilistic_circuit,
             open_structure_limits=self.open_structure_limits,
+            parameter_models=self,
         )
         if not grounding.leaves_structure_open(query=statement):
             return None
         return grounding.ground(query=statement)
+
+    def parameter_model(self, *, structure_query: Match) -> GroundableCircuit:
+        return self._ground_and_rename(
+            parameters=UnderspecifiedParameters(statement=structure_query)
+        )
 
     def get_model(self, *, parameters: ModelQueryParameters) -> ProbabilisticModel:
         if not isinstance(parameters, UnderspecifiedParameters):

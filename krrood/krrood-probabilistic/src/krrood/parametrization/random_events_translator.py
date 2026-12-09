@@ -66,12 +66,13 @@ class WhereExpressionToRandomEventTranslator:
         result = {}
         if self.conditions_root is None:
             return result
-        for comparator in itertools.chain(
+        for condition in itertools.chain(
             [self.conditions_root], self.conditions_root._descendants_
         ):
-            if not self.translates(expression=comparator):
+            if not self.translates(expression=condition):
                 continue
-            result[comparator.left] = self.random_variable_of(comparator=comparator)
+            subject = self.subject_of(condition=condition)
+            result[subject] = self.random_variable_of(subject=subject)
         return result
 
     def translates(self, *, expression: SymbolicExpression) -> bool:
@@ -85,19 +86,26 @@ class WhereExpressionToRandomEventTranslator:
             and expression._is_literal_comparator_()
         )
 
+    def subject_of(self, *, condition: SymbolicExpression) -> SymbolicExpression:
+        """
+        :param condition: A condition :meth:`translates`.
+        :return: What the condition constrains, here the left side of the comparison.
+        """
+        return condition.left
+
     def random_variable_of(
-        self, *, comparator: BinaryExpression
+        self, *, subject: SymbolicExpression
     ) -> krrood.random_events.variable.Variable:
         """
-        :param comparator: A comparison :meth:`translates`.
-        :return: The random variable the comparison constrains.
+        :param subject: What a condition constrains, as :meth:`subject_of` gives it.
+        :return: The random variable that stands for the subject.
         """
         # A random-events variable is identified by its name, so a chain taken from
         # a query is read in the variable-rooted form that the same chain taken from
         # the variable already has.
-        subject = comparator.left._variable_rooted_
+        rooted = subject._variable_rooted_
         return krrood.random_events.variable.variable_from_name_and_type(
-            subject._name_, subject._type_
+            rooted._name_, rooted._type_
         )
 
     def _get_variable_from_comparator(

@@ -493,28 +493,27 @@ class AlternativeIsNotAPatternError(ProbabilisticModelException):
 
 
 @dataclass(kw_only=True)
-class UnsupportedConditionOnOpenStructureError(ProbabilisticModelException):
+class StructureParameterModelsMissingError(ProbabilisticModelException):
     """
-    Raised when a query that leaves its structure open has a condition on something
-    other than the classes of the parts at positions of its relations.
+    Raised when a query conditions the parameters of the structures it leaves open but
+    nothing gives the models of their parameters.
     """
 
-    condition: SymbolicExpression
+    query: Match
     """
-    The condition on something other than the classes of parts.
+    The query whose conditions constrain parameters.
     """
 
     def error_message(self) -> str:
         return (
-            f"The condition {self.condition} of a query that leaves its structure open "
-            f"is not on the class of a part at a position of one of its relations."
+            f"The query {self.query} conditions the parameters of its structures, "
+            f"which are weighed by the probability of the condition."
         )
 
     def suggest_correction(self) -> str:
         return (
-            "Constrain the structure with conditions such as "
-            "`type_(toolbox.tools[0]) == Hammer`, and the values of the parts in their "
-            "patterns, as in `tools=[a(Hammer)(weight=1.0), ...]`."
+            "Give the structure grounding the models of the parameters, as a "
+            "`RelationalCircuitRegistry` gives them."
         )
 
 

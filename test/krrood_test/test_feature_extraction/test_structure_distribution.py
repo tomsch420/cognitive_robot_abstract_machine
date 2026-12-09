@@ -9,8 +9,13 @@ import numpy as np
 import pytest
 
 from krrood.entity_query_language.factories import a, not_, or_, type_, variable
+from krrood.entity_query_language.predicate import HasType, HasTypes
 from krrood.entity_query_language.query.match import Match
+from krrood.parametrization.exceptions import (
+    WhereExpressionHasNoRandomEventRepresentation,
+)
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
+from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.probabilistic_models.learning.learning_method import LayeredLearning
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
@@ -18,7 +23,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     AlternativeIsNotAPatternError,
     NoPossibleStructureError,
     SameStructureTwiceError,
-    UnsupportedConditionOnOpenStructureError,
+    StructureParameterModelsMissingError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
@@ -32,6 +37,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.structure_dist
 
 from ..dataset.ordered_and_unordered_parts import (
     Dessert,
+    Dish,
     Flower,
     Herb,
     Kitchen,
@@ -263,11 +269,140 @@ def test_a_condition_on_a_position_past_the_last_part_bounds_the_parts(menu_circ
     }
 
 
-def test_a_condition_on_something_else_than_part_classes_raises(menu_circuit):
+def test_has_type_of_a_part_keeps_the_structures_whose_part_is_of_its_type(
+    menu_circuit,
+):
     menu = a(Menu)(..., courses=...)
-    menu.where(menu.price > 3.0)
-    with pytest.raises(UnsupportedConditionOnOpenStructureError):
+    menu.where(HasType(variable=menu.courses[0], types_=Starter))
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
+    assert structures_of_courses(structures) == {
+        courses
+        for courses in open_structures_of_courses(menu_circuit)
+        if courses[0] is Starter
+    }
+
+
+def test_has_type_admits_the_subclasses_of_its_type(menu_circuit):
+    menu = a(Menu)(..., courses=...)
+    menu.where(HasType(variable=menu.courses[1], types_=Dish))
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
+    assert structures_of_courses(structures) == {
+        courses
+        for courses in open_structures_of_courses(menu_circuit)
+        if len(courses) >= 2
+    }
+
+
+def test_has_types_admits_any_of_its_types(menu_circuit):
+    menu = a(Menu)(..., courses=...)
+    menu.where(HasTypes(variable=menu.courses[1], types_=(Starter, Dessert)))
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
+    assert structures_of_courses(structures) == {
+        courses
+        for courses in open_structures_of_courses(menu_circuit)
+        if courses[1:2] in ((Starter,), (Dessert,))
+    }
+
+
+def test_a_comparison_of_two_attributes_raises(menu_circuit):
+    menu = a(Menu)(..., courses=...)
+    menu.where(menu.price > menu.courses[0].calories)
+    with pytest.raises(WhereExpressionHasNoRandomEventRepresentation):
         StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
+
+
+# %% conditions on parameters
+
+
+@pytest.fixture
+def menu_registry(menu_circuit) -> RelationalCircuitRegistry:
+    return RelationalCircuitRegistry(relational_probabilistic_circuit=menu_circuit)
+
+
+def test_a_condition_on_a_parameter_weighs_the_structures_by_its_probability(
+    menu_circuit, menu_registry
+):
+    open_structures = StructureGrounding(relational_circuit=menu_circuit).ground(
+        query=a(Menu)(..., courses=...)
+    )
+    weights = {}
+    for positions, probability in zip(
+        open_structures.structure_queries, open_structures.probabilities
+    ):
+        structure = open_structures.structure_queries[positions]
+        structure.where(structure.price > 25.0)
+        condition = UnderspecifiedParameters(
+            statement=structure
+        ).truncation_assignments_from_where_conditions
+        weights[positions] = probability * menu_registry.parameter_model(
+            structure_query=structure
+        ).probability(condition)
+    menu = a(Menu)(..., courses=...)
+    menu.where(menu.price > 25.0)
+    structures = StructureGrounding(
+        relational_circuit=menu_circuit, parameter_models=menu_registry
+    ).ground(query=menu)
+    total = sum(weights.values())
+    assert dict(zip(structures.structure_queries, structures.probabilities)) == (
+        pytest.approx(
+            {
+                positions: weight / total
+                for positions, weight in weights.items()
+                if weight > 0.0
+            }
+        )
+    )
+
+
+def test_only_the_structures_a_mixed_condition_leaves_to_parameters_carry_one(
+    menu_circuit, menu_registry
+):
+    menu = a(Menu)(..., courses=...)
+    menu.where(or_(type_(menu.courses[0]) == Starter, menu.price > 15.0))
+    structures = StructureGrounding(
+        relational_circuit=menu_circuit, parameter_models=menu_registry
+    ).ground(query=menu)
+    assert {
+        positions[0] is Starter
+        for positions in structures.structure_queries
+        if positions not in structures.parameter_conditions
+    } == {True}
+    assert {
+        positions[0] is Starter for positions in structures.parameter_conditions
+    } == {False}
+
+
+def test_a_condition_on_a_parameter_of_a_part_needs_the_part(
+    menu_circuit, menu_registry
+):
+    menu = a(Menu)(..., courses=...)
+    menu.where(menu.courses[2].calories > 0.0)
+    structures = StructureGrounding(
+        relational_circuit=menu_circuit, parameter_models=menu_registry
+    ).ground(query=menu)
+    assert structures_of_courses(structures) == {
+        courses
+        for courses in open_structures_of_courses(menu_circuit)
+        if len(courses) >= 3
+    }
+
+
+def test_a_condition_on_a_parameter_needs_the_models_of_parameters(menu_circuit):
+    menu = a(Menu)(..., courses=...)
+    menu.where(menu.price > 25.0)
+    with pytest.raises(StructureParameterModelsMissingError):
+        StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
+
+
+def test_the_backend_draws_instances_that_satisfy_a_condition_on_a_parameter(
+    menu_registry,
+):
+    backend = ProbabilisticBackend(model_registry=menu_registry)
+    menu = a(Menu)(..., courses=...)
+    menu.where(menu.price > 25.0)
+    menus = list(menu.limit(n=20).evaluate(backend=backend))
+    assert len(menus) == 20
+    assert all(drawn.price > 25.0 for drawn in menus)
 
 
 def test_a_list_ending_in_an_ellipsis_begins_with_its_parts(menu_circuit):

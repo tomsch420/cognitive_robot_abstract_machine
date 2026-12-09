@@ -177,8 +177,9 @@ class ProbabilisticBackend(GenerativeBackend):
         for structure in structures.sample_structures(
             number_of_samples=number_of_samples
         ):
-            yield from self._evaluate(
-                expression=structure.query.limit(n=structure.number_of_draws)
+            yield from self.draw_instances(
+                expression=structure.query.limit(n=structure.number_of_draws),
+                parameter_condition=structure.parameter_condition,
             )
 
     @staticmethod
@@ -232,28 +233,45 @@ class ProbabilisticBackend(GenerativeBackend):
         return model.expectation((random_event_variable,))[random_event_variable]
 
     def _evaluate(self, *, expression: Match[T]) -> Iterable[T]:
+        yield from self.draw_instances(expression=expression)
+
+    def draw_instances(
+        self, *, expression: Match[T], parameter_condition: Event | None = None
+    ) -> Iterable[T]:
+        """
+        :param expression: The match whose instances to draw.
+        :param parameter_condition: A condition on the parameters the match does not
+            state itself, which the instances satisfy too.
+        :return: The instances drawn from the model the match resolves to.
+        """
         # Reject instances contradicting a value the model does not cover.
         instances = (
             expression._construct_instance_from_bindings_(bindings=row.bindings)
-            for row in self.sample_bindings(expression=expression)
+            for row in self.sample_bindings(
+                expression=expression, parameter_condition=parameter_condition
+            )
         )
         yield from expression._select_satisfying_(
             instances=instances
         )._evaluate_natively_()
 
     def sample_bindings(
-        self, *, expression: Match[T]
+        self, *, expression: Match[T], parameter_condition: Event | None = None
     ) -> Iterator[ProbabilisticOperationResult]:
         """
         Sample values for the variables of a match's pattern from the model the match
         resolves to.
 
         :param expression: The match whose pattern variables to sample.
+        :param parameter_condition: A condition on the parameters the match does not
+            state itself, which the samples satisfy too.
         :return: The bindings of the pattern variables, one row per sample, each with
             its log-likelihood under the model, most likely first.
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression, parameter_condition=parameter_condition
+        )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )

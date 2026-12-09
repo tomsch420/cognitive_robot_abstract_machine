@@ -228,6 +228,12 @@ class UnderspecifiedParameters(ModelQueryParameters):
     The match to extract information from.
     """
 
+    parameter_condition: Event | None = None
+    """
+    A condition on the parameters that the statement does not state itself, which the
+    model is truncated on together with the where conditions.
+    """
+
     _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
         init=False
     )
@@ -328,7 +334,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
     among those the query names, in place of those marked ``confounder``.
     """
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """
+        Builds the statement and translates its conditions, restricted by
+        :attr:`parameter_condition`, into the truncation of the model.
+        """
         self.statement._get_expression_().build()
         self._random_event_compiler = WhereExpressionToRandomEventTranslator(
             conditions_root=and_(*self.statement._where_conditions_)
@@ -337,8 +347,27 @@ class UnderspecifiedParameters(ModelQueryParameters):
             self.truncation_assignments_from_where_conditions = (
                 self._random_event_compiler.translate()
             )
+        if self.parameter_condition is not None:
+            self.restrict_truncation(condition=self.parameter_condition)
         _ = self.variables  # make variables available
         self._extract_effect_variables_from_causes_effect_conditions()
+
+    def restrict_truncation(self, *, condition: Event) -> None:
+        """
+        Restrict :attr:`truncation_assignments_from_where_conditions` to where the
+        condition holds too.
+
+        :param condition: A condition on parameters of the statement.
+        """
+        if self.truncation_assignments_from_where_conditions is None:
+            self.truncation_assignments_from_where_conditions = condition
+            return
+        where_event = self.truncation_assignments_from_where_conditions
+        variables = set(where_event.variables) | set(condition.variables)
+        self.truncation_assignments_from_where_conditions = (
+            where_event.fill_missing_variables_pure(variables=variables)
+            & condition.fill_missing_variables_pure(variables=variables)
+        )
 
     def adjustment_variables_of(
         self, *, cause_variable: krrood.random_events.variable.Variable

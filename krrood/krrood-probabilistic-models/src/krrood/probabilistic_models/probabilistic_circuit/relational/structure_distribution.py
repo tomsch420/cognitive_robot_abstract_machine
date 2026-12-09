@@ -5,6 +5,7 @@ of which concrete classes each relation holds, and in which order.
 
 from __future__ import annotations
 
+import copy
 import itertools
 from abc import ABC, abstractmethod
 from collections import Counter
@@ -31,12 +32,13 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     AlternativeIsNotAPatternError,
     NoPossibleStructureError,
     SameStructureTwiceError,
+    StructureParameterModelsMissingError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
     OpenStructureLimits,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_conditions import (
-    PartClassConditionTranslator,
+    StructureConditionTranslator,
 )
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
@@ -47,6 +49,8 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 from krrood.random_events.variable import Variable
 
 if TYPE_CHECKING:
+    from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
+    from krrood.random_events.product_algebra import Event
     from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
         ExchangeableDistributionTemplate,
         RelationalProbabilisticCircuit,
@@ -72,6 +76,12 @@ class DrawnStructure:
     How often the structure was drawn.
     """
 
+    parameter_condition: Event | None = None
+    """
+    The condition the parameters of the structure satisfy, which its query does not
+    state; ``None`` if there is none.
+    """
+
 
 @dataclass(kw_only=True)
 class StructureDistribution:
@@ -91,6 +101,14 @@ class StructureDistribution:
     """
     The query of every structure with a probability, with the parts of every relation
     stated, keyed by the value of every variable of :attr:`circuit`, in their order.
+    """
+
+    parameter_conditions: dict[tuple[type | EmptyPosition, ...], Event] = field(
+        default_factory=dict
+    )
+    """
+    The condition the parameters of a structure satisfy, which its query does not
+    state, keyed like :attr:`structure_queries`; a structure without one is left out.
     """
 
     @property
@@ -133,7 +151,9 @@ class StructureDistribution:
         )
         return [
             DrawnStructure(
-                query=self.structure_queries[positions], number_of_draws=number
+                query=self.structure_queries[positions],
+                number_of_draws=number,
+                parameter_condition=self.parameter_conditions.get(positions),
             )
             for positions, number in drawn.items()
         ]
@@ -289,21 +309,47 @@ class WeighedStructure:
     the relation.
     """
 
+    parameter_condition: Event | None = None
+    """
+    The condition the query's conditions put on the parameters of the structure, which
+    the query does not state; ``None`` if there is none.
+    """
+
     log_weight: float = 0.0
     """
     The log of the unnormalized probability of the structure.
     """
 
 
+# %% the models of the parameters of structures
+
+
+@dataclass(kw_only=True)
+class StructureParameterModels(ABC):
+    """
+    Gives the model of the parameters of a structure.
+    """
+
+    @abstractmethod
+    def parameter_model(self, *, structure_query: Match) -> ProbabilisticModel:
+        """
+        :param structure_query: A query with the parts of every relation stated.
+        :return: The model of the parameters the query leaves open, its variables named
+            as :class:`~krrood.parametrization.random_events_translator.WhereExpressionToRandomEventTranslator`
+            names them.
+        """
+
+
 @dataclass(kw_only=True)
 class StructureGrounding:
     """
-    Gives the distribution over the structures a query of a relational circuit allows.
+    Gives the distribution over the structures a query of a relational circuit allows,
+    each weighed by its probability times that of its parameters satisfying the query's
+    conditions.
 
-    A relation of the query is given its parts, among which ``...`` allows further parts
-    of the classes the relation was fitted on, as :class:`StatedParts` reads them; the
-    query's conditions constrain the classes of the parts, as
-    :class:`PartClassConditionTranslator` reads them, and alternative structures are the
+    A relation is given its parts, among which ``...`` allows further parts, as
+    :class:`StatedParts` reads them; the conditions are read by
+    :class:`StructureConditionTranslator`, and alternative structures are the
     alternatives of an :func:`~krrood.entity_query_language.factories.or_` of patterns.
     """
 
@@ -317,6 +363,12 @@ class StructureGrounding:
     )
     """
     How many structures of a relation left open are weighed.
+    """
+
+    parameter_models: StructureParameterModels | None = None
+    """
+    The models of the parameters of the structures, needed only by conditions on
+    parameters.
     """
 
     @property
@@ -370,6 +422,7 @@ class StructureGrounding:
             )
         ]
         structure_queries = {}
+        parameter_conditions = {}
         log_weights = []
         for structure in possible:
             key = tuple(
@@ -385,6 +438,8 @@ class StructureGrounding:
                     first=structure_queries[key], second=structure.query
                 )
             structure_queries[key] = structure.query
+            if structure.parameter_condition is not None:
+                parameter_conditions[key] = structure.parameter_condition
             log_weights.append(structure.log_weight)
         return StructureDistribution(
             circuit=self.circuit_of_structures(
@@ -393,6 +448,7 @@ class StructureGrounding:
                 log_weights=np.array(log_weights) - logsumexp(log_weights),
             ),
             structure_queries=structure_queries,
+            parameter_conditions=parameter_conditions,
         )
 
     @staticmethod
@@ -446,7 +502,7 @@ class StructureGrounding:
         ):
             structure.log_weight = self.structure_log_weight(
                 structure=structure, order_log_probability=order_log_probability
-            )
+            ) + self.parameter_condition_log_probability(structure=structure)
         return structures
 
     @staticmethod
@@ -472,10 +528,14 @@ class StructureGrounding:
     ) -> list[WeighedStructure]:
         """
         :param alternative: A query of the class of the circuit.
-        :return: The query of every structure it allows that satisfies its conditions;
-            the alternative itself, if it gives every relation its parts.
+        :return: The query of every structure it allows that can satisfy its
+            conditions, which go into the condition on its parameters; the alternative
+            itself, if it gives every relation its parts and has no conditions.
         """
-        if not self.leaves_structure_open(query=alternative):
+        if (
+            not self.leaves_structure_open(query=alternative)
+            and not alternative._where_conditions_
+        ):
             return [
                 WeighedStructure(
                     query=alternative,
@@ -486,7 +546,7 @@ class StructureGrounding:
                     ),
                 )
             ]
-        condition = self.part_class_condition(alternative=alternative)
+        condition = self.structure_condition(alternative=alternative)
         parts_of_relations = [
             [
                 (name, parts)
@@ -509,6 +569,9 @@ class StructureGrounding:
                         satisfied_conditions=tuple(alternative._where_conditions_),
                     ),
                     part_classes=part_classes,
+                    parameter_condition=condition.parameter_condition(
+                        part_classes=part_classes
+                    ),
                 )
             )
         return structures
@@ -524,17 +587,14 @@ class StructureGrounding:
             for name, relation_parts in parts.items()
         }
 
-    def part_class_condition(
+    def structure_condition(
         self, *, alternative: Match
-    ) -> PartClassConditionTranslator:
+    ) -> StructureConditionTranslator:
         """
         :param alternative: A query of the class of the circuit.
-        :return: The translator of the alternative's conditions on the classes of its
-            parts.
-        :raises UnsupportedConditionOnOpenStructureError: If a condition of the
-            alternative is on something else.
+        :return: The translator of the alternative's conditions.
         """
-        condition = PartClassConditionTranslator(
+        return StructureConditionTranslator(
             conditions_root=(
                 and_(*alternative._where_conditions_)
                 if alternative._where_conditions_
@@ -543,11 +603,9 @@ class StructureGrounding:
             owner_class=self.relational_circuit.class_,
             templates=self.templates,
         )
-        condition.check_every_condition_is_on_part_classes()
-        return condition
 
     def alternative_parts(
-        self, *, name: str, value: Any, condition: PartClassConditionTranslator
+        self, *, name: str, value: Any, condition: StructureConditionTranslator
     ) -> list[list[Any]]:
         """
         :param name: The name of a relation of the circuit.
@@ -573,6 +631,27 @@ class StructureGrounding:
                 ),
             )
         ]
+
+    def parameter_condition_log_probability(
+        self, *, structure: WeighedStructure
+    ) -> float:
+        """
+        :param structure: A structure of the relations of the circuit.
+        :return: The log of the probability that the parameters of the structure
+            satisfy its condition on them; 0 if it has none.
+        :raises StructureParameterModelsMissingError: If the structure has a condition
+            on its parameters and there are no :attr:`parameter_models`.
+        """
+        if structure.parameter_condition is None:
+            return 0.0
+        if self.parameter_models is None:
+            raise StructureParameterModelsMissingError(query=structure.query)
+        model = self.parameter_models.parameter_model(structure_query=structure.query)
+        # The model fills the variables it misses into the event it is given.
+        probability = model.probability(copy.deepcopy(structure.parameter_condition))
+        if probability <= 0.0:
+            return -np.inf
+        return float(np.log(probability))
 
     def structure_log_weight(
         self, *, structure: WeighedStructure, order_log_probability: float
