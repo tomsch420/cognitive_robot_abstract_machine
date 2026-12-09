@@ -112,7 +112,7 @@ def test_the_probabilities_of_an_ordered_relation_follow_its_chain(menu_circuit)
         query=one_or_two_courses()
     )
     order_probabilities = np.exp(
-        menu_circuit.exchangeable_distribution_templates[
+        menu_circuit.collection_distribution_templates[
             "courses"
         ].order_log_probabilities(sequences=[[MainCourse], [Starter, MainCourse]])
     )
@@ -128,7 +128,7 @@ def test_the_probabilities_of_an_unordered_relation_follow_the_counts(plate_circ
     )
     grounding = StructureGrounding(relational_circuit=plate_circuit)
     structures = grounding.ground(query=query)
-    relation = plate_circuit.exchangeable_distribution_templates["garnishes"].relation
+    relation = plate_circuit.collection_distribution_templates["garnishes"].relation
     count_probabilities = np.exp(
         [
             grounding.counts_log_probability(
@@ -233,7 +233,7 @@ def test_the_structures_that_satisfy_a_condition_keep_their_relative_probabiliti
         for structure in structures.structures
     ]
     order_probabilities = np.exp(
-        menu_circuit.exchangeable_distribution_templates[
+        menu_circuit.collection_distribution_templates[
             "courses"
         ].order_log_probabilities(sequences=sequences)
     )
@@ -484,7 +484,7 @@ def test_the_circuit_holds_the_structures_of_more_than_ten_positions(kitchen):
         )
     )
     order_probabilities = np.exp(
-        circuit.exchangeable_distribution_templates["courses"].order_log_probabilities(
+        circuit.collection_distribution_templates["courses"].order_log_probabilities(
             sequences=[[MainCourse], long_courses]
         )
     )

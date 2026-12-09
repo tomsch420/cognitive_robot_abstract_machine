@@ -30,7 +30,7 @@ from krrood.entity_query_language.core.mapped_variable import (
     MappedVariable,
 )
 from krrood.parametrization.feature_extraction.exchangeable_relation import (
-    ExchangeableRelation,
+    CollectionAssociation,
 )
 
 # %% what a causal relation connects
@@ -144,11 +144,11 @@ class StatisticEndpoint(AggregationStatisticEndpoint):
 @dataclass(kw_only=True, frozen=True)
 class PartClassCountEndpoint(AggregationStatisticEndpoint):
     """
-    The number of parts of one concrete class in one exchangeable relation, which the
+    The number of parts of one concrete class in one collection relation, which the
     circuit models without the class declaring it.
     """
 
-    relation: ExchangeableRelation
+    relation: CollectionAssociation
     """
     The relation holding the parts.
     """

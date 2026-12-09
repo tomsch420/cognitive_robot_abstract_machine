@@ -1,5 +1,5 @@
 """
-The exchangeable relations of a class, the concrete classes of their parts, and the
+The collection relations of a class, the concrete classes of their parts, and the
 number of parts of each class, which a relational circuit models without the developer
 declaring it.
 """
@@ -55,11 +55,11 @@ class EmptyPosition(Enum):
     """
 
 
-# %% exchangeable relations
+# %% collection relations
 
 
 @dataclass(kw_only=True, eq=False)
-class ExchangeableRelation(Association):
+class CollectionAssociation(Association):
     """
     A collection association of a class, with the concrete classes of the parts its
     objects hold in it.
@@ -298,7 +298,7 @@ class ExchangeableRelation(Association):
     @classmethod
     def relations_holding_parts(
         cls, *, owner_class: type, instances: list[Any]
-    ) -> list[ExchangeableRelation]:
+    ) -> list[CollectionAssociation]:
         """
         :param owner_class: The class of the instances.
         :param instances: Objects of the class.
@@ -358,7 +358,7 @@ class ExchangeableRelation(Association):
         Compare the relation by its field and part classes rather than by the indices of
         its classes in a class diagram, as :meth:`Association.__eq__` does.
         """
-        if not isinstance(other, ExchangeableRelation):
+        if not isinstance(other, CollectionAssociation):
             return False
         return (self.wrapped_field, self.part_classes) == (
             other.wrapped_field,

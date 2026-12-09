@@ -399,7 +399,7 @@ class StructureGrounding:
         """
         The fitted template of every relation of the circuit, keyed by its name.
         """
-        return self.relational_circuit.exchangeable_distribution_templates
+        return self.relational_circuit.collection_distribution_templates
 
     def leaves_structure_open(self, *, query: Match | OR) -> bool:
         """

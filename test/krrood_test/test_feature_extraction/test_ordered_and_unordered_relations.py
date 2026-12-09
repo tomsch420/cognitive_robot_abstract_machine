@@ -58,7 +58,7 @@ def plate_circuit(kitchen: Kitchen) -> RelationalProbabilisticCircuit:
 
 @pytest.fixture
 def courses_template(menu_circuit) -> OrderedDistributionTemplate:
-    return menu_circuit.exchangeable_distribution_templates["courses"]
+    return menu_circuit.collection_distribution_templates["courses"]
 
 
 # %% which relations are ordered
@@ -70,13 +70,13 @@ def test_a_list_relation_is_ordered(courses_template):
 
 
 def test_a_set_relation_is_unordered(plate_circuit):
-    template = plate_circuit.exchangeable_distribution_templates["garnishes"]
+    template = plate_circuit.collection_distribution_templates["garnishes"]
     assert not template.relation.is_ordered
     assert isinstance(template, UnorderedDistributionTemplate)
 
 
 def test_the_parts_of_a_set_relation_get_a_template_per_class(plate_circuit):
-    template = plate_circuit.exchangeable_distribution_templates["garnishes"]
+    template = plate_circuit.collection_distribution_templates["garnishes"]
     assert {
         part_class_template.class_
         for part_class_template in template.part_class_templates
@@ -217,7 +217,7 @@ def test_the_support_of_the_chain_keeps_the_order_of_more_than_ten_positions(kit
     template = (
         RelationalProbabilisticCircuit()
         .fit(instances=kitchen.menus_of_starters(largest_number_of_starters=10, seed=0))
-        .exchangeable_distribution_templates["courses"]
+        .collection_distribution_templates["courses"]
     )
     positions = template.relation.position_variables(number_of_positions=12)
     circuit = template.part_class_chain.to_circuit(positions=positions)
@@ -242,7 +242,7 @@ def test_the_class_circuit_counts_the_successions_of_an_ordered_relation(
 
 
 def test_an_unordered_relation_counts_no_successions(plate_circuit):
-    relation = plate_circuit.exchangeable_distribution_templates["garnishes"].relation
+    relation = plate_circuit.collection_distribution_templates["garnishes"].relation
     assert relation.transition_count_names == []
 
 
@@ -292,7 +292,7 @@ def test_an_ordered_relation_grounds_a_template_per_part(menu_circuit):
 
 
 def test_grounding_conditions_on_the_successions_of_the_query(menu_circuit):
-    relation = menu_circuit.exchangeable_distribution_templates["courses"].relation
+    relation = menu_circuit.collection_distribution_templates["courses"].relation
     query = a(Menu)(
         price=...,
         courses=[a(Starter)(calories=...), a(MainCourse)(calories=..., portion=...)],
@@ -315,9 +315,9 @@ def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
         instances=kitchen.restaurants(count=30, seed=0)
     )
     courses_relation = (
-        circuit.exchangeable_distribution_templates["menus"]
+        circuit.collection_distribution_templates["menus"]
         .template_of_part_class(part_class=Menu)
-        .exchangeable_distribution_templates["courses"]
+        .collection_distribution_templates["courses"]
         .relation
     )
     query = a(Restaurant)(
@@ -349,7 +349,7 @@ def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
 def test_a_deserialized_circuit_keeps_the_chain(courses_template, menu_circuit):
     restored = from_json(json.loads(json.dumps(to_json(menu_circuit))))
     assert (
-        restored.exchangeable_distribution_templates["courses"].part_class_chain
+        restored.collection_distribution_templates["courses"].part_class_chain
         == courses_template.part_class_chain
     )
 
@@ -374,6 +374,6 @@ def test_a_stored_circuit_loads_back_with_the_chain(
         .from_dao()
     )
     assert (
-        loaded.exchangeable_distribution_templates["courses"].part_class_chain
+        loaded.collection_distribution_templates["courses"].part_class_chain
         == courses_template.part_class_chain
     )

@@ -58,8 +58,8 @@ class ClassCircuitGroundingFailedError(ProbabilisticModelException):
 @dataclass
 class MixedCircuitTypesError(ProbabilisticModelException):
     """
-    Raised when the template of an exchangeable relation is fitted in another circuit
-    type than the class circuit, which grounding cannot combine.
+    Raised when the template of a collection relation is fitted in another circuit type
+    than the class circuit, which grounding cannot combine.
     """
 
     class_: type
@@ -69,7 +69,7 @@ class MixedCircuitTypesError(ProbabilisticModelException):
 
     exchangeable_part: str
     """
-    Field name of the exchangeable relation.
+    Field name of the collection relation.
     """
 
     class_circuit_type: type

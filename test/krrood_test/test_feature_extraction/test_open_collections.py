@@ -110,7 +110,7 @@ def test_the_structures_of_an_open_relation_weigh_by_their_counts(
     plate_structures, plate_circuit
 ):
     grounding = StructureGrounding(relational_circuit=plate_circuit)
-    relation = plate_circuit.exchangeable_distribution_templates["garnishes"].relation
+    relation = plate_circuit.collection_distribution_templates["garnishes"].relation
     count_probabilities = np.exp(
         [
             grounding.counts_log_probability(
@@ -176,7 +176,7 @@ def test_the_orders_of_an_open_list_relation_weigh_by_the_chain(
     menu_structures, menu_circuit
 ):
     order_probabilities = np.exp(
-        menu_circuit.exchangeable_distribution_templates[
+        menu_circuit.collection_distribution_templates[
             "courses"
         ].order_log_probabilities(
             sequences=[
@@ -210,7 +210,7 @@ def test_the_limits_keep_the_most_probable_orders(menu_circuit, menu_structures)
 
 @pytest.fixture
 def courses_template(menu_circuit):
-    return menu_circuit.exchangeable_distribution_templates["courses"]
+    return menu_circuit.collection_distribution_templates["courses"]
 
 
 def test_the_open_orders_come_most_probable_first(menu_circuit, courses_template):

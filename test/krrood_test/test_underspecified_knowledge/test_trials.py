@@ -820,7 +820,7 @@ def steps_field_name() -> str:
 
 
 def test_every_kind_of_step_gets_a_template_of_its_own(model_with_steps):
-    template = model_with_steps.circuit.exchangeable_distribution_templates[
+    template = model_with_steps.circuit.collection_distribution_templates[
         steps_field_name()
     ]
     latent_names = {variable.name for variable in template.latent_variables}
@@ -844,7 +844,7 @@ def test_every_kind_of_step_gets_a_template_of_its_own(model_with_steps):
 
 
 def test_the_model_learns_the_order_of_the_steps(model_with_steps):
-    template = model_with_steps.circuit.exchangeable_distribution_templates[
+    template = model_with_steps.circuit.collection_distribution_templates[
         steps_field_name()
     ]
     assert template.relation.is_ordered
@@ -865,7 +865,7 @@ def test_the_model_learns_the_order_of_the_steps(model_with_steps):
 
 
 def test_the_counts_of_the_steps_are_decided_with_the_parameters(model_with_steps):
-    relation = model_with_steps.circuit.exchangeable_distribution_templates[
+    relation = model_with_steps.circuit.collection_distribution_templates[
         steps_field_name()
     ].relation
     [_, parameter_tier, _, _] = model_with_steps.domain_knowledge().tiers
@@ -874,7 +874,7 @@ def test_the_counts_of_the_steps_are_decided_with_the_parameters(model_with_step
 
 def test_throws_that_wind_up_succeed_more_often(model_with_steps):
     circuit = model_with_steps.circuit.class_probabilistic_circuit
-    relation = model_with_steps.circuit.exchangeable_distribution_templates[
+    relation = model_with_steps.circuit.collection_distribution_templates[
         steps_field_name()
     ].relation
     variable_of_name = {
@@ -898,11 +898,9 @@ def test_throws_that_wind_up_succeed_more_often(model_with_steps):
 
 
 def test_the_model_of_the_successes_holds_only_successful_orders(model_with_steps):
-    template = (
-        model_with_steps.circuit_of_successes.exchangeable_distribution_templates[
-            steps_field_name()
-        ]
-    )
+    template = model_with_steps.circuit_of_successes.collection_distribution_templates[
+        steps_field_name()
+    ]
     successful_orders = {
         tuple(type(step) for step in trial.steps)
         for trial in model_with_steps.trials
@@ -1024,7 +1022,7 @@ def test_an_open_list_of_steps_is_no_longer_than_the_steps_of_any_trial(
     explored_throws,
 ):
     circuit = ModelOfThrowsWithSteps(trials=explored_throws).circuit
-    sequences = circuit.exchangeable_distribution_templates[
+    sequences = circuit.collection_distribution_templates[
         "steps"
     ].part_classes_left_open(
         class_circuit=circuit.class_probabilistic_circuit,

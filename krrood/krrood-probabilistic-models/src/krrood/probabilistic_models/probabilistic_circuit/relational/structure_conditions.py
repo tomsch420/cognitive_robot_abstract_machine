@@ -142,7 +142,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         """
         Unlike :meth:`WhereExpressionToRandomEventTranslator.random_variable_of`, gives
         the class of a part the variable of its position, as
-        :meth:`ExchangeableRelation.position_variables` gives it.
+        :meth:`CollectionAssociation.position_variables` gives it.
         """
         position = self.position_of(subject=subject)
         if position is None:

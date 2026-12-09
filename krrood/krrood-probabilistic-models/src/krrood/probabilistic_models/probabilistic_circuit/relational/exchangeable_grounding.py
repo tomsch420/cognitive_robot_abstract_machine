@@ -114,7 +114,7 @@ class WeightedAssignments:
 @dataclass
 class InstanceMixture:
     """
-    The instances of an exchangeable relation and their weights at every mounting node.
+    The instances of a collection relation and their weights at every mounting node.
     """
 
     assignments: list[PartialPointType]
@@ -196,7 +196,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
 
     template: CollectionDistributionTemplate
     """
-    The fitted template whose exchangeable relation is being grounded.
+    The fitted template whose collection relation is being grounded.
     """
 
     part_templates: list[GroundedPartTemplate]
@@ -566,7 +566,7 @@ class RelationalGrounding:
     def ground(self, query: Match) -> GroundableCircuit:
         """
         :param query: An underspecified, resolved query whose structure determines which
-            parts are grounded and how many child objects every exchangeable relation
+            parts are grounded and how many child objects every collection relation
             contains.
         :return: The grounded circuit over all variables implied by the query.
         :raises CircuitNotFittedError: If the relational circuit is not fitted.
@@ -576,9 +576,9 @@ class RelationalGrounding:
         if relational_circuit.class_probabilistic_circuit is None:
             raise CircuitNotFittedError()
         circuit = copy.deepcopy(relational_circuit.class_probabilistic_circuit)
-        if not relational_circuit.exchangeable_distribution_templates:
+        if not relational_circuit.collection_distribution_templates:
             return circuit
-        for relation_name in relational_circuit.exchangeable_distribution_templates:
+        for relation_name in relational_circuit.collection_distribution_templates:
             if query._kwargs_[relation_name] is ...:
                 raise OpenRelationNotGroundableError(relation_name=relation_name)
         instance = query.construct_instance()
@@ -590,7 +590,7 @@ class RelationalGrounding:
         for (
             exchangeable_part_name,
             template,
-        ) in relational_circuit.exchangeable_distribution_templates.items():
+        ) in relational_circuit.collection_distribution_templates.items():
             self.part_grounder(
                 circuit=circuit,
                 exchangeable_part_name=exchangeable_part_name,
@@ -611,7 +611,7 @@ class RelationalGrounding:
         """
         return {
             circuit.get_variable_by_name(name): count
-            for template in self.relational_circuit.exchangeable_distribution_templates.values()
+            for template in self.relational_circuit.collection_distribution_templates.values()
             for name, count in template.relation.transition_counts_in(
                 instance=instance
             ).items()
@@ -628,7 +628,7 @@ class RelationalGrounding:
     ) -> ExchangeablePartGrounder:
         """
         :param circuit: The working class circuit.
-        :param exchangeable_part_name: Field name of the exchangeable relation.
+        :param exchangeable_part_name: Field name of the collection relation.
         :param template: The fitted template of the relation.
         :param query: The grounding query.
         :param instance: The instance constructed from the query.
