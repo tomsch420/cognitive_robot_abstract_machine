@@ -18,7 +18,10 @@ from krrood.entity_query_language.verbalization.pipeline import (
     directive_for_backend,
     verbalize_expression,
 )
-from krrood.entity_query_language.verbalization.vocabulary.english import Directive
+from krrood.entity_query_language.verbalization.vocabulary.english import (
+    Directive,
+    Keywords,
+)
 
 
 @dataclass(kw_only=True)
@@ -30,6 +33,15 @@ class Position:
     x: float
     y: float
     z: float
+
+
+@dataclass(kw_only=True)
+class Segment:
+    """
+    A structural type with a nested pattern.
+    """
+
+    start: Position
 
 
 def test_match_without_backend_defaults_to_generate():
@@ -89,3 +101,35 @@ def test_directive_for_backend_maps_backend_kind_to_verb():
     assert directive_for_backend(None) is None
     assert directive_for_backend(ProbabilisticBackend()) is Directive.GENERATE
     assert directive_for_backend(EntityQueryLanguageBackend()) is Directive.FIND
+
+
+# %% values left open with ...
+
+
+def test_selective_backend_leaves_out_a_field_assigned_ellipsis():
+    """
+    A selective backend reads ``...`` as any value, so the field is said as if the
+    pattern never stated it.
+    """
+    backend = EntityQueryLanguageBackend()
+    assert verbalize_expression(
+        a(Position)(x=1, y=...), backend=backend
+    ) == verbalize_expression(a(Position)(x=1), backend=backend)
+
+
+def test_selective_backend_leaves_out_a_nested_field_assigned_ellipsis():
+    """
+    A field assigned ``...`` on a nested pattern is left out as well.
+    """
+    backend = EntityQueryLanguageBackend()
+    assert verbalize_expression(
+        a(Segment)(start=a(Position)(x=1, y=...)), backend=backend
+    ) == verbalize_expression(a(Segment)(start=a(Position)(x=1)), backend=backend)
+
+
+def test_generative_backend_predicts_a_field_assigned_ellipsis():
+    """
+    A generative backend draws a field assigned ``...``, so it is said as predicted.
+    """
+    text = verbalize_expression(a(Position)(x=1, y=...), backend=ProbabilisticBackend())
+    assert Keywords.PREDICT.text in text

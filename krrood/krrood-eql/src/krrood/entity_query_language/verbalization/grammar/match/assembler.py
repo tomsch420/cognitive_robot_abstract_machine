@@ -1,3 +1,8 @@
+"""
+How a match is said: its opening verb and selection, the values it predicts, the values
+its pattern states and its where conditions.
+"""
+
 from __future__ import annotations
 
 
@@ -45,15 +50,9 @@ _MAX_RESPECTIVELY = 3
 
 class MatchAssembler(Assembler[Match, MatchPlan]):
     """
-    Realise a match into *"Find/Generate <selection> [, and predict its … values]"* with
-    a *"given that"* block (the construction pattern, attributes aggregated per object)
-    and a *"where"* block (the free conditions), each condition its own point.
-
-    The selection and every condition/value are recursed through ``context.child``, so the existing
-    chain / comparator / coreference machinery renders them; this assembler only decides the
-    match-specific structure.
-
-    Reference: :cite:t:`gatt2009simplenlg` — surface realisation.
+    Realise a match into *"Find/Generate <selection>"*, followed when generating by what
+    it predicts, a *"given that"* block of its pattern, attributes aggregated per
+    object, and a *"where"* block of its free conditions, one point each.
 
     >>> verbalize_expression(a(Robot)(name="R2", battery=80))
     "Generate a Robot given that the name and battery of the Robot are 'R2' and 80 respectively"
@@ -71,13 +70,17 @@ class MatchAssembler(Assembler[Match, MatchPlan]):
         >>> verbalize_expression(a(Mission)(assigned_to=a(Robot)(name="R2")))
         "Generate a Mission given that the name of the Robot to which it is assigned is 'R2'"
         """
-        predict_groups = [group for group in plan.groups if group.predicted]
+        directive = self.context.services.performative_override or Directive.GENERATE
+        # A selective search reads a value left open as any value, which states nothing.
+        predict_groups = (
+            []
+            if directive is Directive.FIND
+            else [group for group in plan.groups if group.predicted]
+        )
         inline_predict = self._inline_predict(predict_groups=predict_groups, plan=plan)
 
         header_parts: list[VerbalizationFragment] = [
-            (
-                self.context.services.performative_override or Directive.GENERATE
-            ).as_fragment(),
+            directive.as_fragment(),
             self.context.child(node=plan.selection),
         ]
         if inline_predict is not None:
