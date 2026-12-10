@@ -30,6 +30,7 @@ from krrood.ormatic.data_access_objects.schema import (
 from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
 from krrood.parametrization.feature_extraction.aggregations import (
     compute_aggregation_statistics,
+    get_aggregation_class,
 )
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.feature_extraction.collection_association import (
@@ -281,23 +282,28 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
             ],
         )
 
-    def aggregation_statistic_values(self, *, instance: Any) -> dict[Variable, Any]:
+    def aggregation_statistic_values(self, *, query: Match) -> dict[Variable, Any]:
         """
-        :param instance: An object holding the relation, such as one constructed from a
-            query.
-        :return: The values of the aggregation statistics of the relation in the object,
+        :param query: A query of the owner class that states every part of the relation.
+        :return: The values of the aggregation statistics of the relation in the query,
             declared and counted, keyed by their latent variable.
         """
-        statistics = compute_aggregation_statistics(
-            instance, self.relation.wrapped_field.name, self.latent_variables
-        )
+        statistics = {}
+        if get_aggregation_class(query._type_) is not None:
+            statistics = compute_aggregation_statistics(
+                query.construct_instance(),
+                self.relation.wrapped_field.name,
+                self.latent_variables,
+            )
         latent_variable_by_name = {
             variable.name: variable for variable in self.latent_variables
         }
         statistics.update(
             {
                 latent_variable_by_name[name]: count
-                for name, count in self.relation.counts_in(instance=instance).items()
+                for name, count in self.relation.counts_of_part_classes(
+                    part_classes=self.relation.part_classes_stated_in(query=query)
+                ).items()
             }
         )
         return statistics
@@ -824,13 +830,10 @@ class RelationalProbabilisticCircuit:
             same shape are grounded into circuits that differ only in the names of their
             variables and, for sampled statistics, in the samples.
         """
-        instance = query.construct_instance()
         return tuple(
             (
                 exchangeable_part_name,
-                frozenset(
-                    template.aggregation_statistic_values(instance=instance).items()
-                ),
+                frozenset(template.aggregation_statistic_values(query=query).items()),
                 tuple(
                     template.query_shape_of_part(part=part)
                     for part in query._kwargs_[exchangeable_part_name]

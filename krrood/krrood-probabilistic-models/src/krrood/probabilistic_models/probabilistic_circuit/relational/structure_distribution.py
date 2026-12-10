@@ -37,6 +37,7 @@ from krrood.entity_query_language.query.unstated_field_drawing import (
 )
 from krrood.parametrization.parameterizer import RelationDrawing
 from krrood.parametrization.feature_extraction.collection_association import (
+    CollectionAssociation,
     EmptyPosition,
 )
 from krrood.probabilistic_models.distributions.distributions import SymbolicDistribution
@@ -211,14 +212,6 @@ class StatedParts(ABC):
         )
 
     @staticmethod
-    def class_of(*, part: Any) -> type:
-        """
-        :param part: A part, or a pattern of one.
-        :return: The class of the part.
-        """
-        return part._type_ if isinstance(part, Match) else type(part)
-
-    @staticmethod
     def drawn_part(*, part_class: type) -> Match:
         """
         :param part_class: The class of a part no query states.
@@ -253,7 +246,10 @@ class StatedSequence(StatedParts):
             return None if part_classes else []
         first, *rest = parts
         if first is not ...:
-            if not part_classes or self.class_of(part=first) is not part_classes[0]:
+            if (
+                not part_classes
+                or CollectionAssociation.class_of(part=first) is not part_classes[0]
+            ):
                 return None
             tail = self.aligned_parts(parts=rest, part_classes=part_classes[1:])
             return None if tail is None else [first, *tail]
@@ -279,7 +275,7 @@ class StatedSequence(StatedParts):
         stated = SequencePattern(elements=self.parts).stated_elements_by_position
         relation = self.template.relation
         if any(
-            self.class_of(part=part) not in relation.part_classes
+            CollectionAssociation.class_of(part=part) not in relation.part_classes
             for part in stated.values()
         ):
             return self.template.union_of(events=[])
@@ -319,7 +315,7 @@ class StatedSequence(StatedParts):
         part = stated.get(index, stated.get(index - number_of_parts))
         if part is None:
             return list(self.template.relation.part_classes)
-        return [self.class_of(part=part)]
+        return [CollectionAssociation.class_of(part=part)]
 
 
 @dataclass(kw_only=True)
@@ -341,7 +337,7 @@ class StatedCollection(StatedParts):
         ]
         remaining = list(part_classes)
         for part in stated:
-            part_class = self.class_of(part=part)
+            part_class = CollectionAssociation.class_of(part=part)
             if part_class not in remaining:
                 return None
             remaining.remove(part_class)
@@ -360,7 +356,9 @@ class StatedCollection(StatedParts):
         classes, so every number of parts of every class is one sequence.
         """
         stated = Counter(
-            self.class_of(part=part) for part in self.parts if part is not ...
+            CollectionAssociation.class_of(part=part)
+            for part in self.parts
+            if part is not ...
         )
         part_classes = self.template.relation.part_classes
         if any(part_class not in part_classes for part_class in stated):

@@ -13,7 +13,15 @@ from functools import cached_property
 from types import UnionType, EllipsisType
 
 import numpy as np
-from typing_extensions import Any, Hashable, Iterable, Iterator, TYPE_CHECKING, get_args
+from typing_extensions import (
+    Any,
+    Hashable,
+    Iterable,
+    Iterator,
+    TYPE_CHECKING,
+    get_args,
+    get_origin,
+)
 from krrood.parametrization.exceptions import (
     AmbiguousVariableName,
     AssignedValueOfIncompatibleType,
@@ -59,6 +67,7 @@ from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
 from krrood.random_events.variable import (
     compatible_types,
+    is_variable_type,
     variable_from_name_and_type,
     most_appropriate_variable_type,
 )
@@ -230,11 +239,7 @@ class RandomVariableDrawing(UnstatedFieldDrawing):
         value_type = UnderspecifiedParameters._process_attribute_match_type(
             type_=unstated_field.value_type
         )
-        return (
-            not unstated_field.holds_collection
-            and isinstance(value_type, type)
-            and issubclass(value_type, compatible_types)
-        )
+        return not unstated_field.holds_collection and is_variable_type(value_type)
 
 
 @dataclass(kw_only=True)
@@ -589,7 +594,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             attribute_match=attribute_match
         )
 
-        if type_ is None or not issubclass(type_, compatible_types):
+        if not is_variable_type(type_):
             raise InvalidEllipsis(type_=type_)
 
         cause_variable = variable_from_name_and_type(name=name, type_=type_)
@@ -615,7 +620,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             attribute_match=attribute_match
         )
 
-        if type_ is None or not issubclass(type_, compatible_types):
+        if not is_variable_type(type_):
             raise InvalidEllipsis(type_=type_)
 
         confounder_variable = variable_from_name_and_type(name=name, type_=type_)
@@ -677,19 +682,26 @@ class UnderspecifiedParameters(ModelQueryParameters):
         krrood_variable = attribute_match.assigned_variable
         type_ = self._process_attribute_match_type(type_=krrood_variable._type_)
 
+        holds_classes = get_origin(type_) is type
         if (
-            issubclass(type_, compatible_types)
+            is_variable_type(type_)
             and not isinstance(value, compatible_types)
+            and not (holds_classes and isinstance(value, type))
             and not isinstance(value, (list, tuple, set))
             and not isinstance(value, EllipsisType)
         ):
             raise AssignedValueOfIncompatibleType(attribute_type=type_, value=value)
 
-        if isinstance(value, EllipsisType) and not issubclass(type_, compatible_types):
+        if isinstance(value, EllipsisType) and not is_variable_type(type_):
             raise InvalidEllipsis(type_=type_)
 
         if isinstance(value, EllipsisType):
             return {name: variable_from_name_and_type(name=name, type_=type_)}
+
+        if holds_classes:
+            return self._handle_compatible_type_literal(
+                name=name, value=value, type_=type_
+            )
 
         if isinstance(value, compatible_types):
             result = {name: variable_from_name_and_type(name=name, type_=type(value))}
@@ -726,15 +738,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param type_: The processed declared type of the attribute.
         :return: A dictionary containing the extracted variable.
         """
-        effective_type = (
-            type_
-            if (
-                type_ is not None
-                and isinstance(type_, type)
-                and issubclass(type_, compatible_types)
-            )
-            else type(value)
-        )
+        effective_type = type_ if is_variable_type(type_) else type(value)
         result = {name: variable_from_name_and_type(name=name, type_=effective_type)}
         self.conditioning_assignments_from_literal_values[result[name]] = value
         return result
@@ -838,7 +842,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         if not domain_objects:
             raise EmptyVariableDomain(variable=attribute_match._variable_)
 
-        if not type_ is None and issubclass(type_, compatible_types):
+        if is_variable_type(type_):
             return self._extract_variables_from_primitive_krrood_variable(
                 attribute_match=attribute_match, domain_objects=domain_objects
             )

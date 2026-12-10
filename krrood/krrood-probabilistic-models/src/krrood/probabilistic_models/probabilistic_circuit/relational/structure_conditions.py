@@ -14,6 +14,7 @@ from functools import cached_property
 
 from typing_extensions import TYPE_CHECKING
 
+from krrood.entity_query_language.class_diagram_lookup import get_field_type_endpoint
 from krrood.entity_query_language.core.base_expressions import SymbolicExpression
 from krrood.entity_query_language.core.mapped_variable import (
     Attribute,
@@ -33,7 +34,7 @@ from krrood.parametrization.feature_extraction.collection_association import (
 )
 from krrood.random_events.set import SetElement
 from krrood.random_events.sigma_algebra import AbstractCompositeSet
-from krrood.random_events.variable import Variable
+from krrood.random_events.variable import Variable, variable_from_name_and_type
 
 if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
@@ -112,6 +113,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     Translates the conditions of a query into an event over the classes of the parts at
     the positions of its relations and the parameters it compares with literals, as in
     ``type_(throw.steps[0]) == WindUp`` or ``HasType(variable=throw.steps[-1], ...)``.
+
     A negative index counts from the end; a part a relation lacks is of no class.
     """
 
@@ -226,10 +228,58 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         """
         position = self.position_of(subject=subject)
         if position is None:
-            return super().random_variable_of(subject=subject)
+            return self.parameter_variable_of(subject=subject)
         return self.templates[position.relation_name].relation.position_variables(
             number_of_positions=position.index + 1
         )[position.index]
+
+    def parameter_variable_of(self, *, subject: SymbolicExpression) -> Variable:
+        """
+        :param subject: An attribute a condition compares with a literal.
+        :return: The variable of the attribute, typed as the first class a part at its
+            position may be of declares it where the declared class of the part does
+            not, as for a field of a subclass.
+        """
+        rooted = subject._variable_rooted_
+        position = self.position_holding(subject=subject)
+        if rooted._type_ is not None or position is None:
+            return super().random_variable_of(subject=subject)
+        attribute_names = self.attribute_names_below_part(subject=subject)
+        for part_class in self.templates[position.relation_name].relation.part_classes:
+            declared_type = self.declared_type(
+                part_class=part_class, attribute_names=attribute_names
+            )
+            if declared_type is not None:
+                return variable_from_name_and_type(rooted._name_, declared_type)
+        return super().random_variable_of(subject=subject)
+
+    def attribute_names_below_part(self, *, subject: SymbolicExpression) -> list[str]:
+        """
+        :param subject: An attribute of a part at a position.
+        :return: The names of the attributes that lead from the part to the subject.
+        """
+        attribute_names = []
+        while (
+            isinstance(subject, Attribute)
+            and self.position_of_part(part=subject) is None
+        ):
+            attribute_names.insert(0, subject._attribute_name_)
+            subject = subject._child_
+        return attribute_names
+
+    @staticmethod
+    def declared_type(*, part_class: type, attribute_names: list[str]) -> type | None:
+        """
+        :param part_class: The class of a part.
+        :param attribute_names: The names of attributes that lead from the part.
+        :return: The type the class declares for the attribute they lead to; ``None``
+            if it declares none.
+        """
+        return functools.reduce(
+            lambda owner, name: get_field_type_endpoint(owner, name),
+            attribute_names,
+            part_class,
+        )
 
     def position_of(self, *, subject: SymbolicExpression) -> PartPosition | None:
         """
@@ -285,6 +335,21 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         also translates a :class:`~krrood.entity_query_language.predicate.HasType` of a
         part at a position, and a condition on the class of a part counted from the end.
         """
+        if self.is_condition_on_a_parameter_some_part_classes_lack(
+            expression=expression
+        ):
+            position = self.position_holding(
+                subject=self.subject_of(condition=expression)
+            )
+            return super()._translate_expression(
+                expression=expression
+            ) & self.event_of_classes_at(
+                position=position,
+                admitted_classes=self.classes_declaring(
+                    subject=self.subject_of(condition=expression)
+                ),
+                holds_without_the_part=False,
+            )
         if not (
             self.is_part_class_membership(expression=expression)
             or self.is_part_class_comparison(expression=expression)
@@ -335,22 +400,41 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         :param expression: A condition on the class of a part at a position counted
             from the end.
         :param position: The position.
-        :return: The union, over every number of parts of the relation, of the
-            structures of that many parts whose part at the position satisfies the
-            condition.
+        :return: The structures whose part at the position satisfies the condition.
         """
         template = self.templates[position.relation_name]
         variable = template.positions[0]
         admitted = self.admitted_values(expression=expression, variable=variable)
+        return self.event_of_classes_at(
+            position=position,
+            admitted_classes=[
+                part_class
+                for part_class in template.relation.part_classes
+                if not (admitted & variable.make_value(value=part_class)).is_empty()
+            ],
+            holds_without_the_part=not (
+                admitted & variable.make_value(value=EmptyPosition.PAST_THE_LAST_PART)
+            ).is_empty(),
+        )
+
+    def event_of_classes_at(
+        self,
+        *,
+        position: PartPosition,
+        admitted_classes: Sequence[type],
+        holds_without_the_part: bool,
+    ) -> Event:
+        """
+        :param position: A position of a relation whose positions are all
+            :attr:`positions`.
+        :param admitted_classes: The classes the part at the position may be of.
+        :param holds_without_the_part: Whether a structure without a part at the
+            position is admitted.
+        :return: The union, over every number of parts of the relation, of the
+            structures of that many parts whose part at the position is admitted.
+        """
+        template = self.templates[position.relation_name]
         part_classes = list(template.relation.part_classes)
-        admitted_classes = [
-            part_class
-            for part_class in part_classes
-            if not (admitted & variable.make_value(value=part_class)).is_empty()
-        ]
-        holds_without_the_part = not (
-            admitted & variable.make_value(value=EmptyPosition.PAST_THE_LAST_PART)
-        ).is_empty()
         events = []
         for number_of_parts in range(template.maximum_number_of_parts + 1):
             index = position.index_from_the_start(number_of_parts=number_of_parts)
@@ -368,15 +452,66 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             variables=self.unconstrained_simple_event().variables
         )
 
+    def is_condition_on_a_parameter_some_part_classes_lack(
+        self, *, expression: SymbolicExpression
+    ) -> bool:
+        """
+        :param expression: A condition.
+        :return: Whether it compares a parameter of a part at a position that some
+            class of the part's relation does not declare.
+        """
+        return isinstance(
+            expression, Comparator
+        ) and self.is_parameter_some_part_classes_lack(
+            subject=self.subject_of(condition=expression)
+        )
+
+    def is_parameter_some_part_classes_lack(
+        self, *, subject: SymbolicExpression
+    ) -> bool:
+        """
+        :param subject: The subject of a condition.
+        :return: Whether it is a parameter of a part at a position that some class of
+            the part's relation does not declare.
+        """
+        position = self.position_holding(subject=subject)
+        return (
+            self.position_of(subject=subject) is None
+            and position is not None
+            and len(self.classes_declaring(subject=subject))
+            < len(self.templates[position.relation_name].relation.part_classes)
+        )
+
+    def classes_declaring(self, *, subject: SymbolicExpression) -> list[type]:
+        """
+        :param subject: An attribute of a part at a position.
+        :return: The classes of the part's relation that declare the attribute.
+        """
+        attribute_names = self.attribute_names_below_part(subject=subject)
+        relation = self.templates[self.position_holding(subject=subject).relation_name]
+        return [
+            part_class
+            for part_class in relation.relation.part_classes
+            if self.declared_type(
+                part_class=part_class, attribute_names=attribute_names
+            )
+            is not None
+        ]
+
     @cached_property
     def positions(self) -> dict[Variable, PartPosition]:
         """
         The position of the part whose class every variable of the conditions on part
-        classes stands for.
+        classes stands for, and every position of a relation whose structures the
+        conditions constrain as a whole.
         """
-        counted_from_the_end = {
+        relations_constrained_as_a_whole = {
             self.position_of(subject=subject).relation_name
             for subject in self.subjects_counted_from_the_end
+        } | {
+            self.position_holding(subject=subject).relation_name
+            for subject in self.subjects
+            if self.is_parameter_some_part_classes_lack(subject=subject)
         }
         return {
             **{
@@ -386,7 +521,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             },
             **{
                 variable: PartPosition(relation_name=relation_name, index=index)
-                for relation_name in counted_from_the_end
+                for relation_name in relations_constrained_as_a_whole
                 for index, variable in enumerate(
                     self.templates[relation_name].positions
                 )

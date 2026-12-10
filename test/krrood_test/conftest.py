@@ -58,6 +58,7 @@ from .dataset import (
     interface_typed_fields,
     mixed_part_classes,
     ordered_and_unordered_parts,
+    plan_steps,
     multiple_inheritance,
     ordered_collections,
     single_value_classes,
@@ -145,6 +146,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(ordered_collections))
     all_classes |= set(classes_of_module(mixed_part_classes))
     all_classes |= set(classes_of_module(ordered_and_unordered_parts))
+    all_classes |= set(classes_of_module(plan_steps))
     all_classes |= set(classes_of_module(wrapped_fields))
     all_classes |= {Symbol, Role}
     all_classes |= set(dependencies.classes)

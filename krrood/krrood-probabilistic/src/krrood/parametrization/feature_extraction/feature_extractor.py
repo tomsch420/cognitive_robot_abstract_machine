@@ -11,7 +11,9 @@ from dataclasses import dataclass
 
 import pandas as pd
 import sqlalchemy
-from typing_extensions import Any
+from typing_extensions import Any, get_origin
+
+from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.entity_query_language.core.mapped_variable import MappedVariable
 from krrood.entity_query_language.core.variable import Variable
 from krrood.entity_query_language.factories import variable
@@ -154,30 +156,33 @@ class FeatureExtractor:
             data_access_object_class = FeatureExtractor._data_access_object_class_of(
                 instance=current_instance
             )
-            schema = get_dao_schema(data_access_object_class)
-
-            result.extend(
-                FeatureExtractor._process_attributes(
-                    instance=current_instance,
-                    symbolic_root=current_symbolic,
-                    data_access_object_class=data_access_object_class,
-                    column_names=schema.data_column_names,
+            # The fields of secondary bases are stored in parts, not in the DAO itself.
+            for table_class in (
+                data_access_object_class,
+                *get_dao_schema(data_access_object_class).part_classes,
+            ):
+                schema = get_dao_schema(table_class)
+                result.extend(
+                    FeatureExtractor._process_attributes(
+                        instance=current_instance,
+                        symbolic_root=current_symbolic,
+                        data_access_object_class=table_class,
+                        column_names=schema.data_column_names,
+                    )
                 )
-            )
-
-            exchangeable_features.update(
-                FeatureExtractor._process_many_to_many(
-                    current_instance=current_instance,
-                    relationships=schema.collection_relationships,
+                exchangeable_features.update(
+                    FeatureExtractor._process_many_to_many(
+                        current_instance=current_instance,
+                        relationships=schema.collection_relationships,
+                    )
                 )
-            )
-            queue.extend(
-                FeatureExtractor._process_many_to_one(
-                    instance=current_instance,
-                    symbolic_root=current_symbolic,
-                    relationships=schema.single_relationships,
+                queue.extend(
+                    FeatureExtractor._process_many_to_one(
+                        instance=current_instance,
+                        symbolic_root=current_symbolic,
+                        relationships=schema.single_relationships,
+                    )
                 )
-            )
 
         result.extend(itertools.chain.from_iterable(exchangeable_features.values()))
         return ExtractedFeatures(
@@ -213,12 +218,12 @@ class FeatureExtractor:
                 type_=get_python_type_from_sqlalchemy_column(column),
             )
 
-            if not isinstance(value, compatible_types):
+            if not isinstance(value, (*compatible_types, type)):
                 continue
 
             symbolic_attribute = getattr(symbolic_root, column.name)
             symbolic_attribute._type_ = FeatureExtractor._type_of_column_value(
-                column=column, value=value
+                column=column, value=value, owner=type(instance)
             )
             result.append(symbolic_attribute)
         return result
@@ -245,21 +250,26 @@ class FeatureExtractor:
         return value
 
     @staticmethod
-    def _type_of_column_value(*, column: sqlalchemy.Column, value: Any) -> type:
+    def _type_of_column_value(
+        *, column: sqlalchemy.Column, value: Any, owner: type
+    ) -> type:
         """
         The python type of what a column holds.
 
-        A column storing enum members of any enum says only :class:`enum.Enum`, which
-        has no members of its own to build a domain from, so the value standing in it
-        says which enum it is.
+        A column storing enum members says only :class:`enum.Enum`, so the value says
+        which enum it is; a column storing classes says only :class:`type`, so the
+        owner's field hint, such as ``type[Base]``, says which classes it may hold.
 
         :param column: The column the value was read from.
         :param value: The value read from it.
+        :param owner: The class whose field the column stores.
         :return: The type a variable over this column ranges over.
         """
         column_type = get_python_type_from_sqlalchemy_column(column)
         if column_type is enum.Enum:
             return type(value)
+        if column_type is type:
+            return get_type_hints_of_object(owner)[column.key]
         return column_type
 
     @staticmethod
@@ -378,7 +388,9 @@ class FeatureExtractor:
         feature_map = dict(zip(df.columns, self.features))
         for column in df.columns:
             feature = feature_map[column]
-            if isinstance(feature._type_, enum.EnumType):
+            if isinstance(feature._type_, enum.EnumType) or (
+                get_origin(feature._type_) is type
+            ):
                 continue
             if feature._type_ not in compatible_types and feature._type_ is not None:
                 raise UnsupportedFeatureTypeError(

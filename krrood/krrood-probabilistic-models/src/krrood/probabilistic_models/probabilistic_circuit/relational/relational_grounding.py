@@ -611,10 +611,7 @@ class RelationalGrounding:
         for relation_name in relational_circuit.collection_distribution_templates:
             if query._kwargs_.get(relation_name, ...) is ...:
                 raise OpenRelationNotGroundableError(relation_name=relation_name)
-        instance = query.construct_instance()
-        stated_structure = self.stated_structure_of_query(
-            circuit=circuit, instance=instance
-        )
+        stated_structure = self.stated_structure_of_query(circuit=circuit, query=query)
         if stated_structure:
             circuit.condition_on_point_in_place(stated_structure)
         for (
@@ -626,39 +623,41 @@ class RelationalGrounding:
                 exchangeable_part_name=exchangeable_part_name,
                 template=template,
                 query=query,
-                instance=instance,
             ).ground(grounding_mode=self.grounding_mode)
         return circuit
 
     def stated_structure_of_query(
-        self, *, circuit: GroundableCircuit, instance: Any
+        self, *, circuit: GroundableCircuit, query: Match
     ) -> PartialPointType:
         """
         :param circuit: The working class circuit.
-        :param instance: The instance constructed from the query.
+        :param query: A query that states every part of every relation.
         :return: How often each counted succession of part classes occurs in every
-            relation of the instance, and the class of the part at every position of a
+            relation of the query, and the class of the part at every position of a
             relation whose parts the positions can hold, keyed by their variables.
         """
-        templates = self.relational_circuit.collection_distribution_templates.values()
+        templates = self.relational_circuit.collection_distribution_templates
+        part_classes_by_relation = {
+            relation_name: template.relation.part_classes_stated_in(query=query)
+            for relation_name, template in templates.items()
+        }
         transition_counts = {
             circuit.get_variable_by_name(name): count
-            for template in templates
-            for name, count in template.relation.transition_counts_in(
-                instance=instance
-            ).items()
+            for relation_name, part_classes in part_classes_by_relation.items()
+            for name, count in templates[relation_name]
+            .relation.transition_counts_of_part_classes(part_classes=part_classes)
+            .items()
         }
         positions = {
             variable: value
-            for template in templates
-            if len(template.relation.parts_in(instance=instance))
-            < len(template.positions)
-            and set(template.relation.part_classes_in(instance=instance))
-            <= set(template.relation.part_classes)
-            for variable, value in template.relation.position_values(
-                part_classes=template.relation.part_classes_in(instance=instance),
-                positions=template.positions,
-            ).items()
+            for relation_name, part_classes in part_classes_by_relation.items()
+            if len(part_classes) < len(templates[relation_name].positions)
+            and set(part_classes) <= set(templates[relation_name].relation.part_classes)
+            for variable, value in templates[relation_name]
+            .relation.position_values(
+                part_classes=part_classes, positions=templates[relation_name].positions
+            )
+            .items()
         }
         return {**transition_counts, **positions}
 
@@ -669,14 +668,12 @@ class RelationalGrounding:
         exchangeable_part_name: str,
         template: CollectionDistributionTemplate,
         query: Match,
-        instance: Any,
     ) -> ExchangeablePartGrounder:
         """
         :param circuit: The working class circuit.
         :param exchangeable_part_name: Field name of the collection relation.
         :param template: The fitted template of the relation.
         :param query: The grounding query.
-        :param instance: The instance constructed from the query.
         :return: The grounder of the part, with the templates of its child objects
             grounded.
         """
@@ -684,7 +681,7 @@ class RelationalGrounding:
         determined_statistics = {
             variable: value
             for variable, value in template.aggregation_statistic_values(
-                instance=instance
+                query=query
             ).items()
             if self._is_concrete_statistic(variable=variable, value=value)
         }

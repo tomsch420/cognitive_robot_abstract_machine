@@ -20,6 +20,7 @@ from krrood.class_diagrams.class_diagram import (
     WrappedClass,
 )
 from krrood.class_diagrams.wrapped_field import WrappedField
+from krrood.entity_query_language.query.match import Match
 from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Symbolic
@@ -309,6 +310,23 @@ class CollectionAssociation(Association):
         """
         return [type(part) for part in self.parts_in(instance=instance)]
 
+    @staticmethod
+    def class_of(*, part: Any) -> type:
+        """
+        :param part: A part, or a pattern of one.
+        :return: The class of the part.
+        """
+        return part._type_ if isinstance(part, Match) else type(part)
+
+    def part_classes_stated_in(self, *, query: Match) -> list[type]:
+        """
+        :param query: A query of the owner class that states every part of the relation.
+        :return: The class of every part the query states for the relation, in order.
+        """
+        return [
+            self.class_of(part=part) for part in query._kwargs_[self.wrapped_field.name]
+        ]
+
     def counts_in(self, *, instance: Any) -> dict[str, int]:
         """
         :param instance: An object of the owner class.
@@ -348,7 +366,7 @@ class CollectionAssociation(Association):
         for association in class_diagram.get_outgoing_relations(clazz=owner_class):
             if not (
                 isinstance(association, Association)
-                and association.wrapped_field.is_container
+                and association.wrapped_field.holds_collection
             ):
                 continue
             relation = cls(
@@ -379,7 +397,8 @@ class CollectionAssociation(Association):
         element_classes = [
             wrapped_field.type_endpoint
             for wrapped_field in WrappedClass(clazz=owner_class).fields
-            if wrapped_field.is_container and is_dataclass(wrapped_field.type_endpoint)
+            if wrapped_field.holds_collection
+            and is_dataclass(wrapped_field.type_endpoint)
         ]
         return ClassDiagram(classes=[owner_class, *element_classes])
 
