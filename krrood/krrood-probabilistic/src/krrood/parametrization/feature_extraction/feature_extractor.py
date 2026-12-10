@@ -94,7 +94,12 @@ class FeatureExtractor:
         return set(itertools.chain.from_iterable(self.exchangeable_features.values()))
 
     @classmethod
-    def from_instances(cls, *, instances: list[Any]) -> FeatureExtractor:
+    def from_instances(
+        cls,
+        *,
+        instances: list[Any],
+        entity_features: tuple[type[EntityFeatures], ...] = (),
+    ) -> FeatureExtractor:
         """
         Create a new feature extractor from the given instances.
 
@@ -102,6 +107,8 @@ class FeatureExtractor:
         are silently skipped; the remaining scalar and unique-part features are still extracted.
 
         :param instances: The instances to create the feature extractor from.
+        :param entity_features: The entities to learn by their declared features alone,
+            the instances themselves included.
         :return: A new feature extractor.
         :raises NoInstancesProvidedError: If ``instances`` is empty.
         """
@@ -111,7 +118,9 @@ class FeatureExtractor:
         first_instance = instances[0]
         root = variable(type(first_instance), [])
         extracted = cls._extract_features(
-            example_instance=first_instance, symbolic_root=root
+            example_instance=first_instance,
+            symbolic_root=root,
+            entity_features=entity_features,
         )
         return cls(extracted_features=extracted)
 
@@ -129,13 +138,17 @@ class FeatureExtractor:
 
     @staticmethod
     def _extract_features(
-        *, example_instance: Any, symbolic_root: Variable
+        *,
+        example_instance: Any,
+        symbolic_root: Variable,
+        entity_features: tuple[type[EntityFeatures], ...],
     ) -> ExtractedFeatures:
         """
         Traverses the object graph breadth-first and collects all features.
 
         :param example_instance: A representative instance that defines the schema.
         :param symbolic_root: The root symbolic variable for the traversal.
+        :param entity_features: The entities to learn by their declared features alone.
         :return: The discovered scalar features and per-relation aggregation features.
         """
         result = []
@@ -154,14 +167,12 @@ class FeatureExtractor:
                 continue
             seen[id(current_instance)] = current_instance
 
-            entity_features = EntityFeatures.find_declaration(
-                entity_class=type(current_instance)
+            declaration = EntityFeatures.find_declaration(
+                entity_class=type(current_instance), declarations=entity_features
             )
-            if entity_features is not None:
+            if declaration is not None:
                 result.extend(
-                    entity_features.features_of(
-                        entity=current_instance, symbolic_entity=current_symbolic
-                    )
+                    declaration.symbolic_features(symbolic_entity=current_symbolic)
                 )
                 continue
 

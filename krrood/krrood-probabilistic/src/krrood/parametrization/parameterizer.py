@@ -61,6 +61,7 @@ from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
 from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.entity_query_language.class_diagram_lookup import get_method_return_type
 from krrood.random_events.interval import singleton
@@ -336,6 +337,12 @@ class UnderspecifiedParameters(ModelQueryParameters):
     field_drawing: UnstatedFieldDrawing = field(default_factory=RandomVariableDrawing)
     """
     What draws the fields the statement does not state.
+    """
+
+    entity_features: tuple[type[EntityFeatures], ...] = ()
+    """
+    The entities the model learned by their declared features alone, which the objects a
+    statement gives or ranges over are then extracted by too.
     """
 
     _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
@@ -852,7 +859,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return: A dictionary mapping prefixed feature names to their variables.
         """
         result = {}
-        extractor = FeatureExtractor.from_instances(instances=[value])
+        extractor = FeatureExtractor.from_instances(
+            instances=[value], entity_features=self.entity_features
+        )
         for feature in extractor.features:
             feature_name = (
                 f"{name_prefix}.{feature.get_clean_name_from_mapped_variable()}"
@@ -949,7 +958,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         hashes = [hash(obj) for obj in domain_objects]
 
-        extractor = FeatureExtractor.from_instances(instances=domain_objects)
+        extractor = FeatureExtractor.from_instances(
+            instances=domain_objects, entity_features=self.entity_features
+        )
 
         result = {}
 

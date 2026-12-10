@@ -130,8 +130,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
 
     entity_candidates: EntityCandidates | None = None
     """
-    The objects of the current world an unstated field holding an entity is chosen
-    among; without it, such a field is drawn as a pattern of its own.
+    The objects of the current world an unstated field holding an entity of the
+    registry's :attr:`~ModelRegistry.entity_features` is chosen among; without it, such
+    a field is drawn as a pattern of its own.
     """
 
     def value_to_draw(self, *, unstated_field: UnstatedField) -> Any:
@@ -143,7 +144,10 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         if (
             self.entity_candidates is None
             or not isinstance(unstated_field.value_type, type)
-            or EntityFeatures.find_declaration(entity_class=unstated_field.value_type)
+            or EntityFeatures.find_declaration(
+                entity_class=unstated_field.value_type,
+                declarations=self.model_registry.entity_features,
+            )
             is None
         ):
             return super().value_to_draw(unstated_field=unstated_field)
@@ -314,6 +318,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
             statement=expression,
             parameter_condition=parameter_condition,
             field_drawing=self,
+            entity_features=self.model_registry.entity_features,
         )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
@@ -351,7 +356,11 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         :raises ValueOutsideVariableDomain: If a value the bindings give is outside the
             domain of a variable of the model.
         """
-        parameters = UnderspecifiedParameters(statement=expression, field_drawing=self)
+        parameters = UnderspecifiedParameters(
+            statement=expression,
+            field_drawing=self,
+            entity_features=self.model_registry.entity_features,
+        )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
@@ -635,7 +644,11 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         :raises EffectNotIdentified: If the structure leaves the effect of a cause
             unidentified, with no candidate sets.
         """
-        parameters = UnderspecifiedParameters(statement=expression, field_drawing=self)
+        parameters = UnderspecifiedParameters(
+            statement=expression,
+            field_drawing=self,
+            entity_features=self.model_registry.entity_features,
+        )
         structure = self.causal_structures.get(parameters.queried_class)
         if structure is None:
             raise NoLearnedCausalStructure(
@@ -914,7 +927,11 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
             :class:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
         :return: Every scoreable candidate, ranked highest-scoring first.
         """
-        parameters = UnderspecifiedParameters(statement=expression, field_drawing=self)
+        parameters = UnderspecifiedParameters(
+            statement=expression,
+            field_drawing=self,
+            entity_features=self.model_registry.entity_features,
+        )
         if (
             not parameters.search_cause_variables
             and parameters.queried_class in self.causal_structures

@@ -11,6 +11,7 @@ from krrood.parametrization.exceptions import (
     RelationalCircuitRegistryRequiresMatch,
     UnboundedParameterError,
 )
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.parameterizer import (
     ModelQueryParameters,
     UnderspecifiedParameters,
@@ -69,6 +70,14 @@ class ModelRegistry(ABC):
         :param parameters: The parameters to get a model for.
         :return: A probabilistic model that can be used to generate answers for the given expression.
         """
+
+    @property
+    def entity_features(self) -> tuple[type[EntityFeatures], ...]:
+        """
+        The entities the models of the registry learned by their declared features
+        alone; none, unless a registry says otherwise.
+        """
+        return ()
 
 
 @dataclass(kw_only=True)
@@ -199,9 +208,19 @@ class RelationalCircuitRegistry(
             return None
         return grounding.ground(query=statement)
 
+    @property
+    def entity_features(self) -> tuple[type[EntityFeatures], ...]:
+        """
+        The :attr:`~RelationalProbabilisticCircuit.entity_features` the circuit was
+        fitted with; see :meth:`ModelRegistry.entity_features`.
+        """
+        return self.relational_probabilistic_circuit.entity_features
+
     def parameter_model(self, *, structure_query: Match) -> GroundableCircuit:
         return self._ground_and_rename(
-            parameters=UnderspecifiedParameters(statement=structure_query)
+            parameters=UnderspecifiedParameters(
+                statement=structure_query, entity_features=self.entity_features
+            )
         )
 
     def get_model(self, *, parameters: ModelQueryParameters) -> ProbabilisticModel:

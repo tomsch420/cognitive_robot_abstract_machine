@@ -12,6 +12,7 @@ from krrood.entity_query_language.factories import a, type_
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
 )
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
@@ -21,7 +22,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.structure_dist
     StructureGrounding,
 )
 
-from ..dataset.plan_step_grippers import GripperRack
+from ..dataset.plan_step_grippers import GripperFeatures, GripperRack
 from ..dataset.plan_steps import (
     Cup,
     DriveStep,
@@ -44,7 +45,9 @@ def plans() -> list[StepPlan]:
 
 @pytest.fixture
 def plan_circuit(plans) -> RelationalProbabilisticCircuit:
-    return RelationalProbabilisticCircuit().fit(instances=plans)
+    return RelationalProbabilisticCircuit(entity_features=(GripperFeatures,)).fit(
+        instances=plans
+    )
 
 
 @pytest.fixture
@@ -52,13 +55,17 @@ def plan_registry(plan_circuit) -> RelationalCircuitRegistry:
     return RelationalCircuitRegistry(relational_probabilistic_circuit=plan_circuit)
 
 
-def feature_names(instances: list) -> set[str]:
+def feature_names(
+    instances: list, entity_features: tuple[type[EntityFeatures], ...] = ()
+) -> set[str]:
     """
     :return: The names of the features the extractor finds in the instances.
     """
     return {
         feature.get_clean_name_from_mapped_variable()
-        for feature in FeatureExtractor.from_instances(instances=instances).features
+        for feature in FeatureExtractor.from_instances(
+            instances=instances, entity_features=entity_features
+        ).features
     }
 
 
@@ -190,9 +197,23 @@ def test_an_entity_is_learned_by_its_features_alone(plans):
     grasps = [
         step for plan in plans for step in plan.steps if isinstance(step, GraspStep)
     ]
-    names = feature_names(grasps)
+    names = feature_names(grasps, entity_features=(GripperFeatures,))
     assert "gripper.mount_height" in names
     assert "gripper.serial_number" not in names
+
+
+def test_an_entity_without_declared_features_is_learned_as_an_instance(plans):
+    grasps = [
+        step for plan in plans for step in plan.steps if isinstance(step, GraspStep)
+    ]
+    assert {"gripper.mount_height", "gripper.serial_number"} <= feature_names(grasps)
+
+
+def test_entities_given_themselves_are_learned_by_their_features_alone():
+    grippers = [GripperRack().low_gripper]
+    assert feature_names(grippers, entity_features=(GripperFeatures,)) == {
+        "mount_height"
+    }
 
 
 def test_a_drawn_step_chooses_the_entity_whose_features_fit(plan_registry):
