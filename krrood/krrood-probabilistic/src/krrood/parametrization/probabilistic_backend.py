@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from typing_extensions import Iterable, Iterator, TypeVar
+from typing_extensions import Any, Iterable, Iterator, TypeVar
 
 import krrood.random_events.variable
 from krrood.random_events.product_algebra import Event
@@ -39,6 +39,7 @@ from krrood.entity_query_language.exceptions import (
     NoSolutionFound,
 )
 from krrood.entity_query_language.operators.core_logical_operators import OR
+from krrood.entity_query_language.factories import variable_from
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.unstated_fields import UnstatedField
 from krrood.entity_query_language.query.query import Entity
@@ -50,6 +51,8 @@ from krrood.parametrization.exceptions import (
     DoRequiresCausalCircuitModel,
     MultipleEffectVariablesNotSupported,
 )
+from krrood.parametrization.entity_candidates import EntityCandidates
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.model_registries import (
     ModelRegistry,
     FullyFactorizedRegistry,
@@ -124,6 +127,29 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
     What a causal query about a class in :attr:`causal_structures` does with the
     variables marked ``confounder`` when the learned structure finds them invalid.
     """
+
+    entity_candidates: EntityCandidates | None = None
+    """
+    The objects of the current world an unstated field holding an entity is chosen
+    among; without it, such a field is drawn as a pattern of its own.
+    """
+
+    def value_to_draw(self, *, unstated_field: UnstatedField) -> Any:
+        """
+        Unlike :meth:`~krrood.entity_query_language.query.unstated_field_drawing.Unstate
+        dFieldDrawing.value_to_draw`, a field holding an entity ranges over the
+        candidates of :attr:`entity_candidates`.
+        """
+        if (
+            self.entity_candidates is None
+            or not isinstance(unstated_field.value_type, type)
+            or EntityFeatures.find_declaration(entity_class=unstated_field.value_type)
+            is None
+        ):
+            return super().value_to_draw(unstated_field=unstated_field)
+        return variable_from(
+            self.entity_candidates.candidates_of(entity_class=unstated_field.value_type)
+        )
 
     def evaluate(self, *, expression: Evaluable) -> Iterable[T]:
         """

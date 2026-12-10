@@ -521,9 +521,9 @@ class Match(
         self, *, drawing: UnstatedFieldDrawing, built_types: tuple[type, ...]
     ) -> None:
         """
-        State every field this pattern does not state and that the drawing draws as left
-        to be drawn, a field holding a dataclass as a pattern of that dataclass, and an
-        optional field without a default that is not drawn as ``None``.
+        State every field this pattern does not state and that the drawing draws as the
+        drawing's :meth:`~UnstatedFieldDrawing.value_to_draw`, and an optional field
+        without a default that is not drawn as ``None``.
 
         :param drawing: What draws the fields.
         :param built_types: The classes this pattern and the patterns enclosing it
@@ -544,9 +544,7 @@ class Match(
             if is_drawn and not closes_cycle:
                 self._state_drawn_field_(
                     name=unstated_field.name,
-                    value=...
-                    if unstated_field.dataclass_type is None
-                    else Match(_factory_=unstated_field.dataclass_type)(),
+                    value=drawing.value_to_draw(unstated_field=unstated_field),
                 )
             elif not unstated_field.has_default:
                 self._state_drawn_field_(name=unstated_field.name, value=None)
@@ -554,8 +552,8 @@ class Match(
     def _state_drawn_field_(self, *, name: str, value: Any) -> None:
         """
         :param name: The name of a field the pattern does not state.
-        :param value: ``...``, the pattern of the field's dataclass or ``None``, which is
-            then stated for the field, in the conditions too if they were already built.
+        :param value: What a drawing states for the field, or ``None``, which is then
+            stated for the field, in the conditions too if they were already built.
         """
         self._kwargs_[name] = value
         if self._resolved_:

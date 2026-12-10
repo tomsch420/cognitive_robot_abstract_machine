@@ -28,6 +28,7 @@ from krrood.parametrization.exceptions import (
     AssignedValueHasNoRandomEventRepresentation,
     AttributeNotParameterized,
     DomainElementsIndistinguishableInSamples,
+    NoDomainObjectHasSampledFeatures,
     EmptyVariableDomain,
     InvalidEllipsis,
     JointQueryAcrossClassesNotSupported,
@@ -183,6 +184,58 @@ class DomainObjectFeature:
                 variable=self.variable, value=domain_object
             )
         return self.values_by_object_hash[hash(domain_object)]
+
+
+@dataclass(kw_only=True)
+class DomainObjectChoice:
+    """
+    How the samples of a probabilistic model that has no variable for the choice among
+    the objects a pattern variable ranges over bind it: to the object whose features
+    the sample holds.
+    """
+
+    assigned_variable: SymbolicExpression
+    """
+    The pattern variable that ranges over the objects.
+    """
+
+    domain_objects: list[Any]
+    """
+    The objects the variable ranges over.
+    """
+
+    features_by_column: dict[int, DomainObjectFeature]
+    """
+    The features of the objects that columns of the samples hold, keyed by the index of
+    their column.
+    """
+
+    def value_in(self, *, sample: np.ndarray) -> Any:
+        """
+        :param sample: A sample of the model.
+        :return: An object whose features the sample holds, chosen uniformly among the
+            objects that have the same features.
+        :raises NoDomainObjectHasSampledFeatures: If no object has the features.
+        """
+        matching = [
+            domain_object
+            for domain_object in self.domain_objects
+            if all(
+                np.isclose(
+                    UnderspecifiedParameters._value_to_model_sample(
+                        variable_=feature.variable,
+                        value=feature.value_of(domain_object=domain_object),
+                    ),
+                    sample[index],
+                )
+                for index, feature in self.features_by_column.items()
+            )
+        ]
+        if not matching:
+            raise NoDomainObjectHasSampledFeatures(
+                assigned_variable=self.assigned_variable
+            )
+        return matching[np.random.randint(len(matching))]
 
 
 @dataclass(kw_only=True)
@@ -993,12 +1046,58 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :raises DomainElementsIndistinguishableInSamples: If two elements of the domain
             of a symbolic variable have hashes that a sample cannot tell apart.
         """
+        variables = list(variables)
         columns = self._sample_columns_of(variables=variables)
+        choices = self._domain_object_choices_of(variables=variables, columns=columns)
         for sample in samples:
             yield {
-                column.assigned_variable._id_: column.value_in(sample=sample)
-                for column in columns
+                **{
+                    column.assigned_variable._id_: column.value_in(sample=sample)
+                    for column in columns
+                },
+                **{
+                    choice.assigned_variable._id_: choice.value_in(sample=sample)
+                    for choice in choices
+                },
             }
+
+    def _domain_object_choices_of(
+        self,
+        *,
+        variables: list[krrood.random_events.variable.Variable],
+        columns: list[SampleColumn],
+    ) -> list[DomainObjectChoice]:
+        """
+        :param variables: The variables of a model, in the order of the columns of its
+            samples.
+        :param columns: The columns of the samples that bind variables of the pattern.
+        :return: How the samples bind every pattern variable ranging over objects that
+            no column binds, by the features of the objects the samples hold.
+        """
+        bound = {column.assigned_variable._id_ for column in columns}
+        column_by_name = {
+            variable_.name: index for index, variable_ in enumerate(variables)
+        }
+        features_by_assigned_variable: dict[int, list[DomainObjectFeature]] = {}
+        for feature in self._domain_object_features.values():
+            if feature.variable.name in column_by_name:
+                features_by_assigned_variable.setdefault(
+                    feature.attribute_match.assigned_variable._id_, []
+                ).append(feature)
+        return [
+            DomainObjectChoice(
+                assigned_variable=features[0].attribute_match.assigned_variable,
+                domain_objects=self._domain_objects_of(
+                    assigned_value=features[0].attribute_match.assigned_value
+                ),
+                features_by_column={
+                    column_by_name[feature.variable.name]: feature
+                    for feature in features
+                },
+            )
+            for assigned_variable_id, features in features_by_assigned_variable.items()
+            if assigned_variable_id not in bound
+        ]
 
     def _sample_columns_of(
         self, *, variables: Iterable[krrood.random_events.variable.Variable]

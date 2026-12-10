@@ -27,6 +27,7 @@ from krrood.ormatic.data_access_objects.helper import get_data_access_object_cla
 from krrood.ormatic.exceptions import NoDAOFoundForTypeError
 from krrood.ormatic.utils import get_python_type_from_sqlalchemy_column
 from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.feature_extraction.exceptions import (
     NoInstancesProvidedError,
     UnsupportedFeatureTypeError,
@@ -152,6 +153,17 @@ class FeatureExtractor:
             if id(current_instance) in seen:
                 continue
             seen[id(current_instance)] = current_instance
+
+            entity_features = EntityFeatures.find_declaration(
+                entity_class=type(current_instance)
+            )
+            if entity_features is not None:
+                result.extend(
+                    entity_features.features_of(
+                        entity=current_instance, symbolic_entity=current_symbolic
+                    )
+                )
+                continue
 
             data_access_object_class = FeatureExtractor._data_access_object_class_of(
                 instance=current_instance

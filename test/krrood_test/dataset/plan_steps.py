@@ -68,6 +68,27 @@ class FloorGoal:
         self.distance = math.hypot(self.x, self.y)
 
 
+# %% what a grasp is made with
+
+
+@dataclass(kw_only=True, eq=False)
+class Gripper:
+    """
+    A gripper of the robot: an object of the robot's world that a plan refers to rather
+    than builds.
+    """
+
+    mount_height: float
+    """
+    How high the gripper is mounted, in metres.
+    """
+
+    serial_number: int
+    """
+    The number the maker gave the gripper, which says nothing about how it grasps.
+    """
+
+
 # %% the parameters steps share
 
 
@@ -116,6 +137,18 @@ class HasFloorGoalParameter(ParameterMixin):
     """
 
 
+@dataclass(kw_only=True, eq=False)
+class HasGripperParameter(ParameterMixin):
+    """
+    Mixin for steps that grasp with a gripper.
+    """
+
+    gripper: Gripper
+    """
+    The gripper the step grasps with.
+    """
+
+
 # %% the steps
 
 
@@ -153,6 +186,13 @@ class InspectStep(PlanStep):
 
 
 @dataclass(kw_only=True, eq=False)
+class GraspStep(PlanStep, HasGripperParameter):
+    """
+    Grasps with a gripper.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
 class StepPlan:
     """
     A plan that takes its steps in order.
@@ -170,15 +210,16 @@ class StepPlan:
 @dataclass(kw_only=True)
 class StepPlanWriter:
     """
-    Writes plans of three shapes: a high lift alone, a low lift followed by a drive to a
-    near spot, and a drive to a far spot followed by an inspection for a cup.
+    Writes plans of four shapes: a high lift alone, a low lift followed by a drive to a
+    near spot, a drive to a far spot followed by an inspection for a cup, and a grasp
+    with a gripper mounted high.
     """
 
     def plans(self, *, count: int, seed: int) -> list[StepPlan]:
         """
         :param count: The number of plans.
         :param seed: The seed of the random draws.
-        :return: Plans cycling through the three shapes.
+        :return: Plans cycling through the four shapes.
         """
         generator = np.random.default_rng(seed)
         shapes = [
@@ -191,8 +232,16 @@ class StepPlanWriter:
                 self.drive(near=False, generator=generator),
                 InspectStep(looked_for=Cup),
             ],
+            lambda: [
+                GraspStep(
+                    gripper=Gripper(
+                        mount_height=float(generator.uniform(1.4, 1.6)),
+                        serial_number=int(generator.integers(0, 1000)),
+                    )
+                )
+            ],
         ]
-        return [StepPlan(steps=shapes[index % 3]()) for index in range(count)]
+        return [StepPlan(steps=shapes[index % len(shapes)]()) for index in range(count)]
 
     @staticmethod
     def drive(*, near: bool, generator: np.random.Generator) -> DriveStep:

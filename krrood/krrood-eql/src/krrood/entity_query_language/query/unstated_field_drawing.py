@@ -7,6 +7,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from typing_extensions import Any
+
 from krrood.entity_query_language.exceptions import UnstatedFieldCannotBeDrawn
 from krrood.entity_query_language.operators.core_logical_operators import (
     OR,
@@ -48,6 +50,16 @@ class UnstatedFieldDrawing(ABC):
         :param unstated_field: A field a pattern does not state.
         :return: Whether values of the field can be drawn.
         """
+
+    def value_to_draw(self, *, unstated_field: UnstatedField) -> Any:
+        """
+        :param unstated_field: A field a pattern does not state and that is drawn.
+        :return: What the pattern states for the field: ``...``, or a pattern of the
+            dataclass the field holds.
+        """
+        if unstated_field.dataclass_type is None:
+            return ...
+        return Match(_factory_=unstated_field.dataclass_type)()
 
     def draws(
         self, *, unstated_field: UnstatedField, treatment: UnstatedFieldTreatment

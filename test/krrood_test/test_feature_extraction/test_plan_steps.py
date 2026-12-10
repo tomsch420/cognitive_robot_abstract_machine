@@ -21,10 +21,12 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.structure_dist
     StructureGrounding,
 )
 
+from ..dataset.plan_step_grippers import GripperRack
 from ..dataset.plan_steps import (
     Cup,
     DriveStep,
     FloorGoal,
+    GraspStep,
     InspectStep,
     LiftHeight,
     LiftStep,
@@ -75,11 +77,10 @@ def drawn_plans(registry: RelationalCircuitRegistry, query) -> list[StepPlan]:
     :return: Plans the probabilistic backend draws for the query.
     """
     np.random.seed(0)
-    return list(
-        query.limit(n=20).evaluate(
-            backend=ProbabilisticBackend(model_registry=registry)
-        )
+    backend = ProbabilisticBackend(
+        model_registry=registry, entity_candidates=GripperRack()
     )
+    return list(query.limit(n=20).evaluate(backend=backend))
 
 
 # %% the fields of parameter mixins
@@ -180,3 +181,26 @@ def test_a_step_whose_goal_computes_from_its_fields_is_drawn(plan_registry):
         == pytest.approx(np.hypot(drive.floor_goal.x, drive.floor_goal.y))
         for drive in drives
     )
+
+
+# %% entities a step refers to
+
+
+def test_an_entity_is_learned_by_its_features_alone(plans):
+    grasps = [
+        step for plan in plans for step in plan.steps if isinstance(step, GraspStep)
+    ]
+    names = feature_names(grasps)
+    assert "gripper.mount_height" in names
+    assert "gripper.serial_number" not in names
+
+
+def test_a_drawn_step_chooses_the_entity_whose_features_fit(plan_registry):
+    rack = GripperRack()
+    plan = a(StepPlan)()
+    plan.where(type_(plan.steps[0]) == GraspStep)
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=plan_registry, entity_candidates=rack)
+    grasps = [drawn.steps[0] for drawn in plan.limit(n=20).evaluate(backend=backend)]
+    assert len(grasps) == 20
+    assert all(grasp.gripper is rack.high_gripper for grasp in grasps)
