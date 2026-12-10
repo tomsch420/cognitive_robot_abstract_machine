@@ -186,12 +186,17 @@ class CollectionAssociation(Association):
             iterable=(*self.part_classes, EmptyPosition.PAST_THE_LAST_PART)
         )
         return [
-            Symbolic(
-                name=f"{self.source.name}.{self.wrapped_field.name}[{position}]",
-                domain=domain,
-            )
+            Symbolic(name=self.position_name(index=position), domain=domain)
             for position in range(number_of_positions)
         ]
+
+    def position_name(self, *, index: int) -> str:
+        """
+        :param index: The index of a position, negative for one counted from the end.
+        :return: The name of the part at the position, which begins the name of every
+            variable of the part.
+        """
+        return f"{self.source.name}.{self.wrapped_field.name}[{index}]"
 
     def positions_in(self, *, instances: Sequence[Any]) -> list[Symbolic]:
         """

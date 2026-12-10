@@ -12,7 +12,10 @@ Relational probabilistic circuits.
 from __future__ import annotations
 
 import copy
+import functools
 import itertools
+import operator
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -31,6 +34,7 @@ from krrood.parametrization.feature_extraction.aggregations import (
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
+    EmptyPosition,
 )
 from krrood.patterns.field_metadata import JSONMetadata
 
@@ -66,6 +70,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_
 from krrood.probabilistic_models.probabilistic_circuit.relational.template import (
     RelationalDistributionTemplate,
 )
+from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.variable import Symbolic, Variable
 
 
@@ -203,6 +208,42 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         return self.relation.position_variables(
             number_of_positions=self.maximum_number_of_parts + 1
         )
+
+    def sequence_event(
+        self, *, classes_at_positions: Sequence[Sequence[type]]
+    ) -> Event:
+        """
+        :param classes_at_positions: The classes admitted at every position up to the
+            last part, in order.
+        :return: The event that the relation holds as many parts, of these classes, and
+            every later position is empty.
+        """
+        return SimpleEvent.from_data(
+            {
+                position: position.make_value(
+                    value=(
+                        classes_at_positions[index]
+                        if index < len(classes_at_positions)
+                        else [EmptyPosition.PAST_THE_LAST_PART]
+                    )
+                )
+                for index, position in enumerate(self.positions)
+            }
+        ).as_composite_set()
+
+    def union_of(self, *, events: Sequence[Event]) -> Event:
+        """
+        :param events: Events over the positions of the relation.
+        :return: Their union, which holds nowhere if there are none.
+        """
+        impossible = (
+            SimpleEvent.from_data(
+                {position: position.domain for position in self.positions}
+            )
+            .as_composite_set()
+            .complement()
+        )
+        return functools.reduce(operator.or_, events, impossible)
 
     @property
     def template_distribution(self) -> RelationalProbabilisticCircuit:

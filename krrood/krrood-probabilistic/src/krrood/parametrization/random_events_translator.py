@@ -58,22 +58,34 @@ class WhereExpressionToRandomEventTranslator:
     """
 
     @cached_property
+    def subjects(self) -> list[SymbolicExpression]:
+        """
+        What every condition of the query that this translator translates constrains,
+        each once, in the order of the query.
+        """
+        if self.conditions_root is None:
+            return []
+        subjects = {
+            id(subject): subject
+            for subject in (
+                self.subject_of(condition=condition)
+                for condition in itertools.chain(
+                    [self.conditions_root], self.conditions_root._descendants_
+                )
+                if self.translates(expression=condition)
+            )
+        }
+        return list(subjects.values())
+
+    @cached_property
     def variables(self) -> dict[MappedVariable, krrood.random_events.variable.Variable]:
         """
-        The random variable of every attribute a comparison of the query that this
-        translator translates constrains.
+        The random variable that stands for every one of the :attr:`subjects`.
         """
-        result = {}
-        if self.conditions_root is None:
-            return result
-        for condition in itertools.chain(
-            [self.conditions_root], self.conditions_root._descendants_
-        ):
-            if not self.translates(expression=condition):
-                continue
-            subject = self.subject_of(condition=condition)
-            result[subject] = self.random_variable_of(subject=subject)
-        return result
+        return {
+            subject: self.random_variable_of(subject=subject)
+            for subject in self.subjects
+        }
 
     def translates(self, *, expression: SymbolicExpression) -> bool:
         """

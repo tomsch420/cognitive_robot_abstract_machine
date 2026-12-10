@@ -210,42 +210,6 @@ class StatedParts(ABC):
             )
         )
 
-    def sequence_event(
-        self, *, classes_at_positions: Sequence[Sequence[type]]
-    ) -> Event:
-        """
-        :param classes_at_positions: The classes admitted at every position up to the
-            last part, in order.
-        :return: The event that the relation holds as many parts, of these classes, and
-            every later position is empty.
-        """
-        return SimpleEvent.from_data(
-            {
-                position: position.make_value(
-                    value=(
-                        classes_at_positions[index]
-                        if index < len(classes_at_positions)
-                        else [EmptyPosition.PAST_THE_LAST_PART]
-                    )
-                )
-                for index, position in enumerate(self.template.positions)
-            }
-        ).as_composite_set()
-
-    def union_of(self, *, events: Sequence[Event]) -> Event:
-        """
-        :param events: Events over the positions of the relation.
-        :return: Their union, which holds nowhere if there are none.
-        """
-        impossible = (
-            SimpleEvent.from_data(
-                {position: position.domain for position in self.template.positions}
-            )
-            .as_composite_set()
-            .complement()
-        )
-        return functools.reduce(operator.or_, events, impossible)
-
     @staticmethod
     def class_of(*, part: Any) -> type:
         """
@@ -318,15 +282,15 @@ class StatedSequence(StatedParts):
             self.class_of(part=part) not in relation.part_classes
             for part in stated.values()
         ):
-            return self.union_of(events=[])
+            return self.template.union_of(events=[])
         numbers_of_parts = (
             range(len(stated), self.template.maximum_number_of_parts + 1)
             if self.is_open
             else [len(self.parts)]
         )
-        return self.union_of(
+        return self.template.union_of(
             events=[
-                self.sequence_event(
+                self.template.sequence_event(
                     classes_at_positions=[
                         self.classes_at(
                             index=index, number_of_parts=number_of_parts, stated=stated
@@ -400,7 +364,7 @@ class StatedCollection(StatedParts):
         )
         part_classes = self.template.relation.part_classes
         if any(part_class not in part_classes for part_class in stated):
-            return self.union_of(events=[])
+            return self.template.union_of(events=[])
         largest = self.template.maximum_number_of_parts
         counts_of_classes = (
             itertools.product(
@@ -409,9 +373,9 @@ class StatedCollection(StatedParts):
             if self.is_open
             else [tuple(stated[part_class] for part_class in part_classes)]
         )
-        return self.union_of(
+        return self.template.union_of(
             events=[
-                self.sequence_event(
+                self.template.sequence_event(
                     classes_at_positions=[
                         [part_class]
                         for part_class, count in zip(part_classes, counts)
@@ -545,9 +509,9 @@ class StructureAlternative:
             if position is None or simple_set[variable].complement().is_empty():
                 continue
             template = self.stated_parts[position.relation_name].template
-            if position.index >= template.maximum_number_of_parts:
+            if position.minimum_number_of_parts > template.maximum_number_of_parts:
                 return None
-            part = template.positions[position.index]
+            part = template.positions[position.minimum_number_of_parts - 1]
             present = part.make_value(value=list(template.relation.part_classes))
             result[part] = (
                 result[part] & present if part in result.variables else present

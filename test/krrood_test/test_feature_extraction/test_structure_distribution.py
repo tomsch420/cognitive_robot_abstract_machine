@@ -349,6 +349,104 @@ def test_has_types_admits_any_of_its_types(menu_circuit):
     }
 
 
+# %% positions counted from the end
+
+
+def test_a_condition_on_the_last_part_keeps_the_structures_ending_so(menu_circuit):
+    menu = a(Menu)()
+    menu.where(type_(menu.courses[-1]) == Dessert)
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
+    assert structures_of_courses(structures) == {
+        courses
+        for courses in open_structures_of_courses(menu_circuit)
+        if courses[-1] is Dessert
+    }
+
+
+def test_a_condition_on_the_last_part_weighs_like_the_list_it_ends(menu_circuit):
+    menu = a(Menu)()
+    menu.where(type_(menu.courses[-1]) == Dessert)
+    grounding = StructureGrounding(relational_circuit=menu_circuit)
+    assert probabilities_of_courses(grounding.ground(query=menu)) == pytest.approx(
+        probabilities_of_courses(
+            grounding.ground(query=a(Menu)(courses=[..., a(Dessert)()]))
+        )
+    )
+
+
+def test_a_part_counted_from_the_end_a_structure_lacks_is_of_no_class(menu_circuit):
+    menu = a(Menu)()
+    menu.where(type_(menu.courses[-2]) != Starter)
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
+    assert structures_of_courses(structures) == {
+        courses
+        for courses in open_structures_of_courses(menu_circuit)
+        if len(courses) < 2 or courses[-2] is not Starter
+    }
+
+
+def test_positions_counted_from_either_end_combine_as_propositions(menu_circuit):
+    menu = a(Menu)()
+    menu.where(
+        or_(
+            type_(menu.courses[0]) == Starter,
+            not_(type_(menu.courses[-1]) == Dessert),
+        )
+    )
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
+    assert structures_of_courses(structures) == {
+        courses
+        for courses in open_structures_of_courses(menu_circuit)
+        if courses[0] is Starter or courses[-1] is not Dessert
+    }
+
+
+def test_has_type_of_the_last_part_keeps_the_structures_ending_in_its_type(
+    menu_circuit,
+):
+    menu = a(Menu)()
+    menu.where(HasTypes(variable=menu.courses[-1], types_=(Starter, MainCourse)))
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
+    assert structures_of_courses(structures) == {
+        courses
+        for courses in open_structures_of_courses(menu_circuit)
+        if courses[-1] in (Starter, MainCourse)
+    }
+
+
+def test_a_condition_on_a_parameter_of_the_last_part_weighs_its_class(
+    kitchen, menu_circuit, menu_registry
+):
+    courses = [
+        course for menu in kitchen.menus(count=40, seed=0) for course in menu.courses
+    ]
+    between_main_courses_and_the_rest = (
+        max(course.calories for course in courses if type(course) is not MainCourse)
+        + min(course.calories for course in courses if type(course) is MainCourse)
+    ) / 2
+    menu = a(Menu)()
+    menu.where(menu.courses[-1].calories > between_main_courses_and_the_rest)
+    structures = StructureGrounding(
+        relational_circuit=menu_circuit, parameter_models=menu_registry
+    ).ground(query=menu)
+    assert structures_of_courses(structures) == {
+        courses
+        for courses in open_structures_of_courses(menu_circuit)
+        if courses[-1] is MainCourse
+    }
+
+
+def test_the_backend_draws_instances_whose_last_part_satisfies_a_condition(
+    menu_registry,
+):
+    backend = ProbabilisticBackend(model_registry=menu_registry)
+    menu = a(Menu)()
+    menu.where(type_(menu.courses[-1]) == Dessert)
+    menus = list(menu.limit(n=20).evaluate(backend=backend))
+    assert len(menus) == 20
+    assert {type(drawn.courses[-1]) for drawn in menus} == {Dessert}
+
+
 def test_a_comparison_of_two_attributes_raises(menu_circuit):
     menu = a(Menu)()
     menu.where(menu.price > menu.courses[0].calories)

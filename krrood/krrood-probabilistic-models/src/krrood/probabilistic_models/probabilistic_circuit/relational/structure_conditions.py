@@ -5,6 +5,7 @@ positions of its relations and on the values of its parameters.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import operator
 from collections.abc import Mapping, Sequence
@@ -27,7 +28,11 @@ from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
 from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.parametrization.feature_extraction.collection_association import (
+    EmptyPosition,
+)
 from krrood.random_events.set import SetElement
+from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.random_events.variable import Variable
 
 if TYPE_CHECKING:
@@ -41,7 +46,7 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class PartPosition:
     """
-    A position in a relation, counted from 0.
+    A position in a relation, counted from 0 at its start, or from -1 at its end.
     """
 
     relation_name: str
@@ -51,8 +56,34 @@ class PartPosition:
 
     index: int
     """
-    The index of the position.
+    The index of the position, negative for one counted from the end.
     """
+
+    @property
+    def is_counted_from_the_end(self) -> bool:
+        """
+        Whether the index counts from the end of the relation.
+        """
+        return self.index < 0
+
+    @property
+    def minimum_number_of_parts(self) -> int:
+        """
+        The fewest parts the relation holds when it has a part at the position.
+        """
+        return -self.index if self.is_counted_from_the_end else self.index + 1
+
+    def index_from_the_start(self, *, number_of_parts: int) -> int | None:
+        """
+        :param number_of_parts: How many parts the relation holds.
+        :return: The index of the position counted from the start; ``None`` if the
+            relation has no part there.
+        """
+        if number_of_parts < self.minimum_number_of_parts:
+            return None
+        return (
+            number_of_parts + self.index if self.is_counted_from_the_end else self.index
+        )
 
     def is_past_the_last_part(
         self, *, part_classes: Mapping[str, Sequence[type]]
@@ -63,8 +94,12 @@ class PartPosition:
         :return: Whether the relation of the position is among them and has no part at
             the position.
         """
-        return self.relation_name in part_classes and self.index >= len(
-            part_classes[self.relation_name]
+        return (
+            self.relation_name in part_classes
+            and self.index_from_the_start(
+                number_of_parts=len(part_classes[self.relation_name])
+            )
+            is None
         )
 
 
@@ -75,10 +110,9 @@ class PartPosition:
 class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     """
     Translates the conditions of a query into an event over the classes of the parts at
-    the positions of its relations and the parameters it compares with literals.
-
-    A part class is constrained by ``type_(throw.steps[0]) == WindUp``, its inequality,
-    or ``HasType(variable=throw.steps[0], types_=Movement)``, which admits subclasses.
+    the positions of its relations and the parameters it compares with literals, as in
+    ``type_(throw.steps[0]) == WindUp`` or ``HasType(variable=throw.steps[-1], ...)``.
+    A negative index counts from the end; a part a relation lacks is of no class.
     """
 
     owner_class: type
@@ -138,6 +172,52 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             return condition
         return super().subject_of(condition=condition)
 
+    @cached_property
+    def variables(self) -> dict[SymbolicExpression, Variable]:
+        """
+        Unlike :attr:`WhereExpressionToRandomEventTranslator.variables`, leaves out the
+        class of a part counted from the end, which no single variable stands for.
+        """
+        return {
+            subject: self.random_variable_of(subject=subject)
+            for subject in self.subjects
+            if not self.is_counted_from_the_end(subject=subject)
+        }
+
+    @cached_property
+    def subjects_counted_from_the_end(self) -> list[SymbolicExpression]:
+        """
+        The classes of the parts at positions counted from the end that the conditions
+        constrain.
+        """
+        return [
+            subject
+            for subject in self.subjects
+            if self.is_counted_from_the_end(subject=subject)
+        ]
+
+    def is_counted_from_the_end(self, *, subject: SymbolicExpression) -> bool:
+        """
+        :param subject: The subject of a condition.
+        :return: Whether it is the class of a part at a position counted from the end.
+        """
+        position = self.position_of(subject=subject)
+        return position is not None and position.is_counted_from_the_end
+
+    def unconstrained_simple_event(self) -> SimpleEvent:
+        """
+        Unlike
+        :meth:`WhereExpressionToRandomEventTranslator.unconstrained_simple_event`, also
+        leaves every position of a relation a condition counts from the end on its
+        full domain.
+        """
+        return SimpleEvent.from_data(
+            {
+                variable: variable.domain
+                for variable in [*self.variables.values(), *self.positions]
+            }
+        )
+
     def random_variable_of(self, *, subject: SymbolicExpression) -> Variable:
         """
         Unlike :meth:`WhereExpressionToRandomEventTranslator.random_variable_of`, gives
@@ -172,14 +252,10 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     def position_of_part(self, *, part: SymbolicExpression) -> PartPosition | None:
         """
         :param part: An expression.
-        :return: The position, if the expression is the part at a position counted
-            from the start of a relation of :attr:`owner_class`.
+        :return: The position, if the expression is the part at a position of a
+            relation of :attr:`owner_class`.
         """
-        if (
-            not isinstance(part, IndexByValue)
-            or type(part._key_) is not int
-            or part._key_ < 0
-        ):
+        if not isinstance(part, IndexByValue) or type(part._key_) is not int:
             return None
         relation = part._child_
         if (
@@ -207,23 +283,90 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         """
         Unlike :meth:`WhereExpressionToRandomEventTranslator._translate_expression`,
         also translates a :class:`~krrood.entity_query_language.predicate.HasType` of a
-        part at a position.
+        part at a position, and a condition on the class of a part counted from the end.
         """
-        if not self.is_part_class_membership(expression=expression):
+        if not (
+            self.is_part_class_membership(expression=expression)
+            or self.is_part_class_comparison(expression=expression)
+        ):
             return super()._translate_expression(expression=expression)
-        variable = self.variables[expression]
-        relation = self.templates[self.positions[variable].relation_name].relation
-        types_ = expression._kwargs_["types_"]
-        admitted = [
-            variable.make_value(value=part_class)
-            for part_class in relation.part_classes
-            if issubclass(part_class, types_)
-        ]
-        if not admitted:
-            return self.impossible_event()
+        subject = self.subject_of(condition=expression)
+        position = self.position_of(subject=subject)
+        if position.is_counted_from_the_end:
+            return self.event_counted_from_the_end(
+                expression=expression, position=position
+            )
+        if self.is_part_class_comparison(expression=expression):
+            return super()._translate_expression(expression=expression)
+        variable = self.variables[subject]
         result = self.unconstrained_simple_event()
-        result[variable] &= functools.reduce(operator.or_, admitted)
+        result[variable] &= self.admitted_values(
+            expression=expression, variable=variable
+        )
         return result.as_composite_set()
+
+    def admitted_values(
+        self, *, expression: SymbolicExpression, variable: Variable
+    ) -> AbstractCompositeSet:
+        """
+        :param expression: A condition on the class of a part at a position.
+        :param variable: The variable of a position of the part's relation.
+        :return: The values of the variable for which the condition holds; the value
+            past the last part stands for a part the relation lacks.
+        """
+        position = self.position_of(subject=self.subject_of(condition=expression))
+        relation = self.templates[position.relation_name].relation
+        if self.is_part_class_membership(expression=expression):
+            types_ = expression._kwargs_["types_"]
+            return variable.make_value(
+                value=[
+                    part_class
+                    for part_class in relation.part_classes
+                    if issubclass(part_class, types_)
+                ]
+            )
+        value = variable.make_value(value=expression.right._value_)
+        return value if expression.operation is operator.eq else value.complement()
+
+    def event_counted_from_the_end(
+        self, *, expression: SymbolicExpression, position: PartPosition
+    ) -> Event:
+        """
+        :param expression: A condition on the class of a part at a position counted
+            from the end.
+        :param position: The position.
+        :return: The union, over every number of parts of the relation, of the
+            structures of that many parts whose part at the position satisfies the
+            condition.
+        """
+        template = self.templates[position.relation_name]
+        variable = template.positions[0]
+        admitted = self.admitted_values(expression=expression, variable=variable)
+        part_classes = list(template.relation.part_classes)
+        admitted_classes = [
+            part_class
+            for part_class in part_classes
+            if not (admitted & variable.make_value(value=part_class)).is_empty()
+        ]
+        holds_without_the_part = not (
+            admitted & variable.make_value(value=EmptyPosition.PAST_THE_LAST_PART)
+        ).is_empty()
+        events = []
+        for number_of_parts in range(template.maximum_number_of_parts + 1):
+            index = position.index_from_the_start(number_of_parts=number_of_parts)
+            if index is None and not holds_without_the_part:
+                continue
+            events.append(
+                template.sequence_event(
+                    classes_at_positions=[
+                        admitted_classes if place == index else part_classes
+                        for place in range(number_of_parts)
+                    ]
+                )
+            )
+        return template.union_of(events=events).fill_missing_variables_pure(
+            variables=self.unconstrained_simple_event().variables
+        )
 
     @cached_property
     def positions(self) -> dict[Variable, PartPosition]:
@@ -231,10 +374,23 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         The position of the part whose class every variable of the conditions on part
         classes stands for.
         """
+        counted_from_the_end = {
+            self.position_of(subject=subject).relation_name
+            for subject in self.subjects_counted_from_the_end
+        }
         return {
-            variable: self.position_of(subject=subject)
-            for subject, variable in self.variables.items()
-            if self.position_of(subject=subject) is not None
+            **{
+                variable: self.position_of(subject=subject)
+                for subject, variable in self.variables.items()
+                if self.position_of(subject=subject) is not None
+            },
+            **{
+                variable: PartPosition(relation_name=relation_name, index=index)
+                for relation_name in counted_from_the_end
+                for index, variable in enumerate(
+                    self.templates[relation_name].positions
+                )
+            },
         }
 
     @cached_property
@@ -322,7 +478,12 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             operator.or_,
             (
                 SimpleEvent.from_data(
-                    {variable: simple_set[variable] for variable in parameters}
+                    {
+                        self.parameter_counted_from_the_start(
+                            variable=variable, part_classes=part_classes
+                        ): simple_set[variable]
+                        for variable in parameters
+                    }
                 ).as_composite_set()
                 for simple_set in self.event.simple_sets
                 if self.simple_set_admits(
@@ -333,6 +494,29 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         if condition.complement().is_empty():
             return None
         return condition
+
+    def parameter_counted_from_the_start(
+        self, *, variable: Variable, part_classes: Mapping[str, Sequence[type]]
+    ) -> Variable:
+        """
+        :param variable: A parameter variable of the conditions, of a part the
+            structure has, if of a part at all.
+        :param part_classes: The classes of the parts of every relation of a structure,
+            in order, keyed by the name of the relation.
+        :return: The variable, named for the position of its part counted from the
+            start in that structure.
+        """
+        position = self.parameter_positions[variable]
+        if position is None or not position.is_counted_from_the_end:
+            return variable
+        relation = self.templates[position.relation_name].relation
+        index = position.index_from_the_start(
+            number_of_parts=len(part_classes[position.relation_name])
+        )
+        name = relation.position_name(index=index) + variable.name.removeprefix(
+            relation.position_name(index=position.index)
+        )
+        return dataclasses.replace(variable, name=name)
 
     def class_at(
         self, *, variable: Variable, part_classes: Mapping[str, Sequence[type]]
