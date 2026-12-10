@@ -274,8 +274,8 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         every_parameters = [trial.parameters for trial in self.trials]
         extractor = FeatureExtractor.from_instances(instances=every_parameters)
         model = (learning_method or RowKernelMixture()).fit(
-            extractor.create_dataframe(instances=successful),
-            infer_variables_from_dataframe(
+            data=extractor.create_dataframe(instances=successful),
+            variables=infer_variables_from_dataframe(
                 extractor.create_dataframe(instances=every_parameters)
             ),
         )

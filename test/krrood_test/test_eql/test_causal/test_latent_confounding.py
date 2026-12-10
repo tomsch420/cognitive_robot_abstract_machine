@@ -234,7 +234,7 @@ def recorded_tremor_registry() -> CausalCircuitRegistry:
     circuit = StratifiedLearning(
         variables=[variable.name for variable in causes],
         method=JointProbabilityTree(),
-    ).fit(rows, variables)
+    ).fit(data=rows, variables=variables)
     return CausalCircuitRegistry(
         circuits={
             PourWithRecordedTremor: CausalCircuit.from_probabilistic_circuit(
