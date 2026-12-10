@@ -163,10 +163,7 @@ class FeatureExtractor:
         while queue:
             current_instance, current_symbolic = queue.popleft()
 
-            if id(current_instance) in seen:
-                continue
-            seen[id(current_instance)] = current_instance
-
+            # An entity stops the traversal, so it is learned at every reference to it.
             declaration = EntityFeatures.find_declaration(
                 entity_class=type(current_instance), declarations=entity_features
             )
@@ -175,6 +172,10 @@ class FeatureExtractor:
                     declaration.symbolic_features(symbolic_entity=current_symbolic)
                 )
                 continue
+
+            if id(current_instance) in seen:
+                continue
+            seen[id(current_instance)] = current_instance
 
             data_access_object_class = FeatureExtractor._data_access_object_class_of(
                 instance=current_instance
@@ -392,22 +393,38 @@ class FeatureExtractor:
         features_names = [feature._name_ for feature in self.features]
         return pd.DataFrame(columns=features_names, data=result)
 
+    def hold_enumeration_members(
+        self, *, df: pd.DataFrame, column_names: list[str]
+    ) -> None:
+        """
+        Make every column of a feature of an enumeration hold its members, also of an
+        enumeration whose members are numbers, which the frame would store as numbers.
+
+        :param df: A dataframe of rows of the features.
+        :param column_names: The column of every feature, in the order of
+            :attr:`features`.
+        """
+        for feature, column in zip(self.features, column_names):
+            if isinstance(feature._type_, enum.EnumType):
+                df[column] = pd.Series(
+                    [feature._type_(value) for value in df[column]],
+                    index=df.index,
+                    dtype=object,
+                )
+
     def preprocess_dataframe(self, *, df: pd.DataFrame) -> pd.DataFrame:
         """
-        Check the dataframe's columns are of types a JointProbabilityTree can be fitted
-        on.
+        Check the dataframe's columns can be fitted on.
 
-        Enum and boolean columns are left as they are: ``infer_variables_from_dataframe``
-        types either as a ``Symbolic`` variable over the values present, which is what
-        JPT needs to split on it by category rather than by a numeric threshold. An enum
-        member itself is also what a query later conditions on, so its leaf keeps the
-        member's own hash; storing the hash as a number instead would round it through
-        a float and never match the member again.
+        An enum column holds its members (:meth:`hold_enumeration_members`) and a
+        boolean column is left as it is, so either becomes a ``Symbolic`` variable over
+        the values a query conditions on.
 
         :param df: The dataframe to preprocess.
         :return: The dataframe in a JPT compatible format.
         :raises UnsupportedFeatureTypeError: If a column's type cannot be fitted on.
         """
+        self.hold_enumeration_members(df=df, column_names=list(df.columns))
         feature_map = dict(zip(df.columns, self.features))
         for column in df.columns:
             feature = feature_map[column]

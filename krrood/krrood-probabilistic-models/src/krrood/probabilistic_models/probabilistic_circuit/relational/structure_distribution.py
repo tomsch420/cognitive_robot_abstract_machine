@@ -805,6 +805,60 @@ class StructureGrounding:
             for name, template in self.templates.items()
         )
 
+    def draw_structures_of_parts(self, *, query: Match) -> Match:
+        """
+        :param query: A query of the class of the circuit that states every part of
+            its relations.
+        :return: The query, every part that leaves a relation of its own open given a
+            structure drawn from the circuit of the part's class, in nested parts too.
+        """
+        replaced_values = {}
+        for name, template in self.templates.items():
+            parts = query._kwargs_.get(name)
+            if not isinstance(parts, list):
+                continue
+            drawn_parts = [
+                self.part_with_drawn_structure(part=part, template=template)
+                for part in parts
+            ]
+            if any(
+                drawn is not part
+                for drawn, part in zip(drawn_parts, parts, strict=True)
+            ):
+                replaced_values[name] = type(parts)(drawn_parts)
+        if not replaced_values:
+            return query
+        return query._pattern_copy_(replaced_values=replaced_values)
+
+    def part_with_drawn_structure(
+        self, *, part: Any, template: CollectionDistributionTemplate
+    ) -> Any:
+        """
+        :param part: A part a query states for a relation of the circuit.
+        :param template: The fitted template of the relation.
+        :return: The part, given the structures :meth:`draw_structures_of_parts`
+            draws if it is a pattern; the
+            :meth:`~UnstatedFieldDrawing.value_of_drawn_part` of a pattern that states
+            nothing.
+        """
+        if not isinstance(part, Match):
+            return part
+        if not part._kwargs_:
+            value = self.field_drawing.value_of_drawn_part(part=part)
+            if value is not part:
+                return value
+        part_grounding = StructureGrounding(
+            relational_circuit=template.template_of_part_class(part_class=part._type_),
+            open_structure_limits=self.open_structure_limits,
+            field_drawing=self.field_drawing,
+        )
+        if part_grounding.leaves_structure_open(query=part):
+            [drawn] = part_grounding.ground(query=part).sample_structures(
+                number_of_samples=1
+            )
+            part = drawn.query
+        return part_grounding.draw_structures_of_parts(query=part)
+
     def states_parts_without_order(self, *, query: Match | OR) -> bool:
         """
         :param query: A query of the class of the circuit, or alternatives of them.

@@ -54,3 +54,28 @@ class GripperRack(EntityCandidates):
 
     def candidates_of(self, *, entity_class: type) -> list[Any]:
         return [self.low_gripper, self.high_gripper]
+
+
+@dataclass(kw_only=True)
+class TwinGripperRack(EntityCandidates):
+    """
+    Two grippers of the current world mounted at the same height, which their features
+    cannot tell apart.
+    """
+
+    first_gripper: Gripper = field(
+        default_factory=lambda: Gripper(mount_height=1.5, serial_number=1)
+    )
+    """
+    One of the grippers.
+    """
+
+    second_gripper: Gripper = field(
+        default_factory=lambda: Gripper(mount_height=1.5, serial_number=2)
+    )
+    """
+    The other gripper.
+    """
+
+    def candidates_of(self, *, entity_class: type) -> list[Any]:
+        return [self.first_gripper, self.second_gripper]

@@ -695,6 +695,7 @@ class RelationalGrounding:
             template=template,
             part_templates=template.grounded_templates_of_parts(
                 parts=parts,
+                collection_name=f"{query._variable_}.{exchangeable_part_name}",
                 ground=lambda part: self.ground_part(template=template, part=part),
             ),
             determined_statistics=determined_statistics,

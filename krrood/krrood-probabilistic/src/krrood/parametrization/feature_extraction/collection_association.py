@@ -20,6 +20,7 @@ from krrood.class_diagrams.class_diagram import (
     WrappedClass,
 )
 from krrood.class_diagrams.wrapped_field import WrappedField
+from krrood.entity_query_language.core.variable import Variable
 from krrood.entity_query_language.query.match import Match
 from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
 from krrood.random_events.set import Set
@@ -313,10 +314,10 @@ class CollectionAssociation(Association):
     @staticmethod
     def class_of(*, part: Any) -> type:
         """
-        :param part: A part, or a pattern of one.
+        :param part: A part, a pattern of one, or a variable ranging over parts.
         :return: The class of the part.
         """
-        return part._type_ if isinstance(part, Match) else type(part)
+        return part._type_ if isinstance(part, (Match, Variable)) else type(part)
 
     def part_classes_stated_in(self, *, query: Match) -> list[type]:
         """

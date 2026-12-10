@@ -39,9 +39,12 @@ from krrood.entity_query_language.exceptions import (
     NoSolutionFound,
 )
 from krrood.entity_query_language.operators.core_logical_operators import OR
-from krrood.entity_query_language.factories import variable_from
+from krrood.entity_query_language.factories import variable
 from krrood.entity_query_language.query.match import Match
-from krrood.entity_query_language.query.unstated_fields import UnstatedField
+from krrood.entity_query_language.query.unstated_fields import (
+    UnstatedField,
+    UnstatedFieldTreatment,
+)
 from krrood.entity_query_language.query.query import Entity
 
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
@@ -64,6 +67,7 @@ from krrood.parametrization.parameterizer import (
     SelectedAttributesParameters,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+    DrawnStructure,
     StructureDistribution,
 )
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
@@ -135,24 +139,72 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
     a field is drawn as a pattern of its own.
     """
 
-    def value_to_draw(self, *, unstated_field: UnstatedField) -> Any:
+    def chooses_entity_of(self, *, unstated_field: UnstatedField) -> bool:
         """
-        Unlike :meth:`~krrood.entity_query_language.query.unstated_field_drawing.Unstate
-        dFieldDrawing.value_to_draw`, a field holding an entity ranges over the
-        candidates of :attr:`entity_candidates`.
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether the field holds one entity that :meth:`chooses_among_candidates`.
         """
-        if (
-            self.entity_candidates is None
-            or not isinstance(unstated_field.value_type, type)
-            or EntityFeatures.find_declaration(
-                entity_class=unstated_field.value_type,
+        return (
+            not unstated_field.holds_collection
+            and isinstance(unstated_field.value_type, type)
+            and self.chooses_among_candidates(entity_class=unstated_field.value_type)
+        )
+
+    def chooses_among_candidates(self, *, entity_class: type) -> bool:
+        """
+        :param entity_class: A class.
+        :return: Whether its objects are entities of the registry's
+            :attr:`~ModelRegistry.entity_features` that are chosen among the candidates
+            of :attr:`entity_candidates`.
+        """
+        return (
+            self.entity_candidates is not None
+            and EntityFeatures.find_declaration(
+                entity_class=entity_class,
                 declarations=self.model_registry.entity_features,
             )
-            is None
+            is not None
+        )
+
+    def value_of_drawn_part(self, *, part: Match) -> Any:
+        """
+        Unlike :meth:`~UnstatedFieldDrawing.value_of_drawn_part`, a part of a class
+        whose objects :meth:`chooses_among_candidates` ranges over the candidates of its
+        class.
+        """
+        if not self.chooses_among_candidates(entity_class=part._type_):
+            return super().value_of_drawn_part(part=part)
+        return variable(
+            part._type_, self.entity_candidates.candidates_of(entity_class=part._type_)
+        )
+
+    def draws(
+        self, *, unstated_field: UnstatedField, treatment: UnstatedFieldTreatment
+    ) -> bool:
+        """
+        Unlike :meth:`~krrood.entity_query_language.query.unstated_field_drawing.Unstate
+        dFieldDrawing.draws`, an optional field is drawn too when it
+        :meth:`chooses_entity_of` the field, unless it keeps its default.
+        """
+        if self.chooses_entity_of(unstated_field=unstated_field) and not (
+            unstated_field.has_default
+            and treatment is UnstatedFieldTreatment.KEEP_DEFAULTS
         ):
+            return True
+        return super().draws(unstated_field=unstated_field, treatment=treatment)
+
+    def value_to_draw(self, *, unstated_field: UnstatedField) -> Any:
+        """
+        Unlike :meth:`RandomVariableDrawing.value_to_draw`, a field holding an entity
+        that is chosen ranges over the candidates of :attr:`entity_candidates`.
+        """
+        if not self.chooses_entity_of(unstated_field=unstated_field):
             return super().value_to_draw(unstated_field=unstated_field)
-        return variable_from(
-            self.entity_candidates.candidates_of(entity_class=unstated_field.value_type)
+        return variable(
+            unstated_field.value_type,
+            self.entity_candidates.candidates_of(
+                entity_class=unstated_field.value_type
+            ),
         )
 
     def evaluate(self, *, expression: Evaluable) -> Iterable[T]:
@@ -177,6 +229,21 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
                 expression=expression, structures=structures
             )
             return
+        if isinstance(expression, Match) and isinstance(
+            self.model_registry, StructureRegistry
+        ):
+            with_part_structures = self.model_registry.draw_structures_of_parts(
+                statement=expression, field_drawing=self
+            )
+            if with_part_structures is not expression:
+                yield from self._draw_instances_of_structure(
+                    structure=DrawnStructure(
+                        query=expression,
+                        number_of_draws=expression._limit_ or self.number_of_samples,
+                    ),
+                    with_part_structures=with_part_structures,
+                )
+                return
         yield from super().evaluate(expression=expression)
 
     def can_draw(self, *, unstated_field: UnstatedField) -> bool:
@@ -222,8 +289,41 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         for structure in structures.sample_structures(
             number_of_samples=number_of_samples
         ):
+            yield from self._draw_instances_of_structure(
+                structure=structure,
+                with_part_structures=self.model_registry.draw_structures_of_parts(
+                    statement=structure.query, field_drawing=self
+                ),
+            )
+
+    def _draw_instances_of_structure(
+        self, *, structure: DrawnStructure, with_part_structures: Match
+    ) -> Iterable[T]:
+        """
+        :param structure: A drawn structure.
+        :param with_part_structures: The query of the structure with the structures of
+            its parts drawn once.
+        :return: As many instances of it as it was drawn, each with its own drawn
+            structures of the parts that leave relations of their own open.
+        """
+        if with_part_structures is structure.query:
             yield from self.draw_instances(
                 expression=structure.query.limit(n=structure.number_of_draws),
+                parameter_condition=structure.parameter_condition,
+            )
+            return
+        statements = [
+            with_part_structures,
+            *(
+                self.model_registry.draw_structures_of_parts(
+                    statement=structure.query, field_drawing=self
+                )
+                for _ in range(structure.number_of_draws - 1)
+            ),
+        ]
+        for statement in statements:
+            yield from self.draw_instances(
+                expression=statement.limit(n=1),
                 parameter_condition=structure.parameter_condition,
             )
 

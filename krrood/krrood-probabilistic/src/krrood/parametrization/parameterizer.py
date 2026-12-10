@@ -5,6 +5,7 @@ variables and the events its conditions describe.
 
 from __future__ import annotations
 
+import copy
 import itertools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -53,6 +54,7 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match, AttributeMatch
+from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
 from krrood.entity_query_language.query.unstated_field_drawing import (
     UnstatedFieldDrawing,
 )
@@ -214,8 +216,8 @@ class DomainObjectChoice:
     def value_in(self, *, sample: np.ndarray) -> Any:
         """
         :param sample: A sample of the model.
-        :return: An object whose features the sample holds, chosen uniformly among the
-            objects that have the same features.
+        :return: The first object whose features the sample holds, so every reference
+            to objects no feature tells apart chooses the same one.
         :raises NoDomainObjectHasSampledFeatures: If no object has the features.
         """
         matching = [
@@ -236,7 +238,78 @@ class DomainObjectChoice:
             raise NoDomainObjectHasSampledFeatures(
                 assigned_variable=self.assigned_variable
             )
-        return matching[np.random.randint(len(matching))]
+        return matching[0]
+
+
+@dataclass(kw_only=True)
+class DomainObjectPoints:
+    """
+    The objects a pattern variable ranges over, each as the point of its identifier and
+    its features that a model is truncated to.
+    """
+
+    event: Event
+    """
+    The event of every point.
+    """
+
+    points: list[dict[krrood.random_events.variable.Variable, Any]]
+    """
+    The value of the identifier and of every feature, one point per object.
+    """
+
+    identifier: krrood.random_events.variable.Symbolic
+    """
+    The variable whose values tell the objects apart.
+    """
+
+    def features_in(
+        self, *, model: ProbabilisticModel
+    ) -> list[krrood.random_events.variable.Variable]:
+        """
+        :param model: A model.
+        :return: The variables of the model the points give values of.
+        """
+        return [
+            variable_ for variable_ in model.variables if variable_ in self.points[0]
+        ]
+
+    def event_of_points_of_positive_density(
+        self, *, model: ProbabilisticModel
+    ) -> Event | None:
+        """
+        :param model: The model the points are truncated to, which has a variable of
+            :meth:`features_in` it.
+        :return: The event of the points whose features the model gives a positive
+            density, the first only of points whose features in the model are equal,
+            as :meth:`DomainObjectChoice.value_in` chooses; ``None`` if no point
+            has one.
+        """
+        features = [
+            variable_
+            for variable_ in self.features_in(model=model)
+            if variable_ != self.identifier
+        ]
+        if not features:
+            return self.event
+        marginal = model.marginal(features)
+        samples = [
+            tuple(
+                UnderspecifiedParameters._value_to_model_sample(
+                    variable_=variable_, value=point[variable_]
+                )
+                for variable_ in marginal.variables
+            )
+            for point in self.points
+        ]
+        log_likelihoods = marginal.log_likelihood(events=np.array(samples, dtype=float))
+        kept = {}
+        for point, sample, log_likelihood in zip(self.points, samples, log_likelihoods):
+            if log_likelihood > -np.inf and sample not in kept:
+                kept[sample] = SimpleEvent.from_data(point)
+        if not kept:
+            return None
+        return Event.from_simple_sets(*kept.values())
 
 
 @dataclass(kw_only=True)
@@ -294,6 +367,37 @@ class RandomVariableDrawing(UnstatedFieldDrawing):
             type_=unstated_field.value_type
         )
         return not unstated_field.holds_collection and is_variable_type(value_type)
+
+    def value_to_draw(self, *, unstated_field: UnstatedField) -> Any:
+        """
+        Unlike :meth:`~UnstatedFieldDrawing.value_to_draw`, a field holding a dataclass
+        stored through an alternative mapping is drawn as a pattern of the mapping,
+        whose fields are the ones a model learns, converted to the dataclass when it is
+        constructed.
+        """
+        mapping = (
+            None
+            if unstated_field.dataclass_type is None
+            else get_alternative_mapping(unstated_field.dataclass_type)
+        )
+        if mapping is None:
+            return super().value_to_draw(unstated_field=unstated_field)
+        return Match(_factory_=mapping, _value_conversion_=mapping.to_domain_object)()
+
+    def value_of_drawn_part(self, *, part: Match) -> Any:
+        """
+        Unlike :meth:`~UnstatedFieldDrawing.value_of_drawn_part`, a part of a class
+        stored through an alternative mapping is a pattern of the mapping, as in
+        :meth:`value_to_draw`, that matches the part's class.
+        """
+        mapping = get_alternative_mapping(part._type_)
+        if mapping is None:
+            return super().value_of_drawn_part(part=part)
+        return Match(
+            _factory_=mapping,
+            _declared_type_=part._type_,
+            _value_conversion_=mapping.to_domain_object,
+        )()
 
 
 @dataclass(kw_only=True)
@@ -384,6 +488,14 @@ class UnderspecifiedParameters(ModelQueryParameters):
     `_events_from_literal_values` is, that these events are not directly used for
     conditioning, but rather for truncation. This means, that the events of this list do
     not change the weights of sum nodes in probabilistic circuits.
+    """
+
+    _domain_object_points: list[DomainObjectPoints] = field(
+        init=False, default_factory=list
+    )
+    """
+    The points of the objects the pattern variables range over, of the events of
+    :attr:`truncation_assignments_from_krrood_variables` they make up.
     """
 
     _symbolic_expression_event_cache: dict[
@@ -597,11 +709,36 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         if not self.truncation_assignments_from_krrood_variables:
             return model
-        complete_event = self.truncation_assignments_from_krrood_variables[0]
-        complete_event.fill_missing_variables(variables=self.variables.values())
-        for event in self.truncation_assignments_from_krrood_variables[1:]:
-            complete_event = complete_event.intersection_with(other=event)
-        return model.truncated(complete_event, singleton_allowed=True).distribution
+        points_by_event = {
+            id(domain_object_points.event): domain_object_points
+            for domain_object_points in self._domain_object_points
+        }
+        events = [
+            (
+                event
+                if id(event) not in points_by_event
+                else points_by_event[id(event)].event_of_points_of_positive_density(
+                    model=model
+                )
+            )
+            for event in self.truncation_assignments_from_krrood_variables
+            if id(event) not in points_by_event
+            or points_by_event[id(event)].features_in(model=model)
+        ]
+        if any(event is None for event in events):
+            return None
+        if not events:
+            return model
+        truncated = model
+        for event in events:
+            complete_event = copy.deepcopy(event)
+            complete_event.fill_missing_variables(variables=self.variables.values())
+            truncated = truncated.truncated(
+                complete_event, singleton_allowed=True
+            ).distribution
+            if truncated is None:
+                return None
+        return truncated
 
     def _extract_variables_from_attribute_match(
         self, *, attribute_match: AttributeMatch
@@ -979,7 +1116,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         )
         result[identifier_variable.name] = identifier_variable
 
-        simple_events = []
+        points = []
         for hash_, domain_object in zip(hashes, domain_objects):
             current_feature_values = extractor.apply_mapping(instance=domain_object)
 
@@ -992,10 +1129,17 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 data[result[name]] = value
                 self._domain_object_features[name].values_by_object_hash[hash_] = value
 
-            simple_events.append(SimpleEvent.from_data(data))
+            points.append(data)
 
-        resulting_event = Event.from_simple_sets(*simple_events)
+        resulting_event = Event.from_simple_sets(
+            *(SimpleEvent.from_data(point) for point in points)
+        )
         self.truncation_assignments_from_krrood_variables.append(resulting_event)
+        self._domain_object_points.append(
+            DomainObjectPoints(
+                event=resulting_event, points=points, identifier=identifier_variable
+            )
+        )
         self._symbolic_expression_event_cache[attribute_match.assigned_value] = (
             resulting_event,
             result,

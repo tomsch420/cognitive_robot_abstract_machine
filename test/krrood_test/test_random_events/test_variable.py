@@ -134,3 +134,42 @@ class CustomObjectSetTestCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# %% variables of classes
+
+
+class Vessel:
+    """
+    The root of a diamond of classes.
+    """
+
+
+class Cup(Vessel):
+    """
+    One side of the diamond.
+    """
+
+
+class Bowl(Vessel):
+    """
+    The other side of the diamond.
+    """
+
+
+class SoupMug(Cup, Bowl):
+    """
+    The class both sides of the diamond lead to.
+    """
+
+
+def test_a_variable_of_a_class_with_a_diamond_of_subclasses_takes_each_once():
+    variable_ = variable_from_name_and_type("vessel", type[Vessel])
+    event = SimpleEvent.from_data({variable_: SoupMug})
+    assert [element.element for element in variable_.domain.simple_sets] == [
+        Vessel,
+        Cup,
+        Bowl,
+        SoupMug,
+    ]
+    assert [element.element for element in event[variable_].simple_sets] == [SoupMug]

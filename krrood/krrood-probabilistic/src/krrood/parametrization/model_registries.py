@@ -11,6 +11,9 @@ from krrood.parametrization.exceptions import (
     RelationalCircuitRegistryRequiresMatch,
     UnboundedParameterError,
 )
+from krrood.entity_query_language.query.unstated_field_drawing import (
+    UnstatedFieldDrawing,
+)
 from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.parameterizer import (
     ModelQueryParameters,
@@ -160,6 +163,17 @@ class StructureRegistry(ABC):
             when the statement states its one structure in an order it can be drawn in.
         """
 
+    @abstractmethod
+    def draw_structures_of_parts(
+        self, *, statement: Match, field_drawing: UnstatedFieldDrawing
+    ) -> Match:
+        """
+        :param statement: A statement that states every part of its relations.
+        :param field_drawing: What draws the fields the parts do not state.
+        :return: The statement, every part that leaves a relation of its own open
+            given a structure drawn for it, in nested parts too.
+        """
+
 
 @dataclass(kw_only=True)
 class RelationalCircuitRegistry(
@@ -207,6 +221,15 @@ class RelationalCircuitRegistry(
         ) and not grounding.states_parts_without_order(query=statement):
             return None
         return grounding.ground(query=statement)
+
+    def draw_structures_of_parts(
+        self, *, statement: Match, field_drawing: UnstatedFieldDrawing
+    ) -> Match:
+        return StructureGrounding(
+            relational_circuit=self.relational_probabilistic_circuit,
+            open_structure_limits=self.open_structure_limits,
+            field_drawing=field_drawing,
+        ).draw_structures_of_parts(query=statement)
 
     @property
     def entity_features(self) -> tuple[type[EntityFeatures], ...]:

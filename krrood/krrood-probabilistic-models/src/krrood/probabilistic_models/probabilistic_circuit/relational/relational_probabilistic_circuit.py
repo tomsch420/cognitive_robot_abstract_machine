@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
-from typing_extensions import TYPE_CHECKING, Any, Callable, Hashable
+from typing_extensions import Any, Callable, Hashable
 
 from krrood.class_diagrams.utils import common_base_class
 from krrood.ormatic.data_access_objects.schema import (
@@ -39,9 +39,7 @@ from krrood.parametrization.feature_extraction.collection_association import (
     EmptyPosition,
 )
 from krrood.patterns.field_metadata import JSONMetadata
-
-if TYPE_CHECKING:
-    from krrood.entity_query_language.query.match import Match
+from krrood.entity_query_language.query.match import Match
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
@@ -320,10 +318,17 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         ).query_shape(query=part)
 
     def grounded_templates_of_parts(
-        self, *, parts: list[Match], ground: Callable[[Match], CircuitType]
+        self,
+        *,
+        parts: list[Match | Any],
+        ground: Callable[[Match], CircuitType],
+        collection_name: str | None = None,
     ) -> list[GroundedPartTemplate[CircuitType]]:
         """
         :param parts: The query parts, one per child object of the relation.
+        :param collection_name: The name of the collection of the parts in the query,
+            which names the position of every part that is not a pattern; without it,
+            such a part is named by its index alone.
         :param ground: Grounds the template of the class of one query part for it.
         :return: The grounded template of every part. Parts whose queries have the same
             shape share one grounding.
@@ -331,7 +336,11 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         groundings: dict[Hashable, tuple[CircuitType, str]] = {}
         result = []
         for index, part in enumerate(parts):
-            prefix = self._prefix_for_part(part, index)
+            prefix = (
+                self._prefix_for_part(part, index)
+                if isinstance(part, Match) or collection_name is None
+                else f"{collection_name}[{index}]"
+            )
             shape = self.query_shape_of_part(part=part)
             if shape not in groundings:
                 groundings[shape] = (ground(part), prefix)
@@ -595,7 +604,13 @@ class RelationalProbabilisticCircuit:
                 for position in child_positions[child_relation.wrapped_field.name]
             ]
         ]
-        return pd.DataFrame(columns=aggregation_names + child_column_names, data=rows)
+        dataframe = pd.DataFrame(
+            columns=aggregation_names + child_column_names, data=rows
+        )
+        child_feature_extractor.hold_enumeration_members(
+            df=dataframe, column_names=child_column_names
+        )
+        return dataframe
 
     def _part_training_table(
         self,
@@ -776,7 +791,8 @@ class RelationalProbabilisticCircuit:
         """
         Fit the relational probabilistic circuit from a list of domain objects: the
         class circuit with :attr:`learning_method`, and one
-        :class:`CollectionDistributionTemplate` per collection relation of the class.
+        :class:`CollectionDistributionTemplate` per collection relation of the class,
+        none for a class of :attr:`entity_features`, which is learned by them alone.
 
         :param instances: Training instances.
         :param class_: The class the circuit models, or ``None`` for the lowest common
@@ -793,8 +809,15 @@ class RelationalProbabilisticCircuit:
         self.feature_extractor = FeatureExtractor.from_instances(
             instances=instances, entity_features=self.entity_features
         )
-        relations = CollectionAssociation.relations_holding_parts(
-            owner_class=self.class_, instances=instances
+        relations = (
+            []
+            if EntityFeatures.find_declaration(
+                entity_class=self.class_, declarations=self.entity_features
+            )
+            is not None
+            else CollectionAssociation.relations_holding_parts(
+                owner_class=self.class_, instances=instances
+            )
         )
         class_dataframe = self._build_class_dataframe(
             feature_extractor=self.feature_extractor,

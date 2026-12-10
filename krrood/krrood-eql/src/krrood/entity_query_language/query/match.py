@@ -276,6 +276,13 @@ class Match(
         Dataclass-generated `__init__` never have this problem unless `InitVar` is used.
     """
 
+    _value_conversion_: Callable[[Any], T] | None = field(default=None, kw_only=True)
+    """
+    What turns the object the factory builds into the value the pattern stands for, such
+    as a stored form of an object into the object; ``None`` when the built object is
+    that value.
+    """
+
     _expression: Query = field(init=False, default=None)
     """
     Cache for the expression (the actual EQL query) as soon as it has been calculated.
@@ -300,6 +307,11 @@ class Match(
     """
     The treatment of unstated fields the pattern's fields were drawn under; ``None``
     while they were not drawn.
+    """
+
+    _drawn_field_names_: set[str] = field(init=False, default_factory=set)
+    """
+    The names of the fields a drawing stated for the pattern.
     """
 
     _quantifier_type_: type[ResultQuantifier] = field(init=False, default=An)
@@ -405,8 +417,13 @@ class Match(
             name: self._copied_value_(value=value)
             for name, value in self._kwargs_.items()
         }
-        copy = Match(_factory_=self._factory_, _declared_type_=self._declared_type_)
+        copy = Match(
+            _factory_=self._factory_,
+            _declared_type_=self._declared_type_,
+            _value_conversion_=self._value_conversion_,
+        )
         copy._unstated_field_treatment_ = self._unstated_field_treatment_
+        copy._drawn_field_names_ = set(self._drawn_field_names_)
         return copy._state_pattern_(kwargs={**copied_values, **replaced_values})
 
     @staticmethod
@@ -546,6 +563,7 @@ class Match(
                     name=unstated_field.name,
                     value=drawing.value_to_draw(unstated_field=unstated_field),
                 )
+                self._drawn_field_names_.add(unstated_field.name)
             elif not unstated_field.has_default:
                 self._state_drawn_field_(name=unstated_field.name, value=None)
 
@@ -689,17 +707,19 @@ class Match(
     def _states_elements_one_by_one_(*, value: Any) -> bool:
         """
         :param value: A value a pattern states for a field.
-        :return: Whether it is a list or tuple with a pattern among its elements, or a
-            set with a pattern or ``...`` among them, whose elements are matched one by
-            one rather than compared as one value.
+        :return: Whether it is a list or tuple with a pattern or a variable among its
+            elements, or a set with a pattern, a variable or ``...`` among them, whose
+            elements are matched one by one rather than compared as one value.
         """
         if isinstance(value, (set, frozenset)):
             return any(
-                element is ... or isinstance(element, AbstractMatchExpression)
+                element is ...
+                or isinstance(element, (AbstractMatchExpression, Variable))
                 for element in value
             )
         return isinstance(value, (list, tuple)) and any(
-            isinstance(element, AbstractMatchExpression) for element in value
+            isinstance(element, (AbstractMatchExpression, Variable))
+            for element in value
         )
 
     def _resolve_elements_(
@@ -890,12 +910,13 @@ class Match(
 
         :param bindings: The values of the pattern's variables, keyed by the identifier
             of the variable assigned to each attribute.
-        :return: The constructed instance.
+        :return: The constructed instance, turned into the value the pattern stands for
+            by :attr:`_value_conversion_`.
         :raises UnboundPatternVariable: If the bindings do not bind a variable that
             states no value of its own.
         """
         self.resolve()
-        return self._factory_(
+        built = self._factory_(
             **{
                 keyword: self._construct_argument_from_bindings_(
                     keyword=keyword, bindings=bindings
@@ -903,6 +924,9 @@ class Match(
                 for keyword in self._factory_keyword_arguments_
             }
         )
+        if self._value_conversion_ is None:
+            return built
+        return self._value_conversion_(built)
 
     def _construct_argument_from_bindings_(
         self, *, keyword: str, bindings: Bindings
@@ -1328,8 +1352,9 @@ class AttributeMatch(AbstractMatchExpression[T]):
         :param bindings: The values of the pattern's variables, keyed by the identifier
             of the variable assigned to each attribute.
         :return: The value this attribute takes under the bindings: an instance
-            constructed from them for a nested match, otherwise the value of the
-            assigned variable evaluated under them.
+            constructed from them for a nested match, the
+            :attr:`_value_of_undrawn_field` of a drawn field that they do not bind,
+            otherwise the value of the assigned variable evaluated under them.
         :raises UnboundPatternVariable: If the bindings do not bind the assigned
             variable and it states no value of its own.
         """
@@ -1337,6 +1362,12 @@ class AttributeMatch(AbstractMatchExpression[T]):
             return self.assigned_value._construct_instance_from_bindings_(
                 bindings=bindings
             )
+        if (
+            self.attribute_name in self._stating_match_._drawn_field_names_
+            and self.assigned_variable._id_ not in bindings
+            and self._undrawn_field_has_a_value
+        ):
+            return self._value_of_undrawn_field
         if (
             not isinstance(self.assigned_variable, Literal)
             and self.assigned_variable._id_ not in bindings
@@ -1347,6 +1378,45 @@ class AttributeMatch(AbstractMatchExpression[T]):
                 sources=OperationResult(bindings=bindings)
             )
         ).value
+
+    @property
+    def _default_of_field(self) -> Any:
+        """
+        The default of the field this attribute is, as the factory of the stating match
+        takes it; :data:`inspect.Parameter.empty` if it has none.
+        """
+        parameter = CallSignature.from_callable(
+            callee=self._stating_match_._factory_
+        ).parameters.parameters.get(self.attribute_name)
+        return inspect.Parameter.empty if parameter is None else parameter.default
+
+    @property
+    def _field_admits_none(self) -> bool:
+        """
+        Whether the type hint of the field this attribute is admits ``None``.
+        """
+        return type(None) in get_args(
+            self._stating_match_._field_type_hint_(name=self.attribute_name)
+        )
+
+    @property
+    def _undrawn_field_has_a_value(self) -> bool:
+        """
+        Whether the field this attribute is has a value to take when it is left to be
+        drawn and not drawn: a default, or ``None`` if its type admits it.
+        """
+        return self._default_of_field is not inspect.Parameter.empty or (
+            self._field_admits_none
+        )
+
+    @property
+    def _value_of_undrawn_field(self) -> Any:
+        """
+        The value the field this attribute is takes when it is left to be drawn and
+        not drawn: its default, or ``None`` without one.
+        """
+        default = self._default_of_field
+        return None if default is inspect.Parameter.empty else default
 
     @property
     def _stating_match_(self) -> Match:

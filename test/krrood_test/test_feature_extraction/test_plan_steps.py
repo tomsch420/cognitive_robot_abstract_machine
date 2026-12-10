@@ -14,25 +14,55 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 )
 from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
+from krrood.parametrization.parameterizer import DomainObjectPoints
+from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    ProbabilisticCircuit,
+    leaf,
+)
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Continuous, Symbolic
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
+)
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
+    PartLearningMethods,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
     StructureGrounding,
 )
 
-from ..dataset.plan_step_grippers import GripperFeatures, GripperRack
+from ..dataset.plan_step_grippers import (
+    GripperFeatures,
+    GripperRack,
+    TwinGripperRack,
+)
 from ..dataset.plan_steps import (
     Cup,
     DriveStep,
     FloorGoal,
     GraspStep,
+    Heading,
     InspectStep,
+    InspectionRound,
+    InspectionRoundPlanWriter,
     LiftHeight,
     LiftStep,
     StepPlan,
+    ParkPlanWriter,
+    Gripper,
+    ParkStep,
+    RegraspPlanWriter,
+    RoutePlanWriter,
     StepPlanWriter,
+    TurnPlanWriter,
+    TurnSpeed,
+    TurnStep,
 )
 
 # %% fixtures
@@ -225,3 +255,226 @@ def test_a_drawn_step_chooses_the_entity_whose_features_fit(plan_registry):
     grasps = [drawn.steps[0] for drawn in plan.limit(n=20).evaluate(backend=backend)]
     assert len(grasps) == 20
     assert all(grasp.gripper is rack.high_gripper for grasp in grasps)
+
+
+# %% values built through an alternative mapping
+
+
+@pytest.fixture
+def turn_registry() -> RelationalCircuitRegistry:
+    return RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            entity_features=(GripperFeatures,),
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
+            ),
+        ).fit(instances=TurnPlanWriter().plans(count=20, seed=0))
+    )
+
+
+def test_a_drawn_value_built_through_its_mapping_holds_the_learned_values(
+    turn_registry,
+):
+    headings = [
+        plan.steps[0].heading for plan in drawn_plans(turn_registry, a(StepPlan)())
+    ]
+    assert all(isinstance(heading, Heading) for heading in headings)
+    assert all(2.0 <= heading.x <= 3.0 for heading in headings)
+    assert all(-1.0 <= heading.y <= -0.5 for heading in headings)
+
+
+def test_a_drawn_field_of_an_integer_enumeration_holds_its_members(turn_registry):
+    plans = drawn_plans(turn_registry, a(StepPlan)())
+    assert all(plan.steps[0].speed is TurnSpeed.SLOW for plan in plans)
+
+
+def test_an_optional_field_unset_in_every_training_plan_keeps_its_default(
+    turn_registry,
+):
+    plans = drawn_plans(turn_registry, a(StepPlan)())
+    assert all(isinstance(plan.steps[0], TurnStep) for plan in plans)
+    assert all(plan.steps[0].signal is None for plan in plans)
+
+
+def test_an_optional_entity_field_set_in_training_is_chosen_among_candidates(
+    turn_registry,
+):
+    rack = GripperRack()
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=turn_registry, entity_candidates=rack)
+    plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
+    assert all(plan.steps[0].heading.reference is rack.high_gripper for plan in plans)
+
+
+def test_an_optional_entity_field_unset_in_every_training_plan_keeps_its_default(
+    turn_registry,
+):
+    np.random.seed(0)
+    backend = ProbabilisticBackend(
+        model_registry=turn_registry, entity_candidates=GripperRack()
+    )
+    plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
+    assert all(plan.steps[0].watched_gripper is None for plan in plans)
+
+
+# %% candidates the model gives no density
+
+
+def test_a_candidate_the_model_gives_no_density_is_left_out_of_the_truncation():
+    mount_height = Continuous(name="mount_height")
+    identifier = Symbolic(name="gripper", domain=Set.from_iterable(iterable=[1, 2]))
+    circuit = ProbabilisticCircuit()
+    leaf(
+        UniformDistribution(
+            variable=mount_height, interval=closed(1.4, 1.6).simple_sets[0]
+        ),
+        circuit,
+    )
+    points = [
+        {identifier: 1, mount_height: 0.5},
+        {identifier: 2, mount_height: 1.5},
+    ]
+    domain_object_points = DomainObjectPoints(
+        event=Event.from_simple_sets(
+            *(SimpleEvent.from_data(point) for point in points)
+        ),
+        points=points,
+        identifier=identifier,
+    )
+    event = domain_object_points.event_of_points_of_positive_density(model=circuit)
+    assert event == Event.from_simple_sets(SimpleEvent.from_data(points[1]))
+
+
+def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
+    mount_height = Continuous(name="mount_height")
+    identifier = Symbolic(name="gripper", domain=Set.from_iterable(iterable=[1]))
+    circuit = ProbabilisticCircuit()
+    leaf(GaussianDistribution(variable=mount_height, location=0.0, scale=1.0), circuit)
+    points = [{identifier: 1, mount_height: 40.0}]
+    event = Event.from_simple_sets(SimpleEvent.from_data(points[0]))
+    domain_object_points = DomainObjectPoints(
+        event=event, points=points, identifier=identifier
+    )
+    assert (
+        domain_object_points.event_of_points_of_positive_density(model=circuit) == event
+    )
+
+
+# %% an entity referred to twice
+
+
+def test_an_entity_referred_to_twice_is_learned_at_both_references():
+    plans = RegraspPlanWriter().plans(count=4, seed=0)
+    names = feature_names(
+        [plan.steps[0] for plan in plans], entity_features=(GripperFeatures,)
+    )
+    assert {"releasing_gripper.mount_height", "taking_gripper.mount_height"} <= names
+
+
+# %% relations of drawn parts
+
+
+def test_a_drawn_part_gets_the_structure_of_its_own_relation():
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=InspectionRoundPlanWriter().plans(count=10)
+        )
+    )
+    rounds = [plan.steps[0] for plan in drawn_plans(registry, a(StepPlan)())]
+    assert all(isinstance(round_, InspectionRound) for round_ in rounds)
+    assert all(
+        [type(inspection) for inspection in round_.inspections]
+        == [InspectStep, InspectStep]
+        for round_ in rounds
+    )
+    assert all(
+        inspection.looked_for is Cup
+        for round_ in rounds
+        for inspection in round_.inspections
+    )
+
+
+def test_a_stated_part_gets_the_structure_of_its_own_relation():
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=InspectionRoundPlanWriter().plans(count=10)
+        )
+    )
+    rounds = [
+        plan.steps[0]
+        for plan in drawn_plans(registry, a(StepPlan)(steps=[a(InspectionRound)()]))
+    ]
+    assert all(
+        [type(inspection) for inspection in round_.inspections]
+        == [InspectStep, InspectStep]
+        for round_ in rounds
+    )
+
+
+def test_a_drawn_collection_of_entities_holds_candidates_whose_features_fit():
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            entity_features=(GripperFeatures,),
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
+            ),
+        ).fit(instances=ParkPlanWriter().plans(count=20, seed=0))
+    )
+    rack = GripperRack()
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
+    plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
+    assert all(plan.steps[0].parked_grippers == [rack.high_gripper] for plan in plans)
+
+
+def test_a_part_template_of_an_entity_class_learns_no_relations():
+    circuit = RelationalProbabilisticCircuit(entity_features=(GripperFeatures,)).fit(
+        instances=ParkPlanWriter().plans(count=10, seed=0)
+    )
+    gripper_template = (
+        circuit.collection_distribution_templates["steps"]
+        .template_of_part_class(part_class=ParkStep)
+        .collection_distribution_templates["parked_grippers"]
+        .template_of_part_class(part_class=Gripper)
+    )
+    assert gripper_template.collection_distribution_templates == {}
+
+
+def test_an_entity_referred_to_twice_is_drawn_once_among_candidates_whose_features_tie():
+    rack = TwinGripperRack()
+    mount_heights = dict(
+        lowest_mount_height=rack.first_gripper.mount_height,
+        highest_mount_height=rack.first_gripper.mount_height,
+    )
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            entity_features=(GripperFeatures,),
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
+            ),
+        ).fit(instances=RegraspPlanWriter(**mount_heights).plans(count=20, seed=0))
+    )
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
+    steps = [
+        plan.steps[0] for plan in a(StepPlan)().limit(n=10).evaluate(backend=backend)
+    ]
+    assert all(step.releasing_gripper is step.taking_gripper for step in steps)
+
+
+def test_a_drawn_part_of_a_mapped_class_holds_the_values_of_its_mapping():
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
+            ),
+        ).fit(instances=RoutePlanWriter().plans(count=20, seed=0))
+    )
+    headings = [
+        heading
+        for plan in drawn_plans(registry, a(StepPlan)())
+        for heading in plan.steps[0].headings
+    ]
+    assert all(isinstance(heading, Heading) for heading in headings)
+    assert all(2.0 <= heading.x <= 3.0 for heading in headings)
+    assert all(-1.0 <= heading.y <= -0.5 for heading in headings)

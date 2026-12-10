@@ -13,6 +13,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from typing_extensions import Self
+
+from krrood.ormatic.data_access_objects.alternative_mappings import AlternativeMapping
 from krrood.patterns.mixin import ParameterMixin
 
 # %% what an inspection looks for
@@ -68,7 +71,113 @@ class FloorGoal:
         self.distance = math.hypot(self.x, self.y)
 
 
+# %% where a turn faces
+
+
+@dataclass(eq=False, init=False, kw_only=True)
+class Heading:
+    """
+    The direction a turn faces, stored as a vector of its components, as a pose stores
+    its coordinates; only its mapping names the components.
+    """
+
+    components: tuple[float, float]
+    """
+    The components along the first and the second axis.
+    """
+
+    reference: Gripper | None
+    """
+    The gripper the heading is given relative to; ``None`` for a heading in the world.
+    """
+
+    def __init__(
+        self,
+        components: tuple[float, float] = (0.0, 0.0),
+        reference: Gripper | None = None,
+    ) -> None:
+        """
+        :param components: The components along the first and the second axis.
+        :param reference: The gripper the heading is given relative to.
+        """
+        self.components = components
+        self.reference = reference
+
+    @property
+    def x(self) -> float:
+        """
+        The component along the first axis.
+        """
+        return self.components[0]
+
+    @property
+    def y(self) -> float:
+        """
+        The component along the second axis.
+        """
+        return self.components[1]
+
+
+@dataclass(kw_only=True, eq=False)
+class HeadingMapping(AlternativeMapping[Heading]):
+    """
+    A stored heading, by its components.
+    """
+
+    x: float
+    """
+    The component along the first axis.
+    """
+
+    y: float
+    """
+    The component along the second axis.
+    """
+
+    reference: Gripper | None = None
+    """
+    The gripper the heading is given relative to.
+    """
+
+    @classmethod
+    def from_domain_object(cls, *, obj: Heading) -> Self:
+        return cls(x=obj.x, y=obj.y, reference=obj.reference)
+
+    def to_domain_object(self) -> Heading:
+        return Heading(components=(self.x, self.y), reference=self.reference)
+
+
+class TurnSignal(enum.Enum):
+    """
+    The side a turn is signalled to.
+    """
+
+    LEFT = enum.auto()
+    RIGHT = enum.auto()
+
+
+class TurnSpeed(enum.IntEnum):
+    """
+    How fast a turn is taken, as the level a controller numbers it by.
+    """
+
+    SLOW = 1
+    FAST = 2
+
+
 # %% what a grasp is made with
+
+
+@dataclass(kw_only=True, eq=False)
+class Finger:
+    """
+    A finger of a gripper.
+    """
+
+    length: float
+    """
+    How long the finger is, in metres.
+    """
 
 
 @dataclass(kw_only=True, eq=False)
@@ -86,6 +195,11 @@ class Gripper:
     serial_number: int
     """
     The number the maker gave the gripper, which says nothing about how it grasps.
+    """
+
+    fingers: list[Finger] = field(default_factory=list)
+    """
+    The fingers of the gripper.
     """
 
 
@@ -193,6 +307,87 @@ class GraspStep(PlanStep, HasGripperParameter):
 
 
 @dataclass(kw_only=True, eq=False)
+class TurnStep(PlanStep):
+    """
+    Turns to face a heading.
+    """
+
+    heading: Heading
+    """
+    The heading the turn faces.
+    """
+
+    speed: TurnSpeed
+    """
+    How fast the turn is taken.
+    """
+
+    signal: TurnSignal | None = None
+    """
+    The side the turn is signalled to; ``None`` for a turn that is not signalled.
+    """
+
+    watched_gripper: Gripper | None = None
+    """
+    The gripper the turn keeps in view; ``None`` for a turn that watches none.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class RegraspStep(PlanStep):
+    """
+    Lets go of an object with one gripper and takes it again with another, which may be
+    the same gripper.
+    """
+
+    releasing_gripper: Gripper
+    """
+    The gripper that lets go.
+    """
+
+    taking_gripper: Gripper
+    """
+    The gripper that takes the object again.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class InspectionRound(PlanStep):
+    """
+    Inspects for items one after the other.
+    """
+
+    inspections: list[InspectStep]
+    """
+    The inspections, in the order they are taken.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class ParkStep(PlanStep):
+    """
+    Moves grippers to where they rest.
+    """
+
+    parked_grippers: list[Gripper]
+    """
+    The grippers that are moved.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class RouteStep(PlanStep):
+    """
+    Drives along headings one after the other.
+    """
+
+    headings: list[Heading]
+    """
+    The headings, in the order they are driven.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
 class StepPlan:
     """
     A plan that takes its steps in order.
@@ -260,3 +455,174 @@ class StepPlanWriter:
                 y=float(generator.uniform(0.0, 1.0)),
             ),
         )
+
+
+@dataclass(kw_only=True)
+class TurnPlanWriter:
+    """
+    Writes plans of one slow unsignalled turn, to a heading whose first component lies
+    between 2 and 3 and whose second lies between -1 and -0.5, relative to a gripper
+    mounted high.
+    """
+
+    def plans(self, *, count: int, seed: int) -> list[StepPlan]:
+        """
+        :param count: The number of plans.
+        :param seed: The seed of the random draws.
+        :return: The plans.
+        """
+        generator = np.random.default_rng(seed)
+        return [
+            StepPlan(
+                steps=[
+                    TurnStep(
+                        speed=TurnSpeed.SLOW,
+                        heading=Heading(
+                            components=(
+                                float(generator.uniform(2.0, 3.0)),
+                                float(generator.uniform(-1.0, -0.5)),
+                            ),
+                            reference=Gripper(
+                                mount_height=float(generator.uniform(1.4, 1.6)),
+                                serial_number=int(generator.integers(0, 1000)),
+                            ),
+                        ),
+                    )
+                ]
+            )
+            for _ in range(count)
+        ]
+
+
+@dataclass(kw_only=True)
+class RegraspPlanWriter:
+    """
+    Writes plans of one regrasp that lets go of an object and takes it again with the
+    same gripper, mounted high.
+    """
+
+    lowest_mount_height: float = 1.4
+    """
+    The lowest height a gripper of the plans is mounted at, in metres.
+    """
+
+    highest_mount_height: float = 1.6
+    """
+    The highest height a gripper of the plans is mounted at, in metres.
+    """
+
+    def plans(self, *, count: int, seed: int) -> list[StepPlan]:
+        """
+        :param count: The number of plans.
+        :param seed: The seed of the random draws.
+        :return: The plans.
+        """
+        generator = np.random.default_rng(seed)
+        plans = []
+        for _ in range(count):
+            gripper = Gripper(
+                mount_height=float(
+                    generator.uniform(
+                        self.lowest_mount_height, self.highest_mount_height
+                    )
+                ),
+                serial_number=int(generator.integers(0, 1000)),
+            )
+            plans.append(
+                StepPlan(
+                    steps=[
+                        RegraspStep(releasing_gripper=gripper, taking_gripper=gripper)
+                    ]
+                )
+            )
+        return plans
+
+
+@dataclass(kw_only=True)
+class InspectionRoundPlanWriter:
+    """
+    Writes plans of one round of two inspections for a cup.
+    """
+
+    def plans(self, *, count: int) -> list[StepPlan]:
+        """
+        :param count: The number of plans.
+        :return: The plans.
+        """
+        return [
+            StepPlan(
+                steps=[
+                    InspectionRound(
+                        inspections=[
+                            InspectStep(looked_for=Cup),
+                            InspectStep(looked_for=Cup),
+                        ]
+                    )
+                ]
+            )
+            for _ in range(count)
+        ]
+
+
+@dataclass(kw_only=True)
+class ParkPlanWriter:
+    """
+    Writes plans of one step that parks one gripper, mounted high, with two fingers.
+    """
+
+    def plans(self, *, count: int, seed: int) -> list[StepPlan]:
+        """
+        :param count: The number of plans.
+        :param seed: The seed of the random draws.
+        :return: The plans.
+        """
+        generator = np.random.default_rng(seed)
+        return [
+            StepPlan(
+                steps=[
+                    ParkStep(
+                        parked_grippers=[
+                            Gripper(
+                                mount_height=float(generator.uniform(1.4, 1.6)),
+                                serial_number=int(generator.integers(0, 1000)),
+                                fingers=[Finger(length=0.1), Finger(length=0.1)],
+                            )
+                        ]
+                    )
+                ]
+            )
+            for _ in range(count)
+        ]
+
+
+@dataclass(kw_only=True)
+class RoutePlanWriter:
+    """
+    Writes plans of one route along two headings, each pointing ahead and to the right.
+    """
+
+    def plans(self, *, count: int, seed: int) -> list[StepPlan]:
+        """
+        :param count: The number of plans.
+        :param seed: The seed of the random draws.
+        :return: The plans.
+        """
+        generator = np.random.default_rng(seed)
+        return [
+            StepPlan(
+                steps=[
+                    RouteStep(
+                        headings=[
+                            Heading(
+                                components=(
+                                    float(generator.uniform(2.0, 3.0)),
+                                    float(generator.uniform(-1.0, -0.5)),
+                                )
+                            )
+                            for _ in range(2)
+                        ]
+                    )
+                ]
+            )
+            for _ in range(count)
+        ]

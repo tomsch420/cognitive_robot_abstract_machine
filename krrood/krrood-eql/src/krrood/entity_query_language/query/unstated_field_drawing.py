@@ -61,6 +61,14 @@ class UnstatedFieldDrawing(ABC):
             return ...
         return Match(_factory_=unstated_field.dataclass_type)()
 
+    def value_of_drawn_part(self, *, part: Match) -> Any:
+        """
+        :param part: The pattern of a part of a relation whose structure was drawn,
+            which states none of its fields.
+        :return: What the relation holds for the part: the pattern itself.
+        """
+        return part
+
     def draws(
         self, *, unstated_field: UnstatedField, treatment: UnstatedFieldTreatment
     ) -> bool:
