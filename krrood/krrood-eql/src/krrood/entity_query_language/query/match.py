@@ -314,6 +314,12 @@ class Match(
     The names of the fields a drawing stated for the pattern.
     """
 
+    _fields_asked_for_: set[str] = field(init=False, default_factory=set)
+    """
+    The names of the optional fields the pattern states as ``...``: any value for a
+    selective backend, always drawn by a generative one.
+    """
+
     _quantifier_type_: type[ResultQuantifier] = field(init=False, default=An)
     """
     The result quantifier applied when this match is materialized into a runnable query.
@@ -346,15 +352,15 @@ class Match(
     def __call__(self, *args: Any, **kwargs: Any) -> T | Self:
         """
         State the pattern the first time, as in ``a(Drawer)(handle=a(Handle)())``; every
-        later call calls the matched instance symbolically, as in
-        ``an(Adder)(offset=1)(2)``. A field the pattern does not state is any value for
-        a selective backend, and drawn by a generative one.
+        later call calls the matched instance symbolically. An unstated field is any
+        value for a selective backend and drawn by a generative one; an optional field
+        stated as ``...`` is drawn even where a generative backend would leave it unset.
 
         :param args: The positional arguments of a symbolic call.
         :param kwargs: The pattern's keyword arguments, or a symbolic call's.
         :return: This match when the pattern was set, otherwise the symbolic call.
-        :raises EllipsisOutsideOfCollection: If the pattern states ``...`` for a field
-            or as a positional argument.
+        :raises EllipsisOutsideOfCollection: If the pattern states ``...`` for a
+            required field or one holding a collection, or as a positional argument.
         :raises PositionalArgumentsInMatchPattern: If the pattern is given any other
             positional argument.
         :raises CalledMatchMultipleTimes: If the pattern of a match whose instances are
@@ -374,10 +380,20 @@ class Match(
             raise EllipsisOutsideOfCollection(match=self, field_name=None)
         if args:
             raise PositionalArgumentsInMatchPattern(match=self, arguments=args)
-        for name, value in kwargs.items():
-            if value is ...:
-                raise EllipsisOutsideOfCollection(match=self, field_name=name)
-        return self._state_pattern_(kwargs=kwargs)
+        self._state_pattern_(
+            kwargs={name: value for name, value in kwargs.items() if value is not ...}
+        )
+        self._fields_asked_for_ = {
+            name for name, value in kwargs.items() if value is ...
+        }
+        optional_fields = {
+            unstated_field.name
+            for unstated_field in self._unstated_fields_
+            if unstated_field.is_optional and not unstated_field.holds_collection
+        }
+        for name in self._fields_asked_for_ - optional_fields:
+            raise EllipsisOutsideOfCollection(match=self, field_name=name)
+        return self
 
     def _state_pattern_(self, *, kwargs: dict[str, Any]) -> Self:
         """
@@ -424,6 +440,7 @@ class Match(
         )
         copy._unstated_field_treatment_ = self._unstated_field_treatment_
         copy._drawn_field_names_ = set(self._drawn_field_names_)
+        copy._fields_asked_for_ = set(self._fields_asked_for_)
         return copy._state_pattern_(kwargs={**copied_values, **replaced_values})
 
     @staticmethod
@@ -557,7 +574,7 @@ class Match(
             a pattern of one of those classes.
         """
         for unstated_field in self._unstated_fields_:
-            is_drawn = drawing.draws(
+            is_drawn = unstated_field.name in self._fields_asked_for_ or drawing.draws(
                 unstated_field=unstated_field,
                 treatment=self._unstated_field_treatment_,
             )

@@ -1,7 +1,7 @@
 """
-Fields a pattern does not state: ``...`` stands only for elements of a list, a selective
-backend reads an unstated field as any value, and a generative backend draws it as its
-treatment of unstated fields says.
+Fields a pattern does not state: ``...`` stands for elements of a list or the value of
+an optional field, a selective backend reads an unstated field as any value, and a
+generative backend draws it as its treatment of unstated fields says.
 """
 
 from __future__ import annotations
@@ -34,12 +34,29 @@ from ..dataset.unstated_fields import (
     Torch,
 )
 
-# %% ... stands only for elements of a list
+# %% ... stands for elements of a list or the value of an optional field
 
 
 def test_ellipsis_for_a_field_is_rejected():
     with pytest.raises(EllipsisOutsideOfCollection):
         a(Lamp)(colour=...)
+
+
+def test_a_selective_backend_reads_ellipsis_for_an_optional_field_as_any_value():
+    lamps = [
+        Lamp(colour=Colour.RED, brightness=2.0),
+        Lamp(colour=Colour.GREEN, brightness=3.0),
+    ]
+    query = a(Lamp)(brightness=...).from_(domain=lamps)
+    assert list(query.evaluate(backend=EntityQueryLanguageBackend())) == lamps
+
+
+def test_a_generative_backend_draws_an_optional_field_stated_as_ellipsis():
+    backend = EntityQueryLanguageGenerativeBackend(
+        unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+    )
+    lamps = list(a(DefaultColouredLamp)(colour=...).evaluate(backend=backend))
+    assert {lamp.colour for lamp in lamps} == set(Colour)
 
 
 def test_a_positional_ellipsis_is_rejected():

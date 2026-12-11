@@ -46,6 +46,7 @@ from ..dataset.plan_step_grippers import (
     TwinGripperRack,
 )
 from ..dataset.plan_steps import (
+    DetourPlanWriter,
     GripPlanWriter,
     GripPreset,
     PresetGrip,
@@ -621,3 +622,32 @@ def test_the_candidates_of_every_drawn_plan_have_their_features_computed_once(
     candidates = rack.candidates_of(entity_class=Gripper)
     assert len(plans) == 5
     assert sorted(map(id, computed)) == sorted(map(id, candidates))
+
+
+# %% an optional field asked for with ...
+
+
+@pytest.fixture
+def detour_registry() -> RelationalCircuitRegistry:
+    return RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
+            ),
+        ).fit(instances=DetourPlanWriter().plans(count=20, seed=0))
+    )
+
+
+def test_an_optional_field_asked_for_with_an_ellipsis_is_drawn(detour_registry):
+    stopovers = [
+        plan.steps[0].stopover
+        for plan in drawn_plans(
+            detour_registry, a(StepPlan)(steps=[a(TurnStep)(stopover=...)])
+        )
+    ]
+    assert all(1.0 <= stopover.distance <= 2.0 for stopover in stopovers)
+
+
+def test_an_optional_field_left_out_keeps_its_default(detour_registry):
+    plans = drawn_plans(detour_registry, a(StepPlan)(steps=[a(TurnStep)()]))
+    assert all(plan.steps[0].stopover is None for plan in plans)

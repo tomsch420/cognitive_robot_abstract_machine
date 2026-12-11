@@ -985,8 +985,9 @@ class StatedElementsBetweenEllipsesInPattern(DataclassException):
 @dataclass(kw_only=True)
 class EllipsisOutsideOfCollection(DataclassException, TypeError):
     """
-    Raised when a pattern states ``...`` for a field, or as its only positional
-    argument, where ``...`` stands only for elements of a list, tuple or set.
+    Raised when a pattern states ``...`` for a required field or one holding a
+    collection, or as its only positional argument, where ``...`` stands only for
+    elements of a list, tuple or set or for the value of an optional field.
     """
 
     match: AbstractMatchExpression
@@ -1007,7 +1008,7 @@ class EllipsisOutsideOfCollection(DataclassException, TypeError):
         )
         return (
             f"The pattern of '{self.match}' states '...' {place}, and '...' stands only "
-            f"for elements of a list, tuple or set."
+            f"for elements of a list, tuple or set or for the value of an optional field."
         )
 
     def suggest_correction(self) -> str:

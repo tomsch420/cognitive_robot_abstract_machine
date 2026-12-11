@@ -872,3 +872,30 @@ class GripPlanWriter:
             )
             for _ in range(count)
         ]
+
+
+@dataclass(kw_only=True)
+class DetourPlanWriter:
+    """
+    Writes plans of one slow turn that pauses on its way, one to two metres along.
+    """
+
+    def plans(self, *, count: int, seed: int) -> list[StepPlan]:
+        """
+        :param count: The number of plans.
+        :param seed: The seed of the random draws.
+        :return: The plans.
+        """
+        generator = np.random.default_rng(seed)
+        return [
+            StepPlan(
+                steps=[
+                    TurnStep(
+                        speed=TurnSpeed.SLOW,
+                        heading=Heading(components=(1.0, 0.0)),
+                        stopover=Stopover(distance=float(generator.uniform(1.0, 2.0))),
+                    )
+                ]
+            )
+            for _ in range(count)
+        ]
