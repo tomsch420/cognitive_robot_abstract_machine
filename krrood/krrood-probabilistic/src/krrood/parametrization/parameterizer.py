@@ -586,12 +586,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
     search should optimize the interventional probability of.
     """
 
-    _feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
-        init=False, default_factory=dict
+    feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
+        default_factory=dict
     )
     """
     The features of the objects pattern variables range over, keyed by the identities of
-    the objects, computed once for every variable over the same objects.
+    the objects, computed once for every variable over the same objects; parameters over
+    one unchanged world may share them.
     """
 
     _domain_object_features: dict[str, DomainObjectFeature] = field(
@@ -1177,18 +1178,18 @@ class UnderspecifiedParameters(ModelQueryParameters):
             that ranges over the same objects.
         """
         key = tuple(id(domain_object) for domain_object in domain_objects)
-        if key not in self._feature_values_of_objects:
+        if key not in self.feature_values_of_objects:
             extractor = FeatureExtractor.from_instances(
                 instances=domain_objects, entity_features=self.entity_features
             )
-            self._feature_values_of_objects[key] = FeatureValuesOfObjects(
+            self.feature_values_of_objects[key] = FeatureValuesOfObjects(
                 extractor=extractor,
                 values=[
                     extractor.apply_mapping(instance=domain_object)
                     for domain_object in domain_objects
                 ],
             )
-        return self._feature_values_of_objects[key]
+        return self.feature_values_of_objects[key]
 
     def _extract_variables_from_non_primitive_krrood_variable(
         self, *, attribute_match: AttributeMatch, domain_objects: list[Any]

@@ -62,6 +62,7 @@ from krrood.parametrization.model_registries import (
     StructureRegistry,
 )
 from krrood.parametrization.parameterizer import (
+    FeatureValuesOfObjects,
     RandomVariableDrawing,
     UnderspecifiedParameters,
     SelectedAttributesParameters,
@@ -223,6 +224,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         answers a probabilistic query and a bare ``average(...)`` selection, each with
         its single resolved value.
         """
+        feature_values_of_objects = {}
         if isinstance(expression, ProbabilisticQuery):
             yield expression._resolve_(model_registry=self.model_registry)
             return
@@ -235,7 +237,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         structures = self.structure_distribution(expression=expression)
         if structures is not None:
             yield from self._evaluate_drawn_structures(
-                expression=expression, structures=structures
+                expression=expression,
+                structures=structures,
+                feature_values_of_objects=feature_values_of_objects,
             )
             return
         if isinstance(expression, Match) and isinstance(
@@ -251,6 +255,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
                         number_of_draws=expression._limit_ or self.number_of_samples,
                     ),
                     with_part_structures=with_part_structures,
+                    feature_values_of_objects=feature_values_of_objects,
                 )
                 return
         yield from super().evaluate(expression=expression)
@@ -281,7 +286,11 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         return self.model_registry.structure_distribution(statement=expression)
 
     def _evaluate_drawn_structures(
-        self, *, expression: Match[T] | OR, structures: StructureDistribution
+        self,
+        *,
+        expression: Match[T] | OR,
+        structures: StructureDistribution,
+        feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects],
     ) -> Iterable[T]:
         """
         Draw the structure of every instance first, then the instances of each drawn
@@ -290,6 +299,8 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         :param expression: A statement that leaves its structure open, or alternatives
             of statements.
         :param structures: The distribution over the structures the expression allows.
+        :param feature_values_of_objects: The features of candidate objects, shared by
+            every instance drawn from one unchanged world.
         :return: The instances.
         """
         number_of_samples = (
@@ -303,15 +314,22 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
                 with_part_structures=self.model_registry.draw_structures_of_parts(
                     statement=structure.query, field_drawing=self
                 ),
+                feature_values_of_objects=feature_values_of_objects,
             )
 
     def _draw_instances_of_structure(
-        self, *, structure: DrawnStructure, with_part_structures: Match
+        self,
+        *,
+        structure: DrawnStructure,
+        with_part_structures: Match,
+        feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects],
     ) -> Iterable[T]:
         """
         :param structure: A drawn structure.
         :param with_part_structures: The query of the structure with the structures of
             its parts drawn once.
+        :param feature_values_of_objects: The features of candidate objects, shared by
+            every instance drawn from one unchanged world.
         :return: As many instances of it as it was drawn, each with its own drawn
             structures of the parts that leave relations of their own open.
         """
@@ -319,6 +337,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
             yield from self.draw_instances(
                 expression=structure.query.limit(n=structure.number_of_draws),
                 parameter_condition=structure.parameter_condition,
+                feature_values_of_objects=feature_values_of_objects,
             )
             return
         statements = [
@@ -334,6 +353,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
             yield from self.draw_instances(
                 expression=statement.limit(n=1),
                 parameter_condition=structure.parameter_condition,
+                feature_values_of_objects=feature_values_of_objects,
             )
 
     @staticmethod
@@ -390,19 +410,29 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         yield from self.draw_instances(expression=expression)
 
     def draw_instances(
-        self, *, expression: Match[T], parameter_condition: Event | None = None
+        self,
+        *,
+        expression: Match[T],
+        parameter_condition: Event | None = None,
+        feature_values_of_objects: (
+            dict[tuple[int, ...], FeatureValuesOfObjects] | None
+        ) = None,
     ) -> Iterable[T]:
         """
         :param expression: The match whose instances to draw.
         :param parameter_condition: A condition on the parameters the match does not
             state itself, which the instances satisfy too.
+        :param feature_values_of_objects: The features of candidate objects computed
+            for earlier instances of the same unchanged world; ``None`` for none.
         :return: The instances drawn from the model the match resolves to.
         """
         # Reject instances contradicting a value the model does not cover.
         instances = (
             expression._construct_instance_from_bindings_(bindings=row.bindings)
             for row in self.sample_bindings(
-                expression=expression, parameter_condition=parameter_condition
+                expression=expression,
+                parameter_condition=parameter_condition,
+                feature_values_of_objects=feature_values_of_objects,
             )
         )
         yield from expression._select_satisfying_(
@@ -410,7 +440,13 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         )._evaluate_natively_()
 
     def sample_bindings(
-        self, *, expression: Match[T], parameter_condition: Event | None = None
+        self,
+        *,
+        expression: Match[T],
+        parameter_condition: Event | None = None,
+        feature_values_of_objects: (
+            dict[tuple[int, ...], FeatureValuesOfObjects] | None
+        ) = None,
     ) -> Iterator[ProbabilisticOperationResult]:
         """
         Sample values for the variables of a match's pattern from the model the match
@@ -419,6 +455,8 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         :param expression: The match whose pattern variables to sample.
         :param parameter_condition: A condition on the parameters the match does not
             state itself, which the samples satisfy too.
+        :param feature_values_of_objects: The features of candidate objects computed for
+            earlier samples of the same unchanged world; ``None`` for none.
         :return: The bindings of the pattern variables, one row per sample, each with
             its log-likelihood under the model, most likely first.
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
@@ -428,6 +466,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
             parameter_condition=parameter_condition,
             field_drawing=self,
             entity_features=self.model_registry.entity_features,
+            feature_values_of_objects=(
+                {} if feature_values_of_objects is None else feature_values_of_objects
+            ),
         )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression

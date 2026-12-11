@@ -584,3 +584,32 @@ def test_a_drawn_field_of_an_abstract_class_holds_the_learned_class_through_its_
     assert all(type(grip) is PresetGrip for grip in grips)
     assert all(grip.gripper is rack.high_gripper for grip in grips)
     assert all(grip.preset is GripPreset.FIRM for grip in grips)
+
+
+def test_the_candidates_of_every_drawn_plan_have_their_features_computed_once(
+    monkeypatch,
+):
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            entity_features=(GripperFeatures,),
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
+            ),
+        ).fit(instances=ParkPlanWriter().plans(count=20, seed=0))
+    )
+    rack = GripperRack()
+    backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
+    computed = []
+    apply_mapping = FeatureExtractor.apply_mapping
+    monkeypatch.setattr(
+        FeatureExtractor,
+        "apply_mapping",
+        lambda extractor, *, instance: (
+            computed.append(instance) or apply_mapping(extractor, instance=instance)
+        ),
+    )
+    np.random.seed(0)
+    plans = list(a(StepPlan)().limit(n=5).evaluate(backend=backend))
+    candidates = rack.candidates_of(entity_class=Gripper)
+    assert len(plans) == 5
+    assert sorted(map(id, computed)) == sorted(map(id, candidates))

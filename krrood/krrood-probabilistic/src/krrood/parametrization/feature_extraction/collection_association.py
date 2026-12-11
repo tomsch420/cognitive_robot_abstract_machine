@@ -20,6 +20,8 @@ from krrood.class_diagrams.class_diagram import (
     WrappedClass,
 )
 from krrood.class_diagrams.wrapped_field import WrappedField
+from krrood.patterns.called_positionally import called_positionally
+from krrood.patterns.caching import weak_key_cache
 from krrood.entity_query_language.core.variable import Variable
 from krrood.entity_query_language.query.match import Match
 from krrood.ormatic.data_access_objects.helper import (
@@ -407,7 +409,7 @@ class CollectionAssociation(Association):
         ):
             return []
         described_class = get_alternative_mapping(owner_class) or owner_class
-        class_diagram = cls.class_diagram_of_collections(owner_class=described_class)
+        class_diagram = cls.class_diagram_of_collections(described_class)
         relations = []
         for association in class_diagram.get_outgoing_relations(clazz=described_class):
             if not isinstance(association, Association):
@@ -531,7 +533,9 @@ class CollectionAssociation(Association):
         )
 
     @staticmethod
-    def class_diagram_of_collections(*, owner_class: type) -> ClassDiagram:
+    @weak_key_cache
+    @called_positionally
+    def class_diagram_of_collections(owner_class: type) -> ClassDiagram:
         """
         :param owner_class: A class.
         :return: The subgraph of the class diagram made of the class and the declared
