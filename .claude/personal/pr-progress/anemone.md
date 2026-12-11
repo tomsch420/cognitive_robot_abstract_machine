@@ -4,7 +4,7 @@ Plan:
 - Anemone on tensorized EM: StepSizeScaling.BY_RELATIVE_FLOW, StatisticsMomentum (Gaussian average re-centred every update), RAT-SPN Anemone benchmark method.
 
 Done:
-- Implemented and reviewed; head 4aa4217383. Local: 83 passed, 3 skipped (CUDA) in the tensorized EM tests.
+- Implemented and reviewed; head e44f68aa0f (cram2 main merged in; bib conflict resolved, both sides kept). Local at e44f68aa0f: 83 passed, 3 skipped (CUDA) in the tensorized EM tests.
 - Small comparison (30 epochs, 1 seed): Anemone best on NLTCS (test −6.058), worst on Diamonds (−18.87 vs mini-batch EM −15.20, plateau).
 - Upstream draft cram2#1193 opened from tomsch420:anemone, labels new-feature + api-break.
 
