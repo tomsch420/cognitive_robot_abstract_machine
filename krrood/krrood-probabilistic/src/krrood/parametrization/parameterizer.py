@@ -77,6 +77,8 @@ from krrood.random_events.variable import (
     most_appropriate_variable_type,
 )
 
+from krrood.probabilistic_models.probabilistic_model import EventsOverVariables
+
 if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
@@ -324,20 +326,15 @@ class DomainObjectPoints:
             variable_ for variable_ in modelled_variables if variable_ in self.points[0]
         ]
 
-    def event_of_points_of_positive_density(
+    def events_over_features(
         self,
         *,
-        model: ProbabilisticModel,
         modelled_variables: Collection[krrood.random_events.variable.Variable],
-    ) -> Event | None:
+    ) -> EventsOverVariables | None:
         """
-        :param model: The model the points are truncated to, which has a variable of
-            :meth:`features_in` it.
-        :param modelled_variables: The variables of the model.
-        :return: The event of the points whose features the model gives a positive
-            density, the first only of points whose features in the model are equal,
-            as :meth:`DomainObjectChoice.value_in` chooses; ``None`` if no point
-            has one.
+        :param modelled_variables: The variables of a model.
+        :return: The features of every point that the model has a variable of, as model
+            samples; ``None`` if it has none but the identifier.
         """
         features = [
             variable_
@@ -345,20 +342,38 @@ class DomainObjectPoints:
             if variable_ != self.identifier
         ]
         if not features:
-            return self.event
-        marginal = model.marginal(features)
-        samples = [
-            tuple(
-                UnderspecifiedParameters._value_to_model_sample(
-                    variable_=variable_, value=point[variable_]
-                )
-                for variable_ in marginal.variables
-            )
-            for point in self.points
-        ]
-        log_likelihoods = marginal.log_likelihood(events=np.array(samples, dtype=float))
+            return None
+        return EventsOverVariables(
+            variables=features,
+            events=np.array(
+                [
+                    [
+                        UnderspecifiedParameters._value_to_model_sample(
+                            variable_=variable_, value=point[variable_]
+                        )
+                        for variable_ in features
+                    ]
+                    for point in self.points
+                ],
+                dtype=float,
+            ),
+        )
+
+    def event_of_points_of_positive_density(
+        self, *, features: EventsOverVariables, log_likelihoods: np.ndarray
+    ) -> Event | None:
+        """
+        :param features: The :meth:`events_over_features` of the points for a model.
+        :param log_likelihoods: The log-likelihood the model gives every row of them.
+        :return: The event of the points whose features the model gives a positive
+            density, the first only of points whose features in the model are equal,
+            as :meth:`DomainObjectChoice.value_in` chooses; ``None`` if no point
+            has one.
+        """
         kept = {}
-        for point, sample, log_likelihood in zip(self.points, samples, log_likelihoods):
+        for point, sample, log_likelihood in zip(
+            self.points, map(tuple, features.events), log_likelihoods
+        ):
             if log_likelihood > -np.inf and sample not in kept:
                 kept[sample] = SimpleEvent.from_data(point)
         if not kept:
@@ -807,11 +822,34 @@ class UnderspecifiedParameters(ModelQueryParameters):
         if not self._truncations_of_variables:
             return model
         modelled_variables = model.variables
+        features_of_points = {
+            id(truncation): truncation.events_over_features(
+                modelled_variables=modelled_variables
+            )
+            for truncation in self._truncations_of_variables
+            if isinstance(truncation, DomainObjectPoints)
+        }
+        featured = [
+            (truncation, features_of_points[id(truncation)])
+            for truncation in self._truncations_of_variables
+            if features_of_points.get(id(truncation)) is not None
+        ]
+        log_likelihoods = dict(
+            zip(
+                (id(truncation) for truncation, _ in featured),
+                model.marginal_log_likelihoods(
+                    event_groups=[features for _, features in featured]
+                ),
+            )
+        )
         events = [
             (
                 truncation.event_of_points_of_positive_density(
-                    model=model, modelled_variables=modelled_variables
+                    features=features_of_points[id(truncation)],
+                    log_likelihoods=log_likelihoods[id(truncation)],
                 )
+                if id(truncation) in log_likelihoods
+                else truncation.event
                 if isinstance(truncation, DomainObjectPoints)
                 else truncation
             )
@@ -843,10 +881,17 @@ class UnderspecifiedParameters(ModelQueryParameters):
         ]
         merged = []
         if events_of_one_point:
-            complete_event = copy.deepcopy(events_of_one_point[0])
+            assignments = {}
+            for event in events_of_one_point:
+                [point] = event.simple_sets
+                for variable_, value in point.items():
+                    assignments[variable_] = (
+                        value.intersection_with(assignments[variable_])
+                        if variable_ in assignments
+                        else value
+                    )
+            complete_event = SimpleEvent.from_data(assignments).as_composite_set()
             complete_event.fill_missing_variables(variables=self.variables.values())
-            for event in events_of_one_point[1:]:
-                complete_event = complete_event.intersection_with(other=event)
             merged.append(complete_event)
         for event in events_of_more_points:
             complete_event = copy.deepcopy(event)

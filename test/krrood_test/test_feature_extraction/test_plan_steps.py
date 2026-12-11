@@ -357,8 +357,12 @@ def test_a_candidate_the_model_gives_no_density_is_left_out_of_the_truncation():
         {identifier: 2, mount_height: 1.5},
     ]
     domain_object_points = DomainObjectPoints(points=points, identifier=identifier)
+    features = domain_object_points.events_over_features(
+        modelled_variables=circuit.variables
+    )
+    [log_likelihoods] = circuit.marginal_log_likelihoods(event_groups=[features])
     event = domain_object_points.event_of_points_of_positive_density(
-        model=circuit, modelled_variables=circuit.variables
+        features=features, log_likelihoods=log_likelihoods
     )
     assert event == Event.from_simple_sets(SimpleEvent.from_data(points[1]))
 
@@ -371,9 +375,13 @@ def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
     points = [{identifier: 1, mount_height: 40.0}]
     event = Event.from_simple_sets(SimpleEvent.from_data(points[0]))
     domain_object_points = DomainObjectPoints(points=points, identifier=identifier)
+    features = domain_object_points.events_over_features(
+        modelled_variables=circuit.variables
+    )
+    [log_likelihoods] = circuit.marginal_log_likelihoods(event_groups=[features])
     assert (
         domain_object_points.event_of_points_of_positive_density(
-            model=circuit, modelled_variables=circuit.variables
+            features=features, log_likelihoods=log_likelihoods
         )
         == event
     )

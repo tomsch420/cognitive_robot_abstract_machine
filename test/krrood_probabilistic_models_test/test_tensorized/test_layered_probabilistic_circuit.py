@@ -99,6 +99,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encod
     SymbolicEncoding,
 )
 from krrood.probabilistic_models.query_results import Truncation
+from krrood.probabilistic_models.probabilistic_model import EventsOverVariables
 from krrood.probabilistic_models.utils import MissingDict
 
 from ..circuit_building import uniform_layer_of, uniform_leaf
@@ -1094,6 +1095,38 @@ def test_marginal_of_one_variable(circuit_fixture, request, x):
         marginal.log_likelihood(events=grid),
         rx_circuit.marginal([x]).log_likelihood(events=grid),
         atol=1e-10,
+    )
+
+
+def test_an_unknown_value_is_integrated_out_of_the_likelihood(any_circuit):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = np.asarray(layered.sample(50), dtype=float)
+    rows = samples.copy()
+    rows[:, 1:] = np.nan
+    np.testing.assert_allclose(
+        layered.log_likelihood(events=rows),
+        layered.marginal(variables[:1]).log_likelihood(events=samples[:, :1]),
+    )
+
+
+def test_marginal_log_likelihoods_are_the_likelihoods_of_the_marginal(any_circuit):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = np.asarray(layered.sample(50), dtype=float)
+    first, last = layered.marginal_log_likelihoods(
+        event_groups=[
+            EventsOverVariables(variables=variables[:1], events=samples[:, :1]),
+            EventsOverVariables(variables=variables[-1:], events=samples[:, -1:]),
+        ]
+    )
+    np.testing.assert_allclose(
+        first, layered.marginal(variables[:1]).log_likelihood(events=samples[:, :1])
+    )
+    np.testing.assert_allclose(
+        last, layered.marginal(variables[-1:]).log_likelihood(events=samples[:, -1:])
     )
 
 

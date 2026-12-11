@@ -559,7 +559,14 @@ class AbstractContinuousLayer(UnivariateInputLayer, ABC):
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        return self.log_likelihood_of_nodes_from_column(self.column_of(events=events))
+        values = self.float_column(values=self.column_of(events=events))
+        unknown = self.namespace.isnan(values)
+        log_likelihoods = self.log_likelihood_of_nodes_from_column(
+            self.namespace.where(unknown, self.namespace.zeros_like(values), values)
+        )
+        return self.namespace.where(
+            unknown, self.namespace.zeros_like(log_likelihoods), log_likelihoods
+        )
 
     @abstractmethod
     def log_likelihood_of_nodes_from_column(
