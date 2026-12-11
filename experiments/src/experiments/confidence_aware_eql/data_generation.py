@@ -39,7 +39,7 @@ class InertialMassDrawing(RandomVariableDrawing):
         return unstated_field.owner_type is Inertial and unstated_field.name == "mass"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MassDistribution:
     """
     The familiar mass distribution to sample one class' objects from.

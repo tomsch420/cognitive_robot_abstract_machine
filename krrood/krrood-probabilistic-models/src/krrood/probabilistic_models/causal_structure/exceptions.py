@@ -5,10 +5,14 @@ What can go wrong reading a causal graph or choosing an adjustment set from it.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 from typing_extensions import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
+        KnownEdge,
+    )
     from krrood.probabilistic_models.causal_structure.graph import GraphEdge, GraphNode
     from krrood.probabilistic_models.causal_structure.learning import KnowledgeKind
     from krrood.probabilistic_models.causal_structure.identification import (
@@ -187,6 +191,104 @@ class TooFewVariablesToScore(ProbabilisticModelException):
 
 
 @dataclass(kw_only=True)
+class NonNumericColumns(ProbabilisticModelException):
+    """
+    Raised when a learner whose test or score needs numbers is given columns that hold
+    none.
+    """
+
+    column_names: list[str]
+    """
+    The names of the columns that hold no numbers.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "The test or score needs numeric columns, but "
+            f"{', '.join(self.column_names)} hold none."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Encode those columns as numbers, or choose a test or score on levels."
+
+
+class EdgeConstraintViolationKind(StrEnum):
+    """
+    How a graph learned without the required and forbidden edges can break them, the
+    tiers counting as the edges they forbid.
+    """
+
+    FORBIDDEN_DIRECTION = "directed a forbidden way"
+    """
+    A directed edge the tiers or the forbidden edges rule out.
+    """
+
+    REQUIRED_EDGE_MISSING = "required but not learned"
+    """
+    A required edge between nodes that are not adjacent, or directed the other way.
+    """
+
+    ADJACENCY_FORBIDDEN_BOTH_WAYS = "adjacent though forbidden both ways"
+    """
+    Two adjacent nodes, neither of which may cause the other.
+    """
+
+
+@dataclass(kw_only=True)
+class EdgeConstraintViolation:
+    """
+    One pair of nodes where a learned graph breaks the required or forbidden edges.
+    """
+
+    kind: EdgeConstraintViolationKind
+    """
+    How the graph breaks them.
+    """
+
+    first: str
+    """
+    The name of the cause the constraint or the graph names first.
+    """
+
+    second: str
+    """
+    The name of the other node.
+    """
+
+    def __str__(self) -> str:
+        """
+        :return: The pair as an edge from the first node, and how it breaks them.
+        """
+        return f"{self.first} → {self.second}: {self.kind}"
+
+
+@dataclass(kw_only=True)
+class LearnedGraphViolatesEdgeConstraints(ProbabilisticModelException):
+    """
+    Raised when the graph a search found breaks the required and forbidden edges applied
+    after it, so that it stands for no directed graph that keeps them.
+    """
+
+    violations: list[EdgeConstraintViolation]
+    """
+    Every pair where the graph breaks them.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "The learned graph breaks the required and forbidden edges: "
+            + "; ".join(str(violation) for violation in self.violations)
+            + "."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Revise the required and forbidden edges or the tiers, or learn with the "
+            "Peter-Clark algorithm, whose search keeps them."
+        )
+
+
+@dataclass(kw_only=True)
 class UnsupportedKnowledgeUnderLatentConfounding(ProbabilisticModelException):
     """
     Raised when knowledge is given to a learner that allows hidden confounders which it
@@ -206,6 +308,58 @@ class UnsupportedKnowledgeUnderLatentConfounding(ProbabilisticModelException):
 
     def suggest_correction(self) -> str:
         return self.kind.correction_under_latent_confounding
+
+
+@dataclass(kw_only=True)
+class TooManyVariablesToSearchExactly(ProbabilisticModelException):
+    """
+    Raised when an exact search is asked for over more variables than it is allowed,
+    since its time and memory grow exponentially with them.
+    """
+
+    variable_count: int
+    """
+    How many variables were given.
+    """
+
+    maximum_variable_count: int
+    """
+    The most variables the search is allowed.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"An exact search over {self.variable_count} variables is not attempted; "
+            f"at most {self.maximum_variable_count} are allowed."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Learn from fewer variables, raise the learner's maximum variable count, or "
+            "use a greedy search."
+        )
+
+
+@dataclass(kw_only=True)
+class RequiredEdgesFormACycle(ProbabilisticModelException):
+    """
+    Raised when the edges a learner is required to keep form a directed cycle, which no
+    acyclic graph contains.
+    """
+
+    required_edges: list[KnownEdge]
+    """
+    The edges the learner was required to keep.
+    """
+
+    def error_message(self) -> str:
+        listed = ", ".join(
+            f"{edge.parent} → {edge.child}" for edge in self.required_edges
+        )
+        return f"The required edges {listed} contain a directed cycle."
+
+    def suggest_correction(self) -> str:
+        return "Remove the required edge that closes the cycle."
 
 
 # %% adjustment sets

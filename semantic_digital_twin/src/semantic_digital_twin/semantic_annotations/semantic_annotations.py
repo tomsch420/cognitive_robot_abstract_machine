@@ -114,8 +114,8 @@ from semantic_digital_twin.world_description.connections import (
 from semantic_digital_twin.world_description.geometry import (
     VolumetricBoundingBox,
     Scale,
-    Color,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import (
     BoundingBoxCollection,
 )
@@ -422,7 +422,8 @@ class EntryWay(Aperture):
         return RegionSpecification.box(
             name=name,
             scale=scale or Scale(),
-            color=color or Color.from_rgba(red=1.0, green=1.0, blue=1.0, opacity=0.2),
+            color=color
+            or Color.from_red_green_blue(red=1.0, green=1.0, blue=1.0, opacity=0.2),
             connection_specification=connection_specification,
         )
 
@@ -1374,9 +1375,54 @@ class Cereal(Food, IsPerceivable):
 
 
 @dataclass(eq=False, kw_only=True)
+class MilkCarton(Container, HasPhysicalThickness):
+    """
+    A carton milk is sold in, folded from paperboard.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.milk,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of a full carton, nearly all of whose mass is the milk inside.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity.paperboard,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elasticity of the paperboard the carton is folded from, which a grasp presses.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=0.374e-3, upper=0.374e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The thickness of a measured three-ply commercial paperboard of 240 g/m²
+    :cite:`marin2023paperboard`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Milk(Food, IsPerceivable):
     """
-    A container of milk.
+    Milk, taken hold of by the carton it is sold in when it has one.
+    """
+
+    carton: MilkCarton | None = field(default=None, kw_only=True, hash=False)
+    """
+    The carton the milk is sold in, which shares the milk's body.
     """
 
     mass_density: MassDensity | None = field(
@@ -1389,6 +1435,14 @@ class Milk(Food, IsPerceivable):
     The density of the milk, which dominates a full container of it; being liquid, it
     has no elasticity.
     """
+
+    def grasped_part(self) -> IsGraspable:
+        """
+        :return: The carton; without a carton, the milk itself.
+        """
+        if self.carton is None:
+            return super().grasped_part()
+        return self.carton
 
 
 @dataclass(eq=False, kw_only=True)

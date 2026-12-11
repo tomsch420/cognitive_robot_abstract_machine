@@ -444,7 +444,7 @@ def question_catalogue() -> list[MutagenesisQuestion]:
 # %% asking one question of a fitted circuit
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MutagenesisDoQuery:
     """
     Fits a relational circuit on molecules, grounds it against one question, and reads
@@ -467,14 +467,14 @@ class MutagenesisDoQuery:
     samples.
     """
 
-    def run(self, training_molecules: list[MutagenesisMolecule]) -> DoQueryAnswer:
+    def run(self, *, training_molecules: list[MutagenesisMolecule]) -> DoQueryAnswer:
         """
         Fit a circuit on the molecules and answer the question on it.
 
         :param training_molecules: Molecules to fit on.
         :return: The answer, one entry per region of the cause.
         """
-        causal_circuit = self._grounded_against(training_molecules)
+        causal_circuit = self._grounded_against(training_molecules=training_molecules)
         [cause_variable] = causal_circuit.causal_variables
         [effect_variable] = causal_circuit.effect_variables
         conditioned_circuit = causal_circuit.backdoor_adjustment(
@@ -483,7 +483,9 @@ class MutagenesisDoQuery:
         adjusted_circuit = causal_circuit.backdoor_adjustment(
             cause_variable,
             effect_variable,
-            adjustment_variables=self._adjustment_variables(causal_circuit),
+            adjustment_variables=self._adjustment_variables(
+                causal_circuit=causal_circuit
+            ),
         )
 
         regions = [
@@ -491,10 +493,14 @@ class MutagenesisDoQuery:
                 description=str(region.event.simple_sets[0][cause_variable]),
                 probability=region.probability,
                 conditioned_probability=self._effect_probability(
-                    conditioned_circuit, region.event, effect_variable
+                    interventional_circuit=conditioned_circuit,
+                    region=region.event,
+                    effect_variable=effect_variable,
                 ),
                 adjusted_probability=self._effect_probability(
-                    adjusted_circuit, region.event, effect_variable
+                    interventional_circuit=adjusted_circuit,
+                    region=region.event,
+                    effect_variable=effect_variable,
                 ),
             )
             for region in causal_circuit._extract_disjoint_regions_for_variable(
@@ -508,7 +514,7 @@ class MutagenesisDoQuery:
         )
 
     def _grounded_against(
-        self, training_molecules: list[MutagenesisMolecule]
+        self, *, training_molecules: list[MutagenesisMolecule]
     ) -> RelationalCausalCircuit:
         """
         Fit a circuit whose class-level branches each hold one value of the cause, and
@@ -537,7 +543,7 @@ class MutagenesisDoQuery:
         )
 
     def _adjustment_variables(
-        self, causal_circuit: RelationalCausalCircuit
+        self, *, causal_circuit: RelationalCausalCircuit
     ) -> list[Variable]:
         """
         :param causal_circuit: The grounded circuit to resolve against.
@@ -551,7 +557,7 @@ class MutagenesisDoQuery:
         ]
 
     def _effect_probability(
-        self, interventional_circuit: Any, region: Event, effect_variable: Variable
+        self, *, interventional_circuit: Any, region: Event, effect_variable: Variable
     ) -> float:
         """
         Read how likely the question's effect is on one region of the cause.
