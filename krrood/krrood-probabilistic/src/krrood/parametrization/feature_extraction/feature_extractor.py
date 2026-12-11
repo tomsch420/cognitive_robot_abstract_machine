@@ -412,6 +412,7 @@ class FeatureExtractor:
             if aggregation_cls is not None
             else None
         )
+        reached_values = {}
         for feature in self.features:
             if feature in aggregation_features:
                 result.append(
@@ -422,7 +423,9 @@ class FeatureExtractor:
             else:
                 result.append(
                     self._as_feature_value(
-                        value=feature.apply_mapping_on_external_root(instance=instance),
+                        value=feature.apply_mapping_on_external_root(
+                            instance=instance, reached_values=reached_values
+                        ),
                         type_=feature._type_,
                     )
                 )
