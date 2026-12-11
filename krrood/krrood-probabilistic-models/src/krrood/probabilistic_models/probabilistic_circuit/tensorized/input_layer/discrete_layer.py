@@ -200,6 +200,7 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
             indices=self.state_indices_of(values=column)
         )
         unknown = self.namespace.isnan(self.float_column(values=column))
+        cache.record_known_rows(layer=self, known=~unknown)
         return self.namespace.where(
             unknown, self.namespace.zeros_like(log_likelihoods), log_likelihoods
         )
