@@ -15,6 +15,7 @@ from typing_extensions import Generic, TypeVar
 from krrood.entity_query_language.core.mapped_variable import MappedVariable
 from krrood.entity_query_language.core.variable import Variable
 from krrood.patterns.classproperty import classproperty
+from krrood.patterns.specificity_ranking import concrete_subclasses
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 
 TEntity = TypeVar("TEntity", bound=object)
@@ -77,6 +78,33 @@ class EntityFeatures(Generic[TEntity], SubClassSafeGeneric, ABC):
                 ):
                     return declaration
         return None
+
+    @staticmethod
+    def declares_objects_of(
+        *, entity_class: type, declarations: tuple[type[EntityFeatures], ...]
+    ) -> bool:
+        """
+        :param entity_class: A class, such as the type of a field.
+        :param declarations: The entity features to look among.
+        :return: Whether every object of the class is an entity of the declarations:
+            the class is an entity class for them, or it has concrete subclasses, as a
+            mixin does, and each of them is one.
+        """
+        if (
+            EntityFeatures.find_declaration(
+                entity_class=entity_class, declarations=declarations
+            )
+            is not None
+        ):
+            return True
+        subclasses = concrete_subclasses(entity_class)
+        return bool(subclasses) and all(
+            EntityFeatures.find_declaration(
+                entity_class=subclass, declarations=declarations
+            )
+            is not None
+            for subclass in subclasses
+        )
 
     @classmethod
     def symbolic_features(

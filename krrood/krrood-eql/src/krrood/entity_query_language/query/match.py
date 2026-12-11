@@ -1351,21 +1351,27 @@ class AttributeMatch(AbstractMatchExpression[T]):
         """
         :param bindings: The values of the pattern's variables, keyed by the identifier
             of the variable assigned to each attribute.
-        :return: The value this attribute takes under the bindings: an instance
-            constructed from them for a nested match, the
-            :attr:`_value_of_undrawn_field` of a drawn field that they do not bind,
-            otherwise the value of the assigned variable evaluated under them.
+        :return: The value this attribute takes under the bindings: the
+            :attr:`_value_of_undrawn_field` of a drawn field that they do not bind, in no
+            field of its pattern either; else an instance constructed from them for a
+            nested match, otherwise the value of the assigned variable evaluated under
+            them.
         :raises UnboundPatternVariable: If the bindings do not bind the assigned
             variable and it states no value of its own.
         """
         if isinstance(self.assigned_value, Match):
+            if self._is_drawn_field_the_bindings_leave_unbound(
+                bound=any(
+                    match.assigned_variable._id_ in bindings
+                    for match in self.assigned_value._matches_with_variables_
+                )
+            ):
+                return self._value_of_undrawn_field
             return self.assigned_value._construct_instance_from_bindings_(
                 bindings=bindings
             )
-        if (
-            self.attribute_name in self._stating_match_._drawn_field_names_
-            and self.assigned_variable._id_ not in bindings
-            and self._undrawn_field_has_a_value
+        if self._is_drawn_field_the_bindings_leave_unbound(
+            bound=self.assigned_variable._id_ in bindings
         ):
             return self._value_of_undrawn_field
         if (
@@ -1378,6 +1384,19 @@ class AttributeMatch(AbstractMatchExpression[T]):
                 sources=OperationResult(bindings=bindings)
             )
         ).value
+
+    def _is_drawn_field_the_bindings_leave_unbound(self, *, bound: bool) -> bool:
+        """
+        :param bound: Whether the bindings give the field, or any field of the pattern
+            assigned to it, a value.
+        :return: Whether the field was drawn, the bindings give it no value, and it has
+            a value of its own to keep: :attr:`_value_of_undrawn_field`.
+        """
+        return (
+            self.attribute_name in self._stating_match_._drawn_field_names_
+            and not bound
+            and self._undrawn_field_has_a_value
+        )
 
     @property
     def _default_of_field(self) -> Any:

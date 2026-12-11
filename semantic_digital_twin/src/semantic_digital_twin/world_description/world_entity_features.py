@@ -107,6 +107,15 @@ class WorldEntityCandidates(EntityCandidates):
             return self.world.get_semantic_annotations_by_type(
                 semantic_annotation_type=entity_class
             )
-        return self.world.get_kinematic_structure_entity_by_type(
-            entity_type=entity_class
-        )
+        if issubclass(entity_class, KinematicStructureEntity):
+            return self.world.get_kinematic_structure_entity_by_type(
+                entity_type=entity_class
+            )
+        return [
+            entity
+            for entity in (
+                *self.world.semantic_annotations,
+                *self.world.kinematic_structure_entities,
+            )
+            if isinstance(entity, entity_class)
+        ]

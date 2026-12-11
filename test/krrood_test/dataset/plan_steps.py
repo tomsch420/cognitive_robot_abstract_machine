@@ -181,7 +181,14 @@ class Finger:
 
 
 @dataclass(kw_only=True, eq=False)
-class Gripper:
+class Mounted(ABC):
+    """
+    Something mounted on the robot, which a step may refer to whatever it is.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class Gripper(Mounted):
     """
     A gripper of the robot: an object of the robot's world that a plan refers to rather
     than builds.
@@ -307,6 +314,18 @@ class GraspStep(PlanStep, HasGripperParameter):
 
 
 @dataclass(kw_only=True, eq=False)
+class Stopover:
+    """
+    A place a step pauses at.
+    """
+
+    distance: float
+    """
+    How far along the step the place is, in metres.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
 class TurnStep(PlanStep):
     """
     Turns to face a heading.
@@ -330,6 +349,11 @@ class TurnStep(PlanStep):
     watched_gripper: Gripper | None = None
     """
     The gripper the turn keeps in view; ``None`` for a turn that watches none.
+    """
+
+    stopover: Stopover | None = None
+    """
+    Where the turn pauses on its way, if anywhere.
     """
 
 
@@ -384,6 +408,18 @@ class RouteStep(PlanStep):
     headings: list[Heading]
     """
     The headings, in the order they are driven.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class InspectMountStep(PlanStep):
+    """
+    Inspects how something on the robot is mounted.
+    """
+
+    inspected_mount: Mounted
+    """
+    The thing whose mount is inspected.
     """
 
 
@@ -621,6 +657,34 @@ class RoutePlanWriter:
                             )
                             for _ in range(2)
                         ]
+                    )
+                ]
+            )
+            for _ in range(count)
+        ]
+
+
+@dataclass(kw_only=True)
+class InspectMountPlanWriter:
+    """
+    Writes plans of one step that inspects the mount of a gripper mounted high.
+    """
+
+    def plans(self, *, count: int, seed: int) -> list[StepPlan]:
+        """
+        :param count: The number of plans.
+        :param seed: The seed of the random draws.
+        :return: The plans.
+        """
+        generator = np.random.default_rng(seed)
+        return [
+            StepPlan(
+                steps=[
+                    InspectMountStep(
+                        inspected_mount=Gripper(
+                            mount_height=float(generator.uniform(1.4, 1.6)),
+                            serial_number=int(generator.integers(0, 1000)),
+                        )
                     )
                 ]
             )

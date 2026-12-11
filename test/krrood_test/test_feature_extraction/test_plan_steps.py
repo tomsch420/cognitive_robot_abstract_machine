@@ -48,6 +48,7 @@ from ..dataset.plan_steps import (
     FloorGoal,
     GraspStep,
     Heading,
+    InspectMountPlanWriter,
     InspectStep,
     InspectionRound,
     InspectionRoundPlanWriter,
@@ -272,6 +273,19 @@ def turn_registry() -> RelationalCircuitRegistry:
     )
 
 
+def test_an_optional_field_followed_but_never_set_in_training_stays_none(
+    turn_registry,
+):
+    np.random.seed(0)
+    backend = ProbabilisticBackend(
+        model_registry=turn_registry,
+        entity_candidates=GripperRack(),
+        follows_optional_fields=True,
+    )
+    plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
+    assert all(plan.steps[0].stopover is None for plan in plans)
+
+
 def test_a_drawn_value_built_through_its_mapping_holds_the_learned_values(
     turn_registry,
 ):
@@ -483,3 +497,19 @@ def test_a_drawn_part_of_a_mapped_class_holds_the_values_of_its_mapping():
     assert all(isinstance(heading, Heading) for heading in headings)
     assert all(2.0 <= heading.x <= 3.0 for heading in headings)
     assert all(-1.0 <= heading.y <= -0.5 for heading in headings)
+
+
+def test_a_field_typed_by_a_mixin_of_entity_classes_holds_a_candidate():
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            entity_features=(GripperFeatures,),
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
+            ),
+        ).fit(instances=InspectMountPlanWriter().plans(count=20, seed=0))
+    )
+    rack = GripperRack()
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
+    plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
+    assert all(plan.steps[0].inspected_mount is rack.high_gripper for plan in plans)

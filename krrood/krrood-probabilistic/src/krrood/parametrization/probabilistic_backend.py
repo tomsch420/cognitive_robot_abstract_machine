@@ -159,11 +159,10 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         """
         return (
             self.entity_candidates is not None
-            and EntityFeatures.find_declaration(
+            and EntityFeatures.declares_objects_of(
                 entity_class=entity_class,
                 declarations=self.model_registry.entity_features,
             )
-            is not None
         )
 
     def value_of_drawn_part(self, *, part: Match) -> Any:
