@@ -1,11 +1,15 @@
-## strudel (plan circuit-learning-methods), tomsch420#81 (draft)
+## strudel (plan circuit-learning-methods), tomsch420#81 (draft), upstream cram2#1194 (draft)
 
 Plan:
-- ChowLiuTree rerooted at its centre; CLT compiled to a deterministic rx circuit; split by eFlow + vMI; MLE with pseudocount 1; patience 100 on validation; convert to layered.
-- Benchmark method StrudelByValidation, symbolic datasets only.
+- Strudel as published (eFlow + vMI splits of the centre-rooted Chow-Liu tree circuit, pseudocount 1, depth 1, patience 100); benchmark method StrudelByValidation on symbolic datasets.
 
 Done:
-- Branch strudel and draft PR #81 open; plan and deviations in the description.
+- Library, benchmark method and tests at e3c912d038: 18 Strudel tests + 3 method tests pass locally; review (medium) applied.
+- NLTCS: test LL -6.055 (paper -6.06), 714 splits, 103 s.
+- Upstream draft cram2#1194 opened from tomsch420:strudel, label new-feature.
 
 Next:
-- Tests first, then library learner, then benchmark method; measure runtime on Ad.
+- Plants, MSNBC, Ad runs (scratchpad bench/all.log) -> results table in both descriptions.
+- CI on cram2#1194 (experiments ORM can't be generated locally: coraplex fails on main).
+- Left from review: keep best circuit instead of re-running the search (~2x time); tuple keys -> dataclass.
+- Shared benchmark run against RAT-SPN and JPT (standing rule).
