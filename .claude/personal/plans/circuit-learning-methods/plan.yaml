@@ -26,29 +26,18 @@ tracks:
   name: Structure learning
   wave: methods
 items:
-- id: anemone
-  title: Anemone mini-batch expectation maximization
-  track: parameter-learning
-  branch: anemone
-  pull_request_number: 80
-  session: Claude Code session 9cc250a0-4c6d-43fb-8754-b1e55e613bd9 (local)
-  depends_on: []
-  status: in progress
-  notes: 'Liu, Shao and Van den Broeck 2026, Rethinking Probabilistic Circuit Parameter Learning:
-    mini-batch EM with a learning rate per parameter scaled by its contribution to the batch
-    likelihood; beats full-batch and mini-batch EM in final log-likelihood and epochs. Uses
-    the expected counts of minibatch-em-tensorized.
-
-    '
 - id: strudel
   title: Strudel structure learning
   track: structure-learning
+  branch: strudel
+  pull_request_number: 81
+  session: https://claude.ai/code/session_01T5nTYPcWc2RTzGBRi4chcC
   depends_on: []
-  status: not started
+  status: in progress
   notes: 'Dang et al. 2020: greedy structure learning of smooth, deterministic and decomposable
     circuits from a Chow-Liu based vtree; shares the Chow-Liu tree of hidden-chow-liu-trees.
     Restored after the benchmark gained a capability list: its determinism makes most likely
     assignment queries tractable, which HCLT circuits cannot answer exactly.
 
     '
-landed_item_count: 6
+landed_item_count: 7
