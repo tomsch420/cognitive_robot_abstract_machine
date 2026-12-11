@@ -173,3 +173,10 @@ def test_a_variable_of_a_class_with_a_diamond_of_subclasses_takes_each_once():
         SoupMug,
     ]
     assert [element.element for element in event[variable_].simple_sets] == [SoupMug]
+
+
+def test_a_set_given_as_the_value_of_a_symbolic_variable_is_the_value():
+    variable_ = Symbolic(
+        name="colour", domain=Set.from_iterable(iterable=("red", "blue"))
+    )
+    assert variable_.make_value(value=variable_.domain) is variable_.domain

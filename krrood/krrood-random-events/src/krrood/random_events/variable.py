@@ -179,6 +179,8 @@ class Symbolic(Variable):
         )
 
     def make_value(self, *, value) -> Set:
+        if isinstance(value, Set):
+            return value
         if self.names_one_element(value=value):
             value = [value]
 
@@ -192,15 +194,13 @@ class Symbolic(Variable):
 
             # if not, try to find the matching element
             else:
-                matches = [
-                    elem for elem in self.domain.simple_sets if elem.element == v
-                ]
-                if len(matches) == 0:
+                match = self.domain.set_element_of(element=v)
+                if match is None:
                     raise ValueError(
                         f"Value {value} not in domain of variable {self}. "
                         f"Domain is {self.domain}"
                     )
-                parsed_value += matches
+                parsed_value.append(match)
 
         return Set.from_simple_sets(*parsed_value)
 

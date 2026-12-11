@@ -221,25 +221,38 @@ class DomainObjectChoice:
             to objects no feature tells apart chooses the same one.
         :raises NoDomainObjectHasSampledFeatures: If no object has the features.
         """
-        matching = [
-            domain_object
-            for domain_object in self.domain_objects
-            if all(
-                np.isclose(
-                    UnderspecifiedParameters._value_to_model_sample(
-                        variable_=feature.variable,
-                        value=feature.value_of(domain_object=domain_object),
-                    ),
-                    sample[index],
-                )
-                for index, feature in self.features_by_column.items()
-            )
-        ]
-        if not matching:
+        columns = list(self.features_by_column)
+        matching = np.flatnonzero(
+            np.isclose(
+                self.feature_samples_of_objects,
+                np.asarray(sample[columns], dtype=float),
+            ).all(axis=1)
+        )
+        if matching.size == 0:
             raise NoDomainObjectHasSampledFeatures(
                 assigned_variable=self.assigned_variable
             )
-        return matching[0]
+        return self.domain_objects[int(matching[0])]
+
+    @cached_property
+    def feature_samples_of_objects(self) -> np.ndarray:
+        """
+        The features of every object as a model sample holds them, one row per object
+        and one column per entry of :attr:`features_by_column`.
+        """
+        return np.array(
+            [
+                [
+                    UnderspecifiedParameters._value_to_model_sample(
+                        variable_=feature.variable,
+                        value=feature.value_of(domain_object=domain_object),
+                    )
+                    for feature in self.features_by_column.values()
+                ]
+                for domain_object in self.domain_objects
+            ],
+            dtype=float,
+        )
 
 
 @dataclass(kw_only=True)
@@ -257,6 +270,19 @@ class FeatureValuesOfObjects:
     """
     The value of every feature of :attr:`extractor` for every object, in their orders.
     """
+
+    hashes: list[int]
+    """
+    The hash of every object, which tells the objects apart, in their order.
+    """
+
+    @cached_property
+    def identifier_domain(self) -> Set:
+        """
+        The set of the :attr:`hashes`, which a variable telling the objects apart ranges
+        over.
+        """
+        return Set.from_iterable(iterable=self.hashes)
 
 
 @dataclass(kw_only=True)
@@ -1188,6 +1214,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
                     extractor.apply_mapping(instance=domain_object)
                     for domain_object in domain_objects
                 ],
+                hashes=[hash(domain_object) for domain_object in domain_objects],
             )
         return self.feature_values_of_objects[key]
 
@@ -1201,38 +1228,34 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param domain_objects: The objects in the variable's domain.
         :return: A dictionary of extracted variables.
         """
-        hashes = [hash(obj) for obj in domain_objects]
         feature_values = self._feature_values_of(domain_objects=domain_objects)
-        extractor = feature_values.extractor
+        hashes = feature_values.hashes
+        path = attribute_match.name_from_variable_access_path
 
         result = {}
-
-        for feature in extractor.features:
-            feature_name = feature.get_clean_name_from_mapped_variable()
-            name = f"{attribute_match.name_from_variable_access_path}.{feature_name}"
+        feature_variables = []
+        for feature in feature_values.extractor.features:
+            name = f"{path}.{feature.get_clean_name_from_mapped_variable()}"
             re_variable = variable_from_name_and_type(name=name, type_=feature._type_)
             result[re_variable.name] = re_variable
+            feature_variables.append(re_variable)
             self._domain_object_features[re_variable.name] = DomainObjectFeature(
                 attribute_match=attribute_match, variable=re_variable
             )
 
-        identifier_name = f"{attribute_match.name_from_variable_access_path}"
         identifier_variable = krrood.random_events.variable.Symbolic(
-            name=identifier_name, domain=Set.from_iterable(iterable=hashes)
+            name=path, domain=feature_values.identifier_domain
         )
         result[identifier_variable.name] = identifier_variable
 
         points = []
         for hash_, current_feature_values in zip(hashes, feature_values.values):
             data = {identifier_variable: hash_}
-            for feature, value in zip(extractor.features, current_feature_values):
-                feature_name = feature.get_clean_name_from_mapped_variable()
-                name = (
-                    f"{attribute_match.name_from_variable_access_path}.{feature_name}"
-                )
-                data[result[name]] = value
-                self._domain_object_features[name].values_by_object_hash[hash_] = value
-
+            for re_variable, value in zip(feature_variables, current_feature_values):
+                data[re_variable] = value
+                self._domain_object_features[re_variable.name].values_by_object_hash[
+                    hash_
+                ] = value
             points.append(data)
 
         domain_object_points = DomainObjectPoints(

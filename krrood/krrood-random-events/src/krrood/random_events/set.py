@@ -271,6 +271,31 @@ class Set(AbstractCompositeSet):
         """
         return {hash(elem): elem for elem in self.all_elements}
 
+    @cached_property
+    def positions_of_elements(self) -> dict[Hashable, int]:
+        """
+        The position in :attr:`all_elements` of every element this set holds.
+        """
+        return {
+            self.all_elements[cpp_element.element_index]: cpp_element.element_index
+            for cpp_element in self.cpp_object.simple_sets
+        }
+
+    def set_element_of(self, *, element: Hashable) -> SetElement | None:
+        """
+        :param element: An element.
+        :return: The set element of it, if this set holds it; ``None`` otherwise.
+        """
+        position = self.positions_of_elements.get(element)
+        if position is None:
+            return None
+        return SetElement.from_index(
+            index=position,
+            all_elements=self.all_elements,
+            hash_map=self.hash_map,
+            cpp_all_elements=self.simple_set_example.cpp_object.all_elements,
+        )
+
     def is_singleton(self) -> bool:
         """
         :return: Whether the set contains exactly one element.
