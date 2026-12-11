@@ -12,10 +12,14 @@ from coraplex.robot_plans.actions.composite.tool_based import (
     WipingAction,
 )
 from coraplex.robot_plans.actions.core.navigation import ElevatorNavigation
+from coraplex.datastructures.trajectory import PoseTrajectory
 from coraplex.robot_plans.actions.core.robot_body import (
+    FollowToolCenterPointPathAction,
     MoveFingersToWidthAction,
     MoveManipulatorAction,
+    SetGripperAction,
 )
+from semantic_digital_twin.datastructures.definitions import GripperState
 from cramph.composites import Sequence
 from krrood.entity_query_language.factories import a
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
@@ -257,3 +261,67 @@ def test_a_drawn_elevator_navigation_rides_the_elevator_of_the_building(
     drawn = list(a(Sequence)().limit(n=5).evaluate(backend=backend))
     assert all(plan.nodes[0].elevator is elevator for plan in drawn)
     assert all(plan.nodes[0].target_floor is first_floor for plan in drawn)
+
+
+def test_a_drawn_tool_center_point_path_holds_the_learned_waypoints(
+    apartment_world_pr2_copy_with_context,
+):
+    world, robot, extensions = apartment_world_pr2_copy_with_context
+    generator = np.random.default_rng(0)
+    plans = [
+        Sequence(
+            nodes=[
+                FollowToolCenterPointPathAction(
+                    arm=robot.left_arm,
+                    target_locations=PoseTrajectory(
+                        poses=[
+                            Pose3Dimensional.from_xyz_rpy(
+                                x=float(generator.uniform(1.0, 1.5)),
+                                y=2.0,
+                                z=1.0,
+                                reference_frame=world.root,
+                            )
+                            for _ in range(2)
+                        ]
+                    ),
+                )
+            ]
+        )
+        for _ in range(10)
+    ]
+    backend = backend_learned_from(plans=plans, world=world)
+    np.random.seed(0)
+    drawn = list(a(Sequence)().limit(n=5).evaluate(backend=backend))
+    waypoints = [
+        pose for plan in drawn for pose in plan.nodes[0].target_locations.poses
+    ]
+    assert all(len(plan.nodes[0].target_locations.poses) == 2 for plan in drawn)
+    assert all(1.0 <= float(pose.x) <= 1.5 for pose in waypoints)
+
+
+def test_a_plan_holding_an_object_the_database_does_not_store_is_learned(
+    apartment_world_pr2_copy_with_context,
+):
+    world, robot, extensions = apartment_world_pr2_copy_with_context
+    plans = [
+        Sequence(
+            nodes=[
+                SetGripperAction(
+                    gripper_configuration=robot.left_arm.end_effector.default_configuration(
+                        state_type=GripperState.OPEN
+                    )
+                )
+            ]
+        )
+        for _ in range(10)
+    ]
+    circuit = RelationalProbabilisticCircuit(
+        entity_features=WorldEntityCandidates.entity_features
+    ).fit(instances=plans)
+    template = circuit.collection_distribution_templates["nodes"]
+    assert (
+        template.template_of_part_class(
+            part_class=SetGripperAction
+        ).collection_distribution_templates
+        == {}
+    )

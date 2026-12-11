@@ -22,7 +22,9 @@ from krrood.class_diagrams.class_diagram import (
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.entity_query_language.core.variable import Variable
 from krrood.entity_query_language.query.match import Match
+from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
 from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Symbolic
 
@@ -78,12 +80,22 @@ class CollectionAssociation(Association):
     """
 
     @property
+    def holds_one_part(self) -> bool:
+        """
+        Whether the field holds a single object rather than a collection: one whose
+        class has relations of its own, which makes it the one part of this relation.
+        """
+        return not self.wrapped_field.holds_collection
+
+    @property
     def is_ordered(self) -> bool:
         """
         Whether the order of the parts carries meaning: it does for every collection but
-        a set, so a list or a tuple is ordered and a set is not.
+        a set, so a list or a tuple is ordered and a set is not, and for one part.
         """
-        return not issubclass(self.wrapped_field.container_type, collections.abc.Set)
+        return self.holds_one_part or not issubclass(
+            self.wrapped_field.container_type, collections.abc.Set
+        )
 
     @property
     def counted_part_classes(self) -> tuple[type, ...]:
@@ -287,7 +299,10 @@ class CollectionAssociation(Association):
         :return: The parts the relation of the object holds, in their order in it; none
             if the relation is ``None``.
         """
-        return list(getattr(instance, self.wrapped_field.name) or [])
+        value = getattr(instance, self.wrapped_field.name)
+        if self.holds_one_part:
+            return [] if value is None else [value]
+        return list(value or [])
 
     def parts_of_class_in(self, *, instance: Any, part_class: type) -> list[Any]:
         """
@@ -319,14 +334,21 @@ class CollectionAssociation(Association):
         """
         return part._type_ if isinstance(part, (Match, Variable)) else type(part)
 
+    def stated_parts_in(self, *, query: Match) -> Any:
+        """
+        :param query: A query of the owner class that states the relation.
+        :return: What the query states for the relation: its collection of parts, or,
+            for a relation of one part, a list of that part.
+        """
+        stated = query._kwargs_[self.wrapped_field.name]
+        return [stated] if self.holds_one_part else stated
+
     def part_classes_stated_in(self, *, query: Match) -> list[type]:
         """
         :param query: A query of the owner class that states every part of the relation.
         :return: The class of every part the query states for the relation, in order.
         """
-        return [
-            self.class_of(part=part) for part in query._kwargs_[self.wrapped_field.name]
-        ]
+        return [self.class_of(part=part) for part in self.stated_parts_in(query=query)]
 
     def counts_in(self, *, instance: Any) -> dict[str, int]:
         """
@@ -353,21 +375,47 @@ class CollectionAssociation(Association):
 
     @classmethod
     def relations_holding_parts(
-        cls, *, owner_class: type, instances: list[Any]
+        cls,
+        *,
+        owner_class: type,
+        instances: list[Any],
+        entity_features: tuple[type[EntityFeatures], ...] = (),
+        classes_being_checked: frozenset[type] = frozenset(),
     ) -> list[CollectionAssociation]:
         """
         :param owner_class: The class of the instances.
         :param instances: Objects of the class.
+        :param entity_features: The entities learned by their declared features alone,
+            whose fields hold no relation.
+        :param classes_being_checked: The classes whose relations are being looked for
+            already, which a cycle reaches again and whose single fields are not
+            followed into them.
         :return: Every collection association of the class in its class diagram in
             which any of the instances holds a part, in the order the class declares
-            them. A relation that is ``None`` holds none.
+            them, and every single field whose objects hold parts of relations of their
+            own, as a relation of one part; none for an entity class, which is learned
+            by its features alone. A relation that is ``None`` holds none.
         """
+        if (
+            EntityFeatures.find_declaration(
+                entity_class=owner_class, declarations=entity_features
+            )
+            is not None
+        ):
+            return []
         class_diagram = cls.class_diagram_of_collections(owner_class=owner_class)
         relations = []
         for association in class_diagram.get_outgoing_relations(clazz=owner_class):
+            if not isinstance(association, Association):
+                continue
             if not (
-                isinstance(association, Association)
-                and association.wrapped_field.holds_collection
+                association.wrapped_field.holds_collection
+                or cls.holds_objects_with_relations(
+                    field_name=association.wrapped_field.name,
+                    instances=instances,
+                    entity_features=entity_features,
+                    classes_being_checked=classes_being_checked | {owner_class},
+                )
             ):
                 continue
             relation = cls(
@@ -389,17 +437,68 @@ class CollectionAssociation(Association):
         return relations
 
     @staticmethod
+    def names_of_one_part_relations(
+        *, relations: list[CollectionAssociation]
+    ) -> frozenset[str]:
+        """
+        :param relations: Relations of one class.
+        :return: The fields of those that hold one part.
+        """
+        return frozenset(
+            relation.wrapped_field.name
+            for relation in relations
+            if relation.holds_one_part
+        )
+
+    @classmethod
+    def holds_objects_with_relations(
+        cls,
+        *,
+        field_name: str,
+        instances: list[Any],
+        entity_features: tuple[type[EntityFeatures], ...],
+        classes_being_checked: frozenset[type],
+    ) -> bool:
+        """
+        :param field_name: A single field of the instances.
+        :param instances: Objects of a class.
+        :param entity_features: The entities learned by their declared features alone.
+        :param classes_being_checked: The classes whose relations are being looked for
+            already.
+        :return: Whether an object the field holds in any of the instances, which is a
+            dataclass the database stores and of no class being checked, holds parts of
+            a relation of its own.
+        """
+        values_by_class = {}
+        for instance in instances:
+            value = getattr(instance, field_name)
+            if value is None:
+                continue
+            values_by_class.setdefault(type(value), []).append(value)
+        return any(
+            is_dataclass(value_class)
+            and value_class not in classes_being_checked
+            and get_data_access_object_class(value_class) is not None
+            and cls.relations_holding_parts(
+                owner_class=value_class,
+                instances=class_values,
+                entity_features=entity_features,
+                classes_being_checked=classes_being_checked,
+            )
+            for value_class, class_values in values_by_class.items()
+        )
+
+    @staticmethod
     def class_diagram_of_collections(*, owner_class: type) -> ClassDiagram:
         """
         :param owner_class: A class.
         :return: The subgraph of the class diagram made of the class and the declared
-            element classes of its collections of dataclasses.
+            classes of its fields of dataclasses, in collections or alone.
         """
         element_classes = [
             wrapped_field.type_endpoint
             for wrapped_field in WrappedClass(clazz=owner_class).fields
-            if wrapped_field.holds_collection
-            and is_dataclass(wrapped_field.type_endpoint)
+            if is_dataclass(wrapped_field.type_endpoint)
         ]
         return ClassDiagram(classes=[owner_class, *element_classes])
 

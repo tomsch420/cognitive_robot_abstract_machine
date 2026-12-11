@@ -678,7 +678,7 @@ class RelationalGrounding:
         :return: The grounder of the part, with the templates of its child objects
             grounded.
         """
-        parts = query._kwargs_[exchangeable_part_name]
+        parts = template.relation.stated_parts_in(query=query)
         determined_statistics = {
             variable: value
             for variable, value in template.aggregation_statistic_values(

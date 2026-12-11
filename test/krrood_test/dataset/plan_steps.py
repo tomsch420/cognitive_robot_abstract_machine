@@ -424,6 +424,23 @@ class InspectMountStep(PlanStep):
 
 
 @dataclass(kw_only=True, eq=False)
+class PatrolStep(PlanStep):
+    """
+    Walks a route and inspects for items on the way.
+    """
+
+    pace: float
+    """
+    How fast the patrol walks, in metres per second.
+    """
+
+    inspection_round: InspectionRound
+    """
+    The inspections taken on the way.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
 class StepPlan:
     """
     A plan that takes its steps in order.
@@ -685,6 +702,37 @@ class InspectMountPlanWriter:
                             mount_height=float(generator.uniform(1.4, 1.6)),
                             serial_number=int(generator.integers(0, 1000)),
                         )
+                    )
+                ]
+            )
+            for _ in range(count)
+        ]
+
+
+@dataclass(kw_only=True)
+class PatrolPlanWriter:
+    """
+    Writes plans of one patrol at a slow pace with a round of two inspections for a cup.
+    """
+
+    def plans(self, *, count: int, seed: int) -> list[StepPlan]:
+        """
+        :param count: The number of plans.
+        :param seed: The seed of the random draws.
+        :return: The plans.
+        """
+        generator = np.random.default_rng(seed)
+        return [
+            StepPlan(
+                steps=[
+                    PatrolStep(
+                        pace=float(generator.uniform(0.4, 0.6)),
+                        inspection_round=InspectionRound(
+                            inspections=[
+                                InspectStep(looked_for=Cup),
+                                InspectStep(looked_for=Cup),
+                            ]
+                        ),
                     )
                 ]
             )

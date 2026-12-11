@@ -56,6 +56,7 @@ from ..dataset.plan_steps import (
     LiftStep,
     StepPlan,
     ParkPlanWriter,
+    PatrolPlanWriter,
     Gripper,
     ParkStep,
     RegraspPlanWriter,
@@ -513,3 +514,28 @@ def test_a_field_typed_by_a_mixin_of_entity_classes_holds_a_candidate():
     backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
     plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
     assert all(plan.steps[0].inspected_mount is rack.high_gripper for plan in plans)
+
+
+# %% relations of a single nested field
+
+
+def test_a_drawn_single_field_gets_the_structure_of_its_own_relation():
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
+            ),
+        ).fit(instances=PatrolPlanWriter().plans(count=20, seed=0))
+    )
+    patrols = [plan.steps[0] for plan in drawn_plans(registry, a(StepPlan)())]
+    assert all(
+        [type(inspection) for inspection in patrol.inspection_round.inspections]
+        == [InspectStep, InspectStep]
+        for patrol in patrols
+    )
+    assert all(
+        inspection.looked_for is Cup
+        for patrol in patrols
+        for inspection in patrol.inspection_round.inspections
+    )
+    assert all(0.4 <= patrol.pace <= 0.6 for patrol in patrols)

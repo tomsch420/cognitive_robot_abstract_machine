@@ -99,6 +99,7 @@ class FeatureExtractor:
         *,
         instances: list[Any],
         entity_features: tuple[type[EntityFeatures], ...] = (),
+        relation_field_names: frozenset[str] = frozenset(),
     ) -> FeatureExtractor:
         """
         Create a new feature extractor from the given instances.
@@ -109,6 +110,8 @@ class FeatureExtractor:
         :param instances: The instances to create the feature extractor from.
         :param entity_features: The entities to learn by their declared features alone,
             the instances themselves included.
+        :param relation_field_names: The single fields of the instances that hold the
+            part of a relation, which the relation's template learns instead.
         :return: A new feature extractor.
         :raises NoInstancesProvidedError: If ``instances`` is empty.
         """
@@ -121,6 +124,7 @@ class FeatureExtractor:
             example_instance=first_instance,
             symbolic_root=root,
             entity_features=entity_features,
+            relation_field_names=relation_field_names,
         )
         return cls(extracted_features=extracted)
 
@@ -142,6 +146,7 @@ class FeatureExtractor:
         example_instance: Any,
         symbolic_root: Variable,
         entity_features: tuple[type[EntityFeatures], ...],
+        relation_field_names: frozenset[str],
     ) -> ExtractedFeatures:
         """
         Traverses the object graph breadth-first and collects all features.
@@ -149,6 +154,8 @@ class FeatureExtractor:
         :param example_instance: A representative instance that defines the schema.
         :param symbolic_root: The root symbolic variable for the traversal.
         :param entity_features: The entities to learn by their declared features alone.
+        :param relation_field_names: The single fields of the example instance that are
+            not followed.
         :return: The discovered scalar features and per-relation aggregation features.
         """
         result = []
@@ -204,7 +211,12 @@ class FeatureExtractor:
                     FeatureExtractor._process_many_to_one(
                         instance=current_instance,
                         symbolic_root=current_symbolic,
-                        relationships=schema.single_relationships,
+                        relationships=tuple(
+                            relationship
+                            for relationship in schema.single_relationships
+                            if current_instance is not example_instance
+                            or relationship.key not in relation_field_names
+                        ),
                     )
                 )
 

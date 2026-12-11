@@ -159,19 +159,39 @@ class StatedParts(ABC):
     The fitted template of the relation, with the variables of its positions.
     """
 
+    field_drawing: UnstatedFieldDrawing
+    """
+    What gives the value of a part no query states, from the pattern of its class.
+    """
+
     @classmethod
     def from_value(
-        cls, *, value: Any, template: CollectionDistributionTemplate
+        cls,
+        *,
+        value: Any,
+        template: CollectionDistributionTemplate,
+        field_drawing: UnstatedFieldDrawing,
     ) -> StatedParts:
         """
-        :param value: What a query assigns a relation: its parts, or ``...``.
+        :param value: What a query assigns a relation: its parts, the one part of a
+            relation of one part, or ``...``.
         :param template: The fitted template of the relation.
+        :param field_drawing: What gives the value of a part no query states.
         :return: The parts the value states.
         """
-        parts = [...] if value is ... else list(value)
+        if value is ...:
+            parts = [...]
+        elif template.relation.holds_one_part:
+            parts = [value]
+        else:
+            parts = list(value)
         if template.relation.is_ordered:
-            return StatedSequence(parts=parts, template=template)
-        return StatedCollection(parts=parts, template=template)
+            return StatedSequence(
+                parts=parts, template=template, field_drawing=field_drawing
+            )
+        return StatedCollection(
+            parts=parts, template=template, field_drawing=field_drawing
+        )
 
     @property
     def is_open(self) -> bool:
@@ -211,13 +231,15 @@ class StatedParts(ABC):
             )
         )
 
-    @staticmethod
-    def drawn_part(*, part_class: type) -> Match:
+    def drawn_part(self, *, part_class: type) -> Any:
         """
         :param part_class: The class of a part no query states.
-        :return: The pattern of the part, which states none of its fields.
+        :return: The value of the part :attr:`field_drawing` gives for the pattern of
+            its class, which states none of its fields.
         """
-        return Match(_factory_=part_class)()
+        return self.field_drawing.value_of_drawn_part(
+            part=Match(_factory_=part_class)()
+        )
 
 
 @dataclass(kw_only=True)
@@ -800,7 +822,9 @@ class StructureGrounding:
         return any(
             name in query._kwargs_
             and StatedParts.from_value(
-                value=query._kwargs_[name], template=template
+                value=query._kwargs_[name],
+                template=template,
+                field_drawing=self.field_drawing,
             ).is_open
             for name, template in self.templates.items()
         )
@@ -814,18 +838,23 @@ class StructureGrounding:
         """
         replaced_values = {}
         for name, template in self.templates.items():
-            parts = query._kwargs_.get(name)
-            if not isinstance(parts, list):
+            stated = query._kwargs_.get(name)
+            if template.relation.holds_one_part and isinstance(stated, Match):
+                drawn = self.part_with_drawn_structure(part=stated, template=template)
+                if drawn is not stated:
+                    replaced_values[name] = drawn
+                continue
+            if not isinstance(stated, list):
                 continue
             drawn_parts = [
                 self.part_with_drawn_structure(part=part, template=template)
-                for part in parts
+                for part in stated
             ]
             if any(
                 drawn is not part
-                for drawn, part in zip(drawn_parts, parts, strict=True)
+                for drawn, part in zip(drawn_parts, stated, strict=True)
             ):
-                replaced_values[name] = type(parts)(drawn_parts)
+                replaced_values[name] = type(stated)(drawn_parts)
         if not replaced_values:
             return query
         return query._pattern_copy_(replaced_values=replaced_values)
@@ -938,7 +967,9 @@ class StructureGrounding:
             query=alternative,
             stated_parts={
                 name: StatedParts.from_value(
-                    value=alternative._kwargs_.get(name, ...), template=template
+                    value=alternative._kwargs_.get(name, ...),
+                    template=template,
+                    field_drawing=self.field_drawing,
                 )
                 for name, template in self.templates.items()
             },

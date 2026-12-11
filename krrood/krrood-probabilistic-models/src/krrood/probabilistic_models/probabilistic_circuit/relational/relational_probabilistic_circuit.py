@@ -647,6 +647,11 @@ class RelationalProbabilisticCircuit:
             for instance in instances
         ]
         part_instances = list(itertools.chain.from_iterable(parts_of_instances))
+        child_relations = CollectionAssociation.relations_holding_parts(
+            owner_class=part_class,
+            instances=part_instances,
+            entity_features=self.entity_features,
+        )
         rows = self._build_child_joint_dataframe(
             instances=instances,
             relation=relation,
@@ -654,11 +659,13 @@ class RelationalProbabilisticCircuit:
             aggregation_indices=aggregation_indices,
             aggregation_names=aggregation_names,
             child_feature_extractor=FeatureExtractor.from_instances(
-                instances=part_instances, entity_features=self.entity_features
+                instances=part_instances,
+                entity_features=self.entity_features,
+                relation_field_names=CollectionAssociation.names_of_one_part_relations(
+                    relations=child_relations
+                ),
             ),
-            child_relations=CollectionAssociation.relations_holding_parts(
-                owner_class=part_class, instances=part_instances
-            ),
+            child_relations=child_relations,
         )
         return PartTrainingTable(
             part_instances=part_instances,
@@ -791,8 +798,8 @@ class RelationalProbabilisticCircuit:
         """
         Fit the relational probabilistic circuit from a list of domain objects: the
         class circuit with :attr:`learning_method`, and one
-        :class:`CollectionDistributionTemplate` per collection relation of the class,
-        none for a class of :attr:`entity_features`, which is learned by them alone.
+        :class:`CollectionDistributionTemplate` per relation of the class
+        (:meth:`CollectionAssociation.relations_holding_parts`).
 
         :param instances: Training instances.
         :param class_: The class the circuit models, or ``None`` for the lowest common
@@ -806,18 +813,17 @@ class RelationalProbabilisticCircuit:
         :raises InstanceNotOfClassError: If an instance is not of ``class_``.
         """
         self.class_ = self._class_of(instances, class_)
-        self.feature_extractor = FeatureExtractor.from_instances(
-            instances=instances, entity_features=self.entity_features
+        relations = CollectionAssociation.relations_holding_parts(
+            owner_class=self.class_,
+            instances=instances,
+            entity_features=self.entity_features,
         )
-        relations = (
-            []
-            if EntityFeatures.find_declaration(
-                entity_class=self.class_, declarations=self.entity_features
-            )
-            is not None
-            else CollectionAssociation.relations_holding_parts(
-                owner_class=self.class_, instances=instances
-            )
+        self.feature_extractor = FeatureExtractor.from_instances(
+            instances=instances,
+            entity_features=self.entity_features,
+            relation_field_names=CollectionAssociation.names_of_one_part_relations(
+                relations=relations
+            ),
         )
         class_dataframe = self._build_class_dataframe(
             feature_extractor=self.feature_extractor,
@@ -869,7 +875,7 @@ class RelationalProbabilisticCircuit:
                 frozenset(template.aggregation_statistic_values(query=query).items()),
                 tuple(
                     template.query_shape_of_part(part=part)
-                    for part in query._kwargs_[exchangeable_part_name]
+                    for part in template.relation.stated_parts_in(query=query)
                 ),
             )
             for exchangeable_part_name, template in self.collection_distribution_templates.items()

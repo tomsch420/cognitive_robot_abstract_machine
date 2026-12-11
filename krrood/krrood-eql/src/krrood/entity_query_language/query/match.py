@@ -462,13 +462,21 @@ class Match(
             and parameter.name not in self._kwargs_
         ]
 
+    @property
+    def _class_of_fields_(self) -> type | None:
+        """
+        The class whose fields the factory of this match takes: the factory itself if it
+        is a class, such as a stored form of the matched type, else the matched type.
+        """
+        return self._factory_ if isclass(self._factory_) else self._type_
+
     def _field_type_(self, *, name: str) -> type | None:
         """
         :param name: The name of a field the factory of this match takes.
         :return: The type of its value, of its elements for a collection.
         """
         if isclass(self._factory_):
-            return get_field_type_endpoint(self._type_, name)
+            return get_field_type_endpoint(self._class_of_fields_, name)
         return get_type_hints_of_object(self._factory_).get(name)
 
     def _field_holds_collection_(self, *, name: str) -> bool:
@@ -476,7 +484,7 @@ class Match(
         :param name: The name of a field the factory of this match takes.
         :return: Whether the field holds a collection.
         """
-        wrapped_field = get_wrapped_field(self._type_, name)
+        wrapped_field = get_wrapped_field(self._class_of_fields_, name)
         return wrapped_field is not None and wrapped_field.holds_collection
 
     def _field_type_hint_(self, *, name: str) -> Any:
@@ -484,8 +492,8 @@ class Match(
         :param name: The name of a field the factory of this match takes.
         :return: The field's type hint; ``None`` if the factory gives none.
         """
-        if dataclasses.is_dataclass(self._type_):
-            return get_type_hints_of_object(self._type_).get(name)
+        if dataclasses.is_dataclass(self._class_of_fields_):
+            return get_type_hints_of_object(self._class_of_fields_).get(name)
         return get_type_hints_of_object(self._factory_).get(name)
 
     def _dataclass_of_field_(self, *, name: str) -> type | None:
@@ -494,7 +502,7 @@ class Match(
         :return: The dataclass the field's type hint names, alone or with ``None``;
             ``None`` for any other hint or a factory that is no dataclass.
         """
-        if not dataclasses.is_dataclass(self._type_):
+        if not dataclasses.is_dataclass(self._class_of_fields_):
             return None
         type_hint = self._field_type_hint_(name=name)
         candidates = [
@@ -1457,6 +1465,11 @@ class AttributeMatch(AbstractMatchExpression[T]):
 
     @property
     def _type_(self) -> type[T] | None:
+        """
+        Like :attr:`Match._type_`, but without a declared type or variable, the type of
+        the field this attribute is, as the class of the enclosing pattern's fields
+        declares it.
+        """
         result = super()._type_
         if result is not None:
             return result
@@ -1466,7 +1479,8 @@ class AttributeMatch(AbstractMatchExpression[T]):
 
         if isclass(self._parent_.assigned_value._factory_):
             return get_field_type_endpoint(
-                self._parent_.assigned_value._type_, self._variable_._attribute_name_
+                self._parent_.assigned_value._class_of_fields_,
+                self._variable_._attribute_name_,
             )
         else:
             return get_type_hints_of_object(self._parent_.assigned_value._factory_)[
