@@ -1,13 +1,14 @@
-## probabilistic-dropout (plan circuit-learning-methods), tomsch420#79 (draft)
+## probabilistic-dropout (plan circuit-learning-methods), tomsch420#79 (draft), upstream cram2#1188 (draft)
 
 Plan:
-- Tests first, then ProbabilisticDropout / DroppedNodes / DropoutQueryCache in learning/parameters/gradient_descent/probabilistic_dropout.py.
-- Loss.evaluate takes dropped_nodes; GradientDescent.dropout; jax key in TrainingState, torch seeded generator (no CUDA graph replay under dropout).
-- Benchmark method RAT-SPN, gradient descent with probabilistic dropout (keep 0.75/0.75).
+- ProbabilisticDropout / DroppedNodes / DropoutQueryCache; GradientDescent.dropout on jax and torch; benchmark method RAT-SPN with dropout (keep 0.75/0.75).
 
 Done:
-- Branch, draft PR #79, item recorded in progress. Paper read: section 3.2; keep probabilities; root excluded; per-row masks.
+- Implemented and tested (12+ dropout tests; krrood probabilistic models suite and circuit learning tests green on neem-4, 4b4060aa68).
+- Code review (medium) handled: observed columns for CrossEntropy, torch generator per training, keep probability validation, test type hints.
+- Draft upstream PR cram2#1188 opened, labels new-feature + api-break (Loss.evaluate keyword, TorchGradientDescent.step, ORM TrainingState.random_key).
 
 Next:
-- Implement and test; run krrood format/check; code review via plan.kickoff_review.
-- Labels to set by hand: new-feature (missing on the fork).
+- Small benchmark on neem-4 (/root/circuit-learning-results/probabilistic-dropout-small, worktree /root/probabilistic-dropout): add results to both PR descriptions.
+- api-break: discuss with code owners of krrood-probabilistic-models / experiments.
+- Fork labels missing (new-feature, api-break) on #79: set by hand.
