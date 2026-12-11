@@ -22,7 +22,10 @@ from krrood.class_diagrams.class_diagram import (
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.entity_query_language.core.variable import Variable
 from krrood.entity_query_language.query.match import Match
-from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
+from krrood.ormatic.data_access_objects.helper import (
+    get_alternative_mapping,
+    get_data_access_object_class,
+)
 from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
 from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.random_events.set import Set
@@ -403,9 +406,10 @@ class CollectionAssociation(Association):
             is not None
         ):
             return []
-        class_diagram = cls.class_diagram_of_collections(owner_class=owner_class)
+        described_class = get_alternative_mapping(owner_class) or owner_class
+        class_diagram = cls.class_diagram_of_collections(owner_class=described_class)
         relations = []
-        for association in class_diagram.get_outgoing_relations(clazz=owner_class):
+        for association in class_diagram.get_outgoing_relations(clazz=described_class):
             if not isinstance(association, Association):
                 continue
             if not (
@@ -415,6 +419,11 @@ class CollectionAssociation(Association):
                     instances=instances,
                     entity_features=entity_features,
                     classes_being_checked=classes_being_checked | {owner_class},
+                )
+                or cls.holds_objects_more_specific_than_declared(
+                    wrapped_field=association.wrapped_field,
+                    instances=instances,
+                    entity_features=entity_features,
                 )
             ):
                 continue
@@ -449,6 +458,39 @@ class CollectionAssociation(Association):
             for relation in relations
             if relation.holds_one_part
         )
+
+    @staticmethod
+    def holds_objects_more_specific_than_declared(
+        *,
+        wrapped_field: WrappedField,
+        instances: list[Any],
+        entity_features: tuple[type[EntityFeatures], ...],
+    ) -> bool:
+        """
+        :param wrapped_field: A single field of the instances.
+        :param instances: Objects of a class.
+        :param entity_features: The entities learned by their declared features alone.
+        :return: Whether the field holds, in any of the instances, an object of a strict
+            subclass of the dataclass it declares, stored through an alternative mapping
+            and no entity, whose class is then drawn as the class of a part.
+        """
+        declared_class = wrapped_field.type_endpoint
+        if not is_dataclass(declared_class):
+            return False
+        for instance in instances:
+            value = getattr(instance, wrapped_field.name)
+            if (
+                value is not None
+                and type(value) is not declared_class
+                and isinstance(value, declared_class)
+                and get_alternative_mapping(type(value)) is not None
+                and EntityFeatures.find_declaration(
+                    entity_class=type(value), declarations=entity_features
+                )
+                is None
+            ):
+                return True
+        return False
 
     @classmethod
     def holds_objects_with_relations(

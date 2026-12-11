@@ -20,6 +20,9 @@ from coraplex.robot_plans.actions.core.robot_body import (
     SetGripperAction,
 )
 from semantic_digital_twin.datastructures.definitions import GripperState
+from semantic_digital_twin.datastructures.robots.gripper_configuration import (
+    GripperStateConfiguration,
+)
 from cramph.composites import Sequence
 from krrood.entity_query_language.factories import a
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
@@ -299,15 +302,16 @@ def test_a_drawn_tool_center_point_path_holds_the_learned_waypoints(
     assert all(1.0 <= float(pose.x) <= 1.5 for pose in waypoints)
 
 
-def test_a_plan_holding_an_object_the_database_does_not_store_is_learned(
+def test_a_drawn_gripper_setting_holds_the_state_the_training_plans_used(
     apartment_world_pr2_copy_with_context,
 ):
     world, robot, extensions = apartment_world_pr2_copy_with_context
+    gripper = robot.left_arm.end_effector
     plans = [
         Sequence(
             nodes=[
                 SetGripperAction(
-                    gripper_configuration=robot.left_arm.end_effector.default_configuration(
+                    gripper_configuration=gripper.default_configuration(
                         state_type=GripperState.OPEN
                     )
                 )
@@ -315,13 +319,18 @@ def test_a_plan_holding_an_object_the_database_does_not_store_is_learned(
         )
         for _ in range(10)
     ]
-    circuit = RelationalProbabilisticCircuit(
-        entity_features=WorldEntityCandidates.entity_features
-    ).fit(instances=plans)
-    template = circuit.collection_distribution_templates["nodes"]
-    assert (
-        template.template_of_part_class(
-            part_class=SetGripperAction
-        ).collection_distribution_templates
-        == {}
+    backend = backend_learned_from(plans=plans, world=world)
+    np.random.seed(0)
+    drawn = list(a(Sequence)().limit(n=5).evaluate(backend=backend))
+    configurations = [plan.nodes[0].gripper_configuration for plan in drawn]
+    assert all(
+        type(configuration) is GripperStateConfiguration
+        for configuration in configurations
+    )
+    assert all(
+        configuration.end_effector is gripper for configuration in configurations
+    )
+    assert all(
+        configuration.state_type is GripperState.OPEN
+        for configuration in configurations
     )

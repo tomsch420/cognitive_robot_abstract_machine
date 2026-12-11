@@ -150,6 +150,16 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
             and self.chooses_among_candidates(entity_class=unstated_field.value_type)
         )
 
+    def leaves_class_open(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        Unlike :meth:`RandomVariableDrawing.leaves_class_open`, a field of a dataclass
+        that :meth:`declares_itself_abstract` is left open when :attr:`model_registry`
+        gives the structures of relations.
+        """
+        return isinstance(
+            self.model_registry, StructureRegistry
+        ) and self.declares_itself_abstract(unstated_field=unstated_field)
+
     def chooses_among_candidates(self, *, entity_class: type) -> bool:
         """
         :param entity_class: A class.

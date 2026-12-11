@@ -7,7 +7,7 @@ from __future__ import annotations
 import enum
 import itertools
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 import pandas as pd
 import sqlalchemy
@@ -23,7 +23,10 @@ from krrood.ormatic.data_access_objects.relationships import (
     SingleRelationship,
 )
 from krrood.ormatic.data_access_objects.schema import get_dao_schema
-from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
+from krrood.ormatic.data_access_objects.helper import (
+    get_alternative_mapping,
+    get_data_access_object_class,
+)
 from krrood.ormatic.exceptions import NoDAOFoundForTypeError
 from krrood.ormatic.utils import get_python_type_from_sqlalchemy_column
 from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
@@ -129,6 +132,19 @@ class FeatureExtractor:
         return cls(extracted_features=extracted)
 
     @staticmethod
+    def stored_field_names(*, instance: Any) -> frozenset[str] | None:
+        """
+        :param instance: A domain object.
+        :return: The fields of the alternative mapping its class is stored through,
+            which are what is learned of it, rather than the tables its bases share;
+            ``None`` for a class stored as it is.
+        """
+        mapping = get_alternative_mapping(type(instance))
+        if mapping is None:
+            return None
+        return frozenset(field_.name for field_ in fields(mapping))
+
+    @staticmethod
     def _data_access_object_class_of(*, instance: Any) -> type[DataAccessObject]:
         """
         :param instance: A domain object.
@@ -187,6 +203,9 @@ class FeatureExtractor:
             data_access_object_class = FeatureExtractor._data_access_object_class_of(
                 instance=current_instance
             )
+            stored_field_names = FeatureExtractor.stored_field_names(
+                instance=current_instance
+            )
             # The fields of secondary bases are stored in parts, not in the DAO itself.
             for table_class in (
                 data_access_object_class,
@@ -198,13 +217,22 @@ class FeatureExtractor:
                         instance=current_instance,
                         symbolic_root=current_symbolic,
                         data_access_object_class=table_class,
-                        column_names=schema.data_column_names,
+                        column_names=tuple(
+                            name
+                            for name in schema.data_column_names
+                            if stored_field_names is None or name in stored_field_names
+                        ),
                     )
                 )
                 exchangeable_features.update(
                     FeatureExtractor._process_many_to_many(
                         current_instance=current_instance,
-                        relationships=schema.collection_relationships,
+                        relationships=tuple(
+                            relationship
+                            for relationship in schema.collection_relationships
+                            if stored_field_names is None
+                            or relationship.key in stored_field_names
+                        ),
                     )
                 )
                 queue.extend(
@@ -214,8 +242,14 @@ class FeatureExtractor:
                         relationships=tuple(
                             relationship
                             for relationship in schema.single_relationships
-                            if current_instance is not example_instance
-                            or relationship.key not in relation_field_names
+                            if (
+                                current_instance is not example_instance
+                                or relationship.key not in relation_field_names
+                            )
+                            and (
+                                stored_field_names is None
+                                or relationship.key in stored_field_names
+                            )
                         ),
                     )
                 )

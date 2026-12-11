@@ -403,6 +403,8 @@ class RandomVariableDrawing(UnstatedFieldDrawing):
         whose fields are the ones a model learns, converted to the dataclass when it is
         constructed.
         """
+        if self.leaves_class_open(unstated_field=unstated_field):
+            return ...
         mapping = (
             None
             if unstated_field.dataclass_type is None
@@ -411,6 +413,26 @@ class RandomVariableDrawing(UnstatedFieldDrawing):
         if mapping is None:
             return super().value_to_draw(unstated_field=unstated_field)
         return Match(_factory_=mapping, _value_conversion_=mapping.to_domain_object)()
+
+    def leaves_class_open(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether the field is left as ``...`` for a model of structures to draw
+            the class of its object, which it does for none here.
+        """
+        return False
+
+    @staticmethod
+    def declares_itself_abstract(*, unstated_field: UnstatedField) -> bool:
+        """
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether the field holds a dataclass that derives from :class:`ABC`
+            itself, so only its subclasses are built.
+        """
+        return (
+            unstated_field.dataclass_type is not None
+            and ABC in unstated_field.dataclass_type.__bases__
+        )
 
     def value_of_drawn_part(self, *, part: Match) -> Any:
         """
@@ -442,6 +464,13 @@ class RelationDrawing(RandomVariableDrawing):
         return unstated_field.holds_collection or super().can_draw(
             unstated_field=unstated_field
         )
+
+    def leaves_class_open(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        Unlike :meth:`RandomVariableDrawing.leaves_class_open`, a field of a dataclass
+        that :meth:`declares_itself_abstract` is left open.
+        """
+        return self.declares_itself_abstract(unstated_field=unstated_field)
 
 
 @dataclass(kw_only=True)

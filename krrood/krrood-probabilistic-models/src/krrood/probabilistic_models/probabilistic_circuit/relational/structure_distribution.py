@@ -210,6 +210,16 @@ class StatedParts(ABC):
             ``None`` if the stated parts do not allow the structure.
         """
 
+    def value_of_parts(self, *, parts: Collection[Any]) -> Any:
+        """
+        :param parts: The parts of a structure of the relation.
+        :return: What the field of the relation holds for them: the parts, or the one
+            part of a relation of one part, ``None`` if it has none.
+        """
+        if not self.template.relation.holds_one_part:
+            return parts
+        return next(iter(parts), None)
+
     @abstractmethod
     def event(self, *, limits: OpenStructureLimits) -> Event:
         """
@@ -572,7 +582,10 @@ class StructureAlternative:
             self.query
             if self.states_its_structure
             else self.query._pattern_copy_(
-                replaced_values=parts,
+                replaced_values={
+                    name: stated.value_of_parts(parts=parts[name])
+                    for name, stated in self.stated_parts.items()
+                },
                 satisfied_conditions=tuple(self.query._where_conditions_),
             )
         )

@@ -46,6 +46,9 @@ from ..dataset.plan_step_grippers import (
     TwinGripperRack,
 )
 from ..dataset.plan_steps import (
+    GripPlanWriter,
+    GripPreset,
+    PresetGrip,
     Cup,
     DriveStep,
     FloorGoal,
@@ -557,3 +560,27 @@ def test_candidates_referred_to_twice_have_their_features_computed_once(monkeypa
         statement=statement, entity_features=(GripperFeatures,)
     ).variables
     assert sorted(map(id, computed)) == sorted(map(id, candidates))
+
+
+# %% a field holding objects of a more specific class than it declares
+
+
+def test_a_drawn_field_of_an_abstract_class_holds_the_learned_class_through_its_mapping():
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            entity_features=(GripperFeatures,),
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
+            ),
+        ).fit(instances=GripPlanWriter().plans(count=20, seed=0))
+    )
+    rack = GripperRack()
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
+    grips = [
+        plan.steps[0].grip
+        for plan in a(StepPlan)().limit(n=10).evaluate(backend=backend)
+    ]
+    assert all(type(grip) is PresetGrip for grip in grips)
+    assert all(grip.gripper is rack.high_gripper for grip in grips)
+    assert all(grip.preset is GripPreset.FIRM for grip in grips)

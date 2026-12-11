@@ -440,6 +440,109 @@ class PatrolStep(PlanStep):
     """
 
 
+class GripPreset(enum.Enum):
+    """
+    The presets a grip is taken with.
+    """
+
+    GENTLE = enum.auto()
+    FIRM = enum.auto()
+
+
+@dataclass(kw_only=True, eq=False)
+class FingerTargets:
+    """
+    Where the fingers of a gripper are driven to.
+    """
+
+    fingers: list[Finger]
+    """
+    The fingers as they stand at their targets.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class Grip(ABC):
+    """
+    A grip a gripper is commanded into, by the targets of its fingers.
+    """
+
+    gripper: Gripper
+    """
+    The gripper that grips.
+    """
+
+    targets: FingerTargets
+    """
+    The targets the fingers are driven to.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class PresetGrip(Grip):
+    """
+    A grip whose finger targets follow from a preset.
+    """
+
+    @classmethod
+    def from_preset(cls, *, gripper: Gripper, preset: GripPreset) -> Self:
+        """
+        :param gripper: The gripper that grips.
+        :param preset: The preset of the grip.
+        :return: The grip with the finger targets of the preset.
+        """
+        length = 0.1 if preset is GripPreset.GENTLE else 0.05
+        return cls(
+            gripper=gripper,
+            targets=FingerTargets(fingers=[Finger(length=length) for _ in range(2)]),
+        )
+
+    @property
+    def preset(self) -> GripPreset:
+        """
+        The preset the finger targets follow from.
+        """
+        if self.targets.fingers[0].length == 0.1:
+            return GripPreset.GENTLE
+        return GripPreset.FIRM
+
+
+@dataclass(kw_only=True, eq=False)
+class PresetGripMapping(AlternativeMapping[PresetGrip]):
+    """
+    A stored preset grip, by its gripper and its preset.
+    """
+
+    gripper: Gripper
+    """
+    The gripper that grips.
+    """
+
+    preset: GripPreset
+    """
+    The preset of the grip.
+    """
+
+    @classmethod
+    def from_domain_object(cls, *, obj: PresetGrip) -> Self:
+        return cls(gripper=obj.gripper, preset=obj.preset)
+
+    def to_domain_object(self) -> PresetGrip:
+        return PresetGrip.from_preset(gripper=self.gripper, preset=self.preset)
+
+
+@dataclass(kw_only=True, eq=False)
+class GripStep(PlanStep):
+    """
+    Commands a gripper into a grip.
+    """
+
+    grip: Grip
+    """
+    The grip, of any kind.
+    """
+
+
 @dataclass(kw_only=True, eq=False)
 class StepPlan:
     """
@@ -733,6 +836,37 @@ class PatrolPlanWriter:
                                 InspectStep(looked_for=Cup),
                             ]
                         ),
+                    )
+                ]
+            )
+            for _ in range(count)
+        ]
+
+
+@dataclass(kw_only=True)
+class GripPlanWriter:
+    """
+    Writes plans of one firm preset grip of a gripper mounted high.
+    """
+
+    def plans(self, *, count: int, seed: int) -> list[StepPlan]:
+        """
+        :param count: The number of plans.
+        :param seed: The seed of the random draws.
+        :return: The plans.
+        """
+        generator = np.random.default_rng(seed)
+        return [
+            StepPlan(
+                steps=[
+                    GripStep(
+                        grip=PresetGrip.from_preset(
+                            gripper=Gripper(
+                                mount_height=float(generator.uniform(1.4, 1.6)),
+                                serial_number=int(generator.integers(0, 1000)),
+                            ),
+                            preset=GripPreset.FIRM,
+                        )
                     )
                 ]
             )
