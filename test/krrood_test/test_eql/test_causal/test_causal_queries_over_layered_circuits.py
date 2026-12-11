@@ -24,7 +24,7 @@ from krrood.probabilistic_models.learning.learning_method import LayeredLearning
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     ExchangeablePartGrounder,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
@@ -81,9 +81,9 @@ def cause_query() -> Match[SceneRoom]:
         declares the type of the first object as the effect.
     """
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=cause, y=cause, z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(3)],
+        position=a(KRROODPosition)(x=cause, y=cause),
+        orientation=a(KRROODOrientation)(),
+        objects=[a(SceneObject)() for _ in range(3)],
     )
     query.causes_effect(query.objects[0].type == SceneObjectType.CHAIR)
     return query
@@ -151,8 +151,8 @@ def rankings_with_the_same_samples(
     drawn = []
     sample = ExchangeablePartGrounder._sample_undetermined_latents
 
-    def recording_sample(grounder, node=None):
-        drawn.append(sample(grounder, node))
+    def recording_sample(grounder, *, node=None):
+        drawn.append(sample(grounder, node=node))
         return drawn[-1]
 
     np.random.seed(0)
@@ -164,7 +164,7 @@ def rankings_with_the_same_samples(
     with patch.object(
         ExchangeablePartGrounder,
         "_sample_undetermined_latents",
-        lambda grounder, node=None: next(replayed),
+        lambda grounder, *, node=None: next(replayed),
     ):
         over_layers = layers_backend.rank_causes(expression=make_query())
     assert next(replayed, None) is None

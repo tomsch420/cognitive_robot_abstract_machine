@@ -10,6 +10,10 @@ import itertools
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+from krrood.entity_query_language.query.unstated_field_drawing import (
+    UnstatedFieldDrawing,
+)
+from krrood.parametrization.parameterizer import RelationDrawing
 from krrood.random_events.product_algebra import Event
 from sortedcontainers import SortedSet
 from typing_extensions import TYPE_CHECKING, Any, Generic, TypeVar
@@ -25,7 +29,7 @@ from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     CircuitNotFittedError,
     InvalidMonteCarloSampleCountError,
-    PartCircuitGroundingFailedError,
+    OpenRelationNotGroundableError,
     UndeterminedLatentsNotModeledError,
     UndeterminedLatentsNotPartitionedError,
 )
@@ -38,7 +42,7 @@ from krrood.random_events.variable import Variable
 if TYPE_CHECKING:
     from krrood.entity_query_language.query.match import Match
     from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
-        ExchangeableDistributionTemplate,
+        CollectionDistributionTemplate,
         RelationalProbabilisticCircuit,
     )
 
@@ -93,7 +97,7 @@ class GroundedPartTemplate(Generic[CircuitType], SubClassSafeGeneric):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WeightedAssignments:
     """
     Assignments of the undetermined latents with their log-weights at one mounting
@@ -111,10 +115,10 @@ class WeightedAssignments:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InstanceMixture:
     """
-    The instances of an exchangeable relation and their weights at every mounting node.
+    The instances of a collection relation and their weights at every mounting node.
     """
 
     assignments: list[PartialPointType]
@@ -129,8 +133,9 @@ class InstanceMixture:
     """
 
     @classmethod
-    def of_node_local_assignments(
+    def from_node_local_assignments(
         cls,
+        *,
         node_local_assignments: list[WeightedAssignments],
         latents: SortedSet[Variable],
     ) -> InstanceMixture:
@@ -143,7 +148,7 @@ class InstanceMixture:
         assignments: list[PartialPointType] = []
         for node_assignments in node_local_assignments:
             for assignment in node_assignments.assignments:
-                key = cls.key_of(assignment, latents)
+                key = cls.assignment_key(assignment=assignment, latents=latents)
                 if key not in index_of_key:
                     index_of_key[key] = len(assignments)
                     assignments.append(assignment)
@@ -152,14 +157,13 @@ class InstanceMixture:
             for assignment, log_weight in zip(
                 node_assignments.assignments, node_assignments.log_weights
             ):
-                log_weights[node, index_of_key[cls.key_of(assignment, latents)]] = (
-                    log_weight
-                )
-        return cls(assignments, log_weights)
+                key = cls.assignment_key(assignment=assignment, latents=latents)
+                log_weights[node, index_of_key[key]] = log_weight
+        return cls(assignments=assignments, log_weights=log_weights)
 
     @staticmethod
-    def key_of(
-        assignment: PartialPointType, latents: SortedSet[Variable]
+    def assignment_key(
+        *, assignment: PartialPointType, latents: SortedSet[Variable]
     ) -> tuple[Any, ...]:
         """
         :param assignment: An assignment of the latents.
@@ -169,7 +173,7 @@ class InstanceMixture:
         return tuple(assignment[variable] for variable in latents)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PartitionMixture(InstanceMixture, Generic[CircuitType], SubClassSafeGeneric):
     """
     A mixture with one instance per branch of the exact partition over the undetermined
@@ -182,7 +186,7 @@ class PartitionMixture(InstanceMixture, Generic[CircuitType], SubClassSafeGeneri
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
     """
     Grounds one exchangeable part into the class circuit, in place, through the
@@ -194,9 +198,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
     The working class circuit.
     """
 
-    template: ExchangeableDistributionTemplate
+    template: CollectionDistributionTemplate
     """
-    The fitted template whose exchangeable relation is being grounded.
+    The fitted template whose collection relation is being grounded.
     """
 
     part_templates: list[GroundedPartTemplate]
@@ -224,7 +228,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
     The nodes of the class circuit that the instances are mounted at.
     """
 
-    def ground(self, grounding_mode: GroundingMode):
+    def ground(self, *, grounding_mode: GroundingMode) -> None:
         """
         Mount the instances of the part into the class circuit.
 
@@ -241,11 +245,11 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             self.single_instance()
             return
         if grounding_mode is GroundingMode.EXACT:
-            self.partition_mixture(self.exact_partition_mixture())
+            self.partition_mixture(mixture=self.exact_partition_mixture())
         else:
-            self.sampled_mixture(self.monte_carlo_mixture())
+            self.sampled_mixture(mixture=self.monte_carlo_mixture())
 
-    def remove_undetermined_latents(self):
+    def remove_undetermined_latents(self) -> None:
         """
         Remove the undetermined latents from the class circuit in place, keeping the
         mounting nodes.
@@ -256,17 +260,19 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
 
     # %% mounting the instances
 
-    def single_instance(self):
+    def single_instance(self) -> None:
         """
-        Mount the part as one instance at every mounting node.
+        Mount the part as one instance at every mounting node; an instance of nothing
+        but parts without variables of their own is a factor of one, and is left out.
         """
+        instances = self.instances(statistics=[self.determined_statistics])
+        if not instances.conditioned_copies:
+            return
         self.circuit.multiply_nodes_by_mixtures(
-            self.product_nodes_to_extend,
-            self.instances(statistics=[self.determined_statistics]),
-            None,
+            self.product_nodes_to_extend, instances, None
         )
 
-    def sampled_mixture(self, mixture: InstanceMixture):
+    def sampled_mixture(self, *, mixture: InstanceMixture) -> None:
         """
         Mount the part as a mixture of one instance per sampled assignment, each
         carrying its assignment as point masses.
@@ -274,7 +280,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         :param mixture: The sampled assignments with their weights at every mounting
             node.
         """
-        instances = self.instances(statistics=self.statistics_of(mixture))
+        instances = self.instances(statistics=self.instance_statistics(mixture=mixture))
         instances.point_masses = {
             variable: [assignment[variable] for assignment in mixture.assignments]
             for variable in self.undetermined_latents
@@ -283,20 +289,22 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             self.product_nodes_to_extend, instances, mixture.log_weights
         )
 
-    def partition_mixture(self, mixture: PartitionMixture):
+    def partition_mixture(self, *, mixture: PartitionMixture) -> None:
         """
         Mount the part as a mixture of one instance per branch of the exact partition,
         each carrying its branch.
 
         :param mixture: The branches with their weights at every mounting node.
         """
-        instances = self.instances(statistics=self.statistics_of(mixture))
+        instances = self.instances(statistics=self.instance_statistics(mixture=mixture))
         instances.components = mixture.branches
         self.circuit.multiply_nodes_by_mixtures(
             self.product_nodes_to_extend, instances, mixture.log_weights
         )
 
-    def statistics_of(self, mixture: InstanceMixture) -> list[PartialPointType]:
+    def instance_statistics(
+        self, *, mixture: InstanceMixture
+    ) -> list[PartialPointType]:
         """
         :param mixture: The assignments of the undetermined statistics.
         :return: The values of every aggregation statistic, one assignment per instance.
@@ -311,9 +319,8 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         :param statistics: The values of every aggregation statistic, one assignment per
             instance.
         :return: The instances, each multiplying the template of every child object
-            conditioned on its statistics.
-        :raises PartCircuitGroundingFailedError: If a template models nothing but the
-            aggregation statistics.
+            conditioned on its statistics; a template of nothing but the aggregation
+            statistics, such as that of a part without fields, adds no factor.
         """
         conditioned_copies = []
         for part in self.part_templates:
@@ -323,7 +330,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
                 if variable not in self.template.latent_variables
             )
             if not variables:
-                raise PartCircuitGroundingFailedError(part.template_distribution.class_)
+                continue
             conditioned_copies.append(
                 ConditionedCopies(
                     part.circuit,
@@ -348,12 +355,15 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         """
         sampled_assignments = self._sample_undetermined_latents()
         node_local_assignments = [
-            self._node_local_assignments(node, sampled_assignments)
+            self._node_local_assignments(
+                node=node, sampled_assignments=sampled_assignments
+            )
             for node in self.product_nodes_to_extend
         ]
         self.remove_undetermined_latents()
-        return InstanceMixture.of_node_local_assignments(
-            node_local_assignments, self.undetermined_latents
+        return InstanceMixture.from_node_local_assignments(
+            node_local_assignments=node_local_assignments,
+            latents=self.undetermined_latents,
         )
 
     def exact_partition_mixture(self) -> PartitionMixture[CircuitType]:
@@ -371,8 +381,10 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         proposal = self.circuit.marginal(self.undetermined_latents)
         if proposal is None:
             raise UndeterminedLatentsNotModeledError(list(self.undetermined_latents))
-        branch_regions = self._distinct_component_regions(proposal)
-        if not self._undetermined_latents_partition_disjointly(branch_regions):
+        branch_regions = self._distinct_component_regions(proposal=proposal)
+        if not self._undetermined_latents_partition_disjointly(
+            branch_regions=branch_regions
+        ):
             raise UndeterminedLatentsNotPartitionedError(
                 list(self.undetermined_latents)
             )
@@ -385,9 +397,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         log_weights = np.array(
             [
                 self._branch_log_probabilities(
-                    self.circuit.subcircuit_at(node),
-                    self.undetermined_latents,
-                    branch_regions,
+                    subcircuit=self.circuit.subcircuit_at(node),
+                    undetermined_latents=self.undetermined_latents,
+                    branch_regions=branch_regions,
                 )
                 for node in self.product_nodes_to_extend
             ]
@@ -395,13 +407,17 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         self.remove_undetermined_latents()
 
         assignments = [
-            self._representative_value(branch, self.undetermined_latents)
+            self._representative_value(
+                branch=branch, undetermined_latents=self.undetermined_latents
+            )
             for branch in branches
         ]
-        return PartitionMixture(assignments, log_weights, branches)
+        return PartitionMixture(
+            assignments=assignments, log_weights=log_weights, branches=branches
+        )
 
     def _sample_undetermined_latents(
-        self, node: NodeType | None = None
+        self, *, node: NodeType | None = None
     ) -> list[PartialPointType]:
         """
         :param node: A mounting node to sample below, instead of the whole class
@@ -429,7 +445,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         ]
 
     def _node_local_latent_log_likelihoods(
-        self, node: NodeType, latent_assignments: list[PartialPointType]
+        self, *, node: NodeType, latent_assignments: list[PartialPointType]
     ) -> list[float]:
         """
         :param node: A mounting node.
@@ -450,7 +466,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         ]
 
     def _node_local_assignments(
-        self, node: NodeType, sampled_assignments: list[PartialPointType]
+        self, *, node: NodeType, sampled_assignments: list[PartialPointType]
     ) -> WeightedAssignments:
         """
         :param node: A mounting node.
@@ -459,17 +475,24 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             node. These are its own samples if the node rules out all of
             ``sampled_assignments``.
         """
-        log_weights = self._node_local_latent_log_likelihoods(node, sampled_assignments)
+        log_weights = self._node_local_latent_log_likelihoods(
+            node=node, latent_assignments=sampled_assignments
+        )
         if any(log_weight > -np.inf for log_weight in log_weights):
-            return WeightedAssignments(sampled_assignments, log_weights)
-        local_assignments = self._sample_undetermined_latents(node)
+            return WeightedAssignments(
+                assignments=sampled_assignments, log_weights=log_weights
+            )
+        local_assignments = self._sample_undetermined_latents(node=node)
         return WeightedAssignments(
-            local_assignments,
-            self._node_local_latent_log_likelihoods(node, local_assignments),
+            assignments=local_assignments,
+            log_weights=self._node_local_latent_log_likelihoods(
+                node=node, latent_assignments=local_assignments
+            ),
         )
 
     @staticmethod
     def _branch_log_probabilities(
+        *,
         subcircuit: CircuitType,
         undetermined_latents: SortedSet[Variable],
         branch_regions: list[Event],
@@ -488,7 +511,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             ]
 
     @staticmethod
-    def _distinct_component_regions(proposal: CircuitType) -> list[Event]:
+    def _distinct_component_regions(*, proposal: CircuitType) -> list[Event]:
         """
         :param proposal: The class circuit marginalized to the undetermined statistics.
         :return: The distinct supports of the components its root mixes, or its own
@@ -504,6 +527,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
 
     @staticmethod
     def _undetermined_latents_partition_disjointly(
+        *,
         branch_regions: list[Event],
     ) -> bool:
         """
@@ -520,7 +544,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
 
     @staticmethod
     def _representative_value(
-        branch: CircuitType, undetermined_latents: SortedSet[Variable]
+        *, branch: CircuitType, undetermined_latents: SortedSet[Variable]
     ) -> PartialPointType:
         """
         :param branch: A branch of the exact partition.
@@ -544,7 +568,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
 # %% grounding a relational circuit
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RelationalGrounding:
     """
     Grounds a relational probabilistic circuit for queries, in the circuit type it was
@@ -562,58 +586,105 @@ class RelationalGrounding:
     relations of the circuit and of every nested template.
     """
 
-    def ground(self, query: Match) -> GroundableCircuit:
+    field_drawing: UnstatedFieldDrawing = field(default_factory=RelationDrawing)
+    """
+    What draws the fields and relations a query does not state.
+    """
+
+    def ground(self, *, query: Match) -> GroundableCircuit:
         """
-        :param query: An underspecified, resolved query whose structure determines which
-            parts are grounded and how many child objects every exchangeable relation
-            contains.
-        :return: The grounded circuit over all variables implied by the query.
+        :param query: An underspecified query whose structure determines which parts
+            are grounded and how many child objects every collection relation contains;
+            its unstated fields are left to :attr:`field_drawing`.
+        :return: The grounded circuit over all variables implied by the query, given
+            its structure.
         :raises CircuitNotFittedError: If the relational circuit is not fitted.
+        :raises OpenRelationNotGroundableError: If the query leaves a relation open.
         """
         relational_circuit = self.relational_circuit
         if relational_circuit.class_probabilistic_circuit is None:
             raise CircuitNotFittedError()
+        self.field_drawing.draw_unstated_fields(pattern=query)
         circuit = copy.deepcopy(relational_circuit.class_probabilistic_circuit)
-        if not relational_circuit.exchangeable_distribution_templates:
+        if not relational_circuit.collection_distribution_templates:
             return circuit
-        instance = query.construct_instance()
+        for relation_name in relational_circuit.collection_distribution_templates:
+            if query._kwargs_.get(relation_name, ...) is ...:
+                raise OpenRelationNotGroundableError(relation_name=relation_name)
+        stated_structure = self.stated_structure_of_query(circuit=circuit, query=query)
+        if stated_structure:
+            circuit.condition_on_point_in_place(stated_structure)
         for (
             exchangeable_part_name,
             template,
-        ) in relational_circuit.exchangeable_distribution_templates.items():
+        ) in relational_circuit.collection_distribution_templates.items():
             self.part_grounder(
                 circuit=circuit,
                 exchangeable_part_name=exchangeable_part_name,
                 template=template,
                 query=query,
-                instance=instance,
-            ).ground(self.grounding_mode)
+            ).ground(grounding_mode=self.grounding_mode)
         return circuit
+
+    def stated_structure_of_query(
+        self, *, circuit: GroundableCircuit, query: Match
+    ) -> PartialPointType:
+        """
+        :param circuit: The working class circuit.
+        :param query: A query that states every part of every relation.
+        :return: How often each counted succession of part classes occurs in every
+            relation of the query, and the class of the part at every position of a
+            relation whose parts the positions can hold, keyed by their variables.
+        """
+        templates = self.relational_circuit.collection_distribution_templates
+        part_classes_by_relation = {
+            relation_name: template.relation.part_classes_stated_in(query=query)
+            for relation_name, template in templates.items()
+        }
+        variables_by_name = {variable.name: variable for variable in circuit.variables}
+        transition_counts = {
+            variables_by_name[name]: count
+            for relation_name, part_classes in part_classes_by_relation.items()
+            for name, count in templates[relation_name]
+            .relation.transition_counts_of_part_classes(part_classes=part_classes)
+            .items()
+        }
+        positions = {
+            variable: value
+            for relation_name, part_classes in part_classes_by_relation.items()
+            if len(part_classes) < len(templates[relation_name].positions)
+            and set(part_classes) <= set(templates[relation_name].relation.part_classes)
+            for variable, value in templates[relation_name]
+            .relation.position_values(
+                part_classes=part_classes, positions=templates[relation_name].positions
+            )
+            .items()
+        }
+        return {**transition_counts, **positions}
 
     def part_grounder(
         self,
         *,
         circuit: GroundableCircuit,
         exchangeable_part_name: str,
-        template: ExchangeableDistributionTemplate,
+        template: CollectionDistributionTemplate,
         query: Match,
-        instance: Any,
     ) -> ExchangeablePartGrounder:
         """
         :param circuit: The working class circuit.
-        :param exchangeable_part_name: Field name of the exchangeable relation.
+        :param exchangeable_part_name: Field name of the collection relation.
         :param template: The fitted template of the relation.
         :param query: The grounding query.
-        :param instance: The instance constructed from the query.
         :return: The grounder of the part, with the templates of its child objects
             grounded.
         """
+        parts = template.relation.stated_parts_in(query=query)
         determined_statistics = {
             variable: value
             for variable, value in template.aggregation_statistic_values(
-                instance=instance
+                query=query
             ).items()
-            if self._is_concrete_statistic(variable, value)
+            if self._is_concrete_statistic(variable=variable, value=value)
         }
         undetermined_latents = SortedSet(
             variable
@@ -624,7 +695,8 @@ class RelationalGrounding:
             circuit=circuit,
             template=template,
             part_templates=template.grounded_templates_of_parts(
-                parts=query._kwargs_[exchangeable_part_name],
+                parts=parts,
+                collection_name=f"{query._variable_}.{exchangeable_part_name}",
                 ground=lambda part: self.ground_part(template=template, part=part),
             ),
             determined_statistics=determined_statistics,
@@ -633,7 +705,7 @@ class RelationalGrounding:
         )
 
     def ground_part(
-        self, *, template: ExchangeableDistributionTemplate, part: Match
+        self, *, template: CollectionDistributionTemplate, part: Match
     ) -> GroundableCircuit:
         """
         :param template: The fitted template of the relation the part is in.
@@ -643,10 +715,10 @@ class RelationalGrounding:
         return replace(
             self,
             relational_circuit=template.template_of_part_class(part_class=part._type_),
-        ).ground(part)
+        ).ground(query=part)
 
     @staticmethod
-    def _is_concrete_statistic(variable: Variable, value: Any) -> bool:
+    def _is_concrete_statistic(*, variable: Variable, value: Any) -> bool:
         """
         :param variable: The latent variable the value belongs to.
         :param value: The observed aggregation value, either a concrete point or a range.

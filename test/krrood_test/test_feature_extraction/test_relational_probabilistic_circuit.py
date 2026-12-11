@@ -16,6 +16,7 @@ from sortedcontainers import SortedSet
 from sqlalchemy import select
 from typing_extensions import Any, get_args
 
+from krrood.parametrization.parameterizer import RandomVariableDrawing
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a, an, variable
 from krrood.ormatic.data_access_objects.helper import to_dao
@@ -37,7 +38,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     UnknownExchangeablePartsError,
 )
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     ExchangeablePartGrounder,
     GroundingMode,
     InstanceMixture,
@@ -120,9 +121,9 @@ def layered_relational_probabilistic_circuit(scenario):
 @pytest.fixture
 def room_query_4():
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(4)],
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
+        objects=[a(SceneObject)() for _ in range(4)],
     )
     query.resolve()
     return query
@@ -144,7 +145,7 @@ def test_fit_sets_the_class_of_the_instances(relational_probabilistic_circuit):
     assert relational_probabilistic_circuit.class_ is SceneRoom
     assert all(
         template.template_distribution.class_ is SceneObject
-        for template in relational_probabilistic_circuit.exchangeable_distribution_templates.values()
+        for template in relational_probabilistic_circuit.collection_distribution_templates.values()
     )
 
 
@@ -205,10 +206,9 @@ def test_fit_creates_exchangeable_template_for_objects(
     relational_probabilistic_circuit,
 ):
     assert (
-        "objects"
-        in relational_probabilistic_circuit.exchangeable_distribution_templates
+        "objects" in relational_probabilistic_circuit.collection_distribution_templates
     )
-    template = relational_probabilistic_circuit.exchangeable_distribution_templates[
+    template = relational_probabilistic_circuit.collection_distribution_templates[
         "objects"
     ]
     assert template.template_distribution.class_probabilistic_circuit is not None
@@ -217,7 +217,7 @@ def test_fit_creates_exchangeable_template_for_objects(
 def test_fit_exchangeable_template_latent_is_total_count(
     relational_probabilistic_circuit,
 ):
-    template = relational_probabilistic_circuit.exchangeable_distribution_templates[
+    template = relational_probabilistic_circuit.collection_distribution_templates[
         "objects"
     ]
     latent_names = {variable.name for variable in template.latent_variables}
@@ -225,7 +225,7 @@ def test_fit_exchangeable_template_latent_is_total_count(
 
 
 def test_fit_exchangeable_template_models_object_type(relational_probabilistic_circuit):
-    template = relational_probabilistic_circuit.exchangeable_distribution_templates[
+    template = relational_probabilistic_circuit.collection_distribution_templates[
         "objects"
     ]
     probabilistic_circuit = template.template_distribution.class_probabilistic_circuit
@@ -412,16 +412,18 @@ def test_deserialization_restores_exchangeable_templates(
     relational_probabilistic_circuit, deserialized_relational_probabilistic_circuit
 ):
     assert (
-        deserialized_relational_probabilistic_circuit.exchangeable_distribution_templates.keys()
-        == relational_probabilistic_circuit.exchangeable_distribution_templates.keys()
+        deserialized_relational_probabilistic_circuit.collection_distribution_templates.keys()
+        == relational_probabilistic_circuit.collection_distribution_templates.keys()
     )
-    template = deserialized_relational_probabilistic_circuit.exchangeable_distribution_templates[
-        "objects"
-    ]
+    template = (
+        deserialized_relational_probabilistic_circuit.collection_distribution_templates[
+            "objects"
+        ]
+    )
     latent_names = {variable.name for variable in template.latent_variables}
     assert latent_names == {
         variable.name
-        for variable in relational_probabilistic_circuit.exchangeable_distribution_templates[
+        for variable in relational_probabilistic_circuit.collection_distribution_templates[
             "objects"
         ].latent_variables
     }
@@ -499,8 +501,10 @@ def relational_probabilistic_circuit_from_database(
 def test_a_circuit_from_the_database_has_the_same_templates(
     stored_circuit, relational_probabilistic_circuit_from_database
 ):
-    original = stored_circuit.exchangeable_distribution_templates
-    loaded = relational_probabilistic_circuit_from_database.exchangeable_distribution_templates
+    original = stored_circuit.collection_distribution_templates
+    loaded = (
+        relational_probabilistic_circuit_from_database.collection_distribution_templates
+    )
     assert loaded.keys() == original.keys()
     assert [template.relation for template in loaded.values()] == [
         template.relation for template in original.values()
@@ -534,15 +538,15 @@ def test_a_circuit_from_the_database_grounds_to_the_same_variables(
 
 def test_ground_variable_count_scales_with_query_size(relational_probabilistic_circuit):
     query_2 = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(2)],
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
+        objects=[a(SceneObject)() for _ in range(2)],
     )
     query_2.resolve()
     query_4 = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(4)],
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
+        objects=[a(SceneObject)() for _ in range(4)],
     )
     query_4.resolve()
     assert len(relational_probabilistic_circuit.ground(query_4).variables) > len(
@@ -797,9 +801,9 @@ def layered_correlated_relational_probabilistic_circuit() -> (
 @pytest.fixture
 def correlated_room_query():
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(3)],
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
+        objects=[a(SceneObject)() for _ in range(3)],
     )
     query.resolve()
     return query
@@ -880,7 +884,7 @@ def test_representative_value_returns_a_point_not_a_region():
     branch = _integer_leaf(variable, {2: 0.5, 3: 0.5}, circuit)
 
     representative_value = ExchangeablePartGrounder._representative_value(
-        circuit, SortedSet([variable])
+        branch=circuit, undetermined_latents=SortedSet([variable])
     )
 
     assert representative_value == {variable: 2.0}
@@ -930,15 +934,15 @@ def test_node_local_branch_log_probabilities_reflect_each_nodes_own_correlation(
     region_three = SimpleEvent.from_data({chair_count: 3}).as_composite_set()
 
     weights_for_node_favoring_one = ExchangeablePartGrounder._branch_log_probabilities(
-        _circuit_below(node_favoring_one),
-        SortedSet([chair_count]),
-        [region_one, region_three],
+        subcircuit=_circuit_below(node_favoring_one),
+        undetermined_latents=SortedSet([chair_count]),
+        branch_regions=[region_one, region_three],
     )
     weights_for_node_favoring_three = (
         ExchangeablePartGrounder._branch_log_probabilities(
-            _circuit_below(node_favoring_three),
-            SortedSet([chair_count]),
-            [region_one, region_three],
+            subcircuit=_circuit_below(node_favoring_three),
+            undetermined_latents=SortedSet([chair_count]),
+            branch_regions=[region_one, region_three],
         )
     )
 
@@ -957,7 +961,9 @@ def _circuit_below(node: ProductUnit) -> ProbabilisticCircuit:
 
 def _partitions_disjointly(circuit: ProbabilisticCircuit) -> bool:
     return ExchangeablePartGrounder._undetermined_latents_partition_disjointly(
-        ExchangeablePartGrounder._distinct_component_regions(circuit)
+        branch_regions=ExchangeablePartGrounder._distinct_component_regions(
+            proposal=circuit
+        )
     )
 
 
@@ -1002,7 +1008,9 @@ def test_branches_with_the_same_region_are_one_branch():
     for value in [1, 1, 2]:
         root.add_subcircuit(_integer_leaf(variable, {value: 1.0}, circuit), 0.0)
     root.normalize()
-    assert len(ExchangeablePartGrounder._distinct_component_regions(circuit)) == 2
+    assert (
+        len(ExchangeablePartGrounder._distinct_component_regions(proposal=circuit)) == 2
+    )
     assert _partitions_disjointly(circuit)
 
 
@@ -1078,11 +1086,21 @@ def layered_nested_relational_probabilistic_circuit() -> RelationalProbabilistic
     ).fit(instances=_nested_scenes())
 
 
-def _room_query(object_types: list) -> Any:
+def _room_query(object_types: list[SceneObjectType | None]) -> Any:
+    """
+    :param object_types: The type of every object of the room; ``None`` leaves an
+        object's type unstated.
+    :return: The query of a room with these objects.
+    """
     return a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=object_type) for object_type in object_types],
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
+        objects=[
+            a(SceneObject)()
+            if object_type is None
+            else a(SceneObject)(type=object_type)
+            for object_type in object_types
+        ],
     )
 
 
@@ -1109,7 +1127,7 @@ def nested_query_with_undetermined_room_statistics():
     """
     query = a(SceneWithExchangeableParts)(
         objects=[a(SceneObject)(type=SceneObjectType.TABLE)],
-        rooms=[_room_query([SceneObjectType.CHAIR]), _room_query([..., ...])],
+        rooms=[_room_query([SceneObjectType.CHAIR]), _room_query([None, None])],
     )
     query.resolve()
     return query
@@ -1130,6 +1148,7 @@ def nested_query_with_rooms_of_one_shape():
             _room_query([chair, chair, table]),
         ],
     )
+    RandomVariableDrawing().draw_unstated_fields(pattern=query)
     query.resolve()
     return query
 
@@ -1141,7 +1160,7 @@ def nested_query_with_undetermined_rooms_of_one_shape():
     """
     query = a(SceneWithExchangeableParts)(
         objects=[a(SceneObject)(type=SceneObjectType.TABLE)],
-        rooms=[_room_query([..., ...]), _room_query([..., ...])],
+        rooms=[_room_query([None, None]), _room_query([None, None])],
     )
     query.resolve()
     return query
@@ -1151,11 +1170,11 @@ def test_room_template_models_the_aggregation_statistics_of_its_objects(
     nested_relational_probabilistic_circuit,
 ):
     room_circuit = (
-        nested_relational_probabilistic_circuit.exchangeable_distribution_templates[
+        nested_relational_probabilistic_circuit.collection_distribution_templates[
             "rooms"
         ].template_distribution
     )
-    object_template = room_circuit.exchangeable_distribution_templates["objects"]
+    object_template = room_circuit.collection_distribution_templates["objects"]
     assert set(object_template.latent_variables) <= set(
         room_circuit.class_probabilistic_circuit.variables
     )
@@ -1213,7 +1232,7 @@ def test_rooms_of_one_shape_share_their_grounding(
     nested_relational_probabilistic_circuit, nested_query_with_rooms_of_one_shape
 ):
     template = (
-        nested_relational_probabilistic_circuit.exchangeable_distribution_templates[
+        nested_relational_probabilistic_circuit.collection_distribution_templates[
             "rooms"
         ]
     )
@@ -1314,8 +1333,8 @@ def ground_with_the_same_samples(
     drawn = []
     sample = ExchangeablePartGrounder._sample_undetermined_latents
 
-    def recording_sample(grounder, node=None):
-        drawn.append(sample(grounder, node))
+    def recording_sample(grounder, *, node=None):
+        drawn.append(sample(grounder, node=node))
         return drawn[-1]
 
     with patch.object(
@@ -1326,7 +1345,7 @@ def ground_with_the_same_samples(
     with patch.object(
         ExchangeablePartGrounder,
         "_sample_undetermined_latents",
-        lambda grounder, node=None: next(replayed),
+        lambda grounder, *, node=None: next(replayed),
     ):
         layered = layered_model.ground(query, grounding_mode=grounding_mode)
     assert next(replayed, None) is None
@@ -1365,8 +1384,8 @@ def test_layered_grounding_of_a_query_that_determines_every_statistic_is_the_gro
     relational_probabilistic_circuit, layered_relational_probabilistic_circuit
 ):
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
         objects=[
             a(SceneObject)(type=SceneObjectType.TABLE),
             a(SceneObject)(type=SceneObjectType.CHAIR),
@@ -1472,12 +1491,12 @@ def test_layered_grounding_leaves_out_branches_a_later_relation_rules_out(
 def test_instance_mixture_gives_every_distinct_assignment_one_instance():
     variable = Integer(name="value")
     first, second, third = {variable: 1}, {variable: 2}, {variable: 3}
-    mixture = InstanceMixture.of_node_local_assignments(
-        [
-            WeightedAssignments([first, second], [-1.0, -2.0]),
-            WeightedAssignments([second, third], [-3.0, -4.0]),
+    mixture = InstanceMixture.from_node_local_assignments(
+        node_local_assignments=[
+            WeightedAssignments(assignments=[first, second], log_weights=[-1.0, -2.0]),
+            WeightedAssignments(assignments=[second, third], log_weights=[-3.0, -4.0]),
         ],
-        SortedSet([variable]),
+        latents=SortedSet([variable]),
     )
     assert mixture.assignments == [first, second, third]
     np.testing.assert_array_equal(
@@ -1488,10 +1507,10 @@ def test_instance_mixture_gives_every_distinct_assignment_one_instance():
 def test_layered_learning_fits_every_class_circuit_as_a_layered_circuit(
     layered_nested_relational_probabilistic_circuit,
 ):
-    rooms = layered_nested_relational_probabilistic_circuit.exchangeable_distribution_templates[
+    rooms = layered_nested_relational_probabilistic_circuit.collection_distribution_templates[
         "rooms"
     ].template_distribution
-    objects_of_rooms = rooms.exchangeable_distribution_templates[
+    objects_of_rooms = rooms.collection_distribution_templates[
         "objects"
     ].template_distribution
     for model in [
@@ -1560,8 +1579,8 @@ def test_the_default_part_learning_method_reaches_nested_parts():
             LayeredLearning(JointProbabilityTree())
         ),
     ).fit(instances=_buildings())
-    floors = model.exchangeable_distribution_templates["floors"].template_distribution
-    rooms = floors.exchangeable_distribution_templates["rooms"].template_distribution
+    floors = model.collection_distribution_templates["floors"].template_distribution
+    rooms = floors.collection_distribution_templates["rooms"].template_distribution
     assert isinstance(rooms.class_probabilistic_circuit, LayeredProbabilisticCircuit)
 
 
@@ -1599,9 +1618,9 @@ def test_nested_relations_are_grounded_in_the_grounding_mode_of_the_parent(
     grounding_modes = []
     ground_part = ExchangeablePartGrounder.ground
 
-    def recording_ground(grounder, grounding_mode):
+    def recording_ground(grounder, *, grounding_mode):
         grounding_modes.append(grounding_mode)
-        return ground_part(grounder, grounding_mode)
+        return ground_part(grounder, grounding_mode=grounding_mode)
 
     with patch.object(ExchangeablePartGrounder, "ground", recording_ground):
         nested_relational_probabilistic_circuit.ground(
@@ -1639,7 +1658,7 @@ def _building_query(objects_per_room_per_floor: list[list[int]]) -> Any:
     query = a(SceneBuilding)(
         floors=[
             a(SceneFloor)(
-                rooms=[_room_query([...] * objects) for objects in objects_per_room]
+                rooms=[_room_query([None] * objects) for objects in objects_per_room]
             )
             for objects_per_room in objects_per_room_per_floor
         ]

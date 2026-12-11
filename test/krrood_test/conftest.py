@@ -59,17 +59,27 @@ from .dataset import (
     identity_hashed_values_created_on_access,
     interface_typed_fields,
     mixed_part_classes,
+    ordered_and_unordered_parts,
+    plan_steps,
     multiple_inheritance,
     ordered_collections,
     single_value_classes,
     wrapped_fields,
 )
 from .dataset.throwing_trials import (
+    Catch,
+    CatchStep,
+    Clap,
     Court,
+    Grab,
     ReleasePoint,
     Throw,
     ThrowMeasurements,
     ThrowParameters,
+    ThrowStep,
+    ThrowWithSteps,
+    WindUp,
+    Release,
 )
 from .dataset.example_classes import (
     KRROODPhysicalObject,
@@ -137,10 +147,14 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(multiple_inheritance))
     all_classes |= set(classes_of_module(ordered_collections))
     all_classes |= set(classes_of_module(mixed_part_classes))
+    all_classes |= set(classes_of_module(ordered_and_unordered_parts))
+    all_classes |= set(classes_of_module(plan_steps))
     all_classes |= set(classes_of_module(wrapped_fields))
     all_classes |= {Symbol, Role}
     all_classes |= set(dependencies.classes)
     all_classes |= {Court, ReleasePoint, Throw, ThrowMeasurements, ThrowParameters}
+    all_classes |= {ThrowStep, WindUp, Release, ThrowWithSteps}
+    all_classes |= {CatchStep, Clap, Grab, Catch}
 
     # remove classes that don't need persistence
     all_classes -= {HasType, HasTypes, ContainsType}

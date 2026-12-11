@@ -1,6 +1,6 @@
 """
-A relational, EQL-grounded template for hidden Markov models expressed as probabilistic
-circuits.
+Markov chains over the parts of ordered relations: a relational, EQL-grounded template
+for hidden Markov models expressed as probabilistic circuits.
 """
 
 from __future__ import annotations

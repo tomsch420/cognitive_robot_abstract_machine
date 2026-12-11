@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from typing_extensions import Iterable, Iterator, TypeVar
+from typing_extensions import Any, Iterable, Iterator, TypeVar
 
 import krrood.random_events.variable
 from krrood.random_events.product_algebra import Event
@@ -38,7 +38,13 @@ from krrood.entity_query_language.exceptions import (
     NoCausesEffectConditionForCause,
     NoSolutionFound,
 )
+from krrood.entity_query_language.operators.core_logical_operators import OR
+from krrood.entity_query_language.factories import variable
 from krrood.entity_query_language.query.match import Match
+from krrood.entity_query_language.query.unstated_fields import (
+    UnstatedField,
+    UnstatedFieldTreatment,
+)
 from krrood.entity_query_language.query.query import Entity
 
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
@@ -48,13 +54,22 @@ from krrood.parametrization.exceptions import (
     DoRequiresCausalCircuitModel,
     MultipleEffectVariablesNotSupported,
 )
+from krrood.parametrization.entity_candidates import EntityCandidates
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.model_registries import (
     ModelRegistry,
     FullyFactorizedRegistry,
+    StructureRegistry,
 )
 from krrood.parametrization.parameterizer import (
+    FeatureValuesOfObjects,
+    RandomVariableDrawing,
     UnderspecifiedParameters,
     SelectedAttributesParameters,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+    DrawnStructure,
+    StructureDistribution,
 )
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 from krrood.probabilistic_models.causal_structure.graph import (
@@ -79,7 +94,7 @@ T = TypeVar("T")
 
 
 @dataclass(kw_only=True)
-class ProbabilisticBackend(GenerativeBackend):
+class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
     """
     A backend that samples instances from a tractable probabilistic model.
 
@@ -118,6 +133,90 @@ class ProbabilisticBackend(GenerativeBackend):
     variables marked ``confounder`` when the learned structure finds them invalid.
     """
 
+    entity_candidates: EntityCandidates | None = None
+    """
+    The objects of the current world an unstated field holding an entity of the
+    registry's :attr:`~ModelRegistry.entity_features` is chosen among; without it, such
+    a field is drawn as a pattern of its own.
+    """
+
+    def chooses_entity_of(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether the field holds one entity that :meth:`chooses_among_candidates`.
+        """
+        return (
+            not unstated_field.holds_collection
+            and isinstance(unstated_field.value_type, type)
+            and self.chooses_among_candidates(entity_class=unstated_field.value_type)
+        )
+
+    def leaves_class_open(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        Unlike :meth:`RandomVariableDrawing.leaves_class_open`, a field of a dataclass
+        that :meth:`declares_itself_abstract` is left open when :attr:`model_registry`
+        gives the structures of relations.
+        """
+        return isinstance(
+            self.model_registry, StructureRegistry
+        ) and self.declares_itself_abstract(unstated_field=unstated_field)
+
+    def chooses_among_candidates(self, *, entity_class: type) -> bool:
+        """
+        :param entity_class: A class.
+        :return: Whether its objects are entities of the registry's
+            :attr:`~ModelRegistry.entity_features` that are chosen among the candidates
+            of :attr:`entity_candidates`.
+        """
+        return (
+            self.entity_candidates is not None
+            and EntityFeatures.declares_objects_of(
+                entity_class=entity_class,
+                declarations=self.model_registry.entity_features,
+            )
+        )
+
+    def value_of_drawn_part(self, *, part: Match) -> Any:
+        """
+        Unlike :meth:`~UnstatedFieldDrawing.value_of_drawn_part`, a part of a class
+        whose objects :meth:`chooses_among_candidates` ranges over the candidates of its
+        class.
+        """
+        if not self.chooses_among_candidates(entity_class=part._type_):
+            return super().value_of_drawn_part(part=part)
+        return variable(
+            part._type_, self.entity_candidates.candidates_of(entity_class=part._type_)
+        )
+
+    def draws(
+        self, *, unstated_field: UnstatedField, treatment: UnstatedFieldTreatment
+    ) -> bool:
+        """
+        Unlike :meth:`~krrood.entity_query_language.query.unstated_field_drawing.Unstate
+        dFieldDrawing.draws`, an optional field is drawn too when it
+        :meth:`chooses_entity_of` the field, unless it keeps its default.
+        """
+        if self.chooses_entity_of(unstated_field=unstated_field) and not (
+            unstated_field.has_default
+            and treatment is UnstatedFieldTreatment.KEEP_DEFAULTS
+        ):
+            return True
+        return super().draws(unstated_field=unstated_field, treatment=treatment)
+
+    def value_to_draw(self, *, unstated_field: UnstatedField) -> Any:
+        """
+        Unlike :meth:`RandomVariableDrawing.value_to_draw`, a field holding an entity
+        that is chosen ranges over the candidates of :attr:`entity_candidates`.
+        """
+        if not self.chooses_entity_of(unstated_field=unstated_field):
+            return super().value_to_draw(unstated_field=unstated_field)
+        return variable(
+            unstated_field.value_type,
+            self.entity_candidates.candidates_of(
+                entity_class=unstated_field.value_type
+            ),
+        )
+
     def evaluate(self, *, expression: Evaluable) -> Iterable[T]:
         """
         Unlike
@@ -125,6 +224,7 @@ class ProbabilisticBackend(GenerativeBackend):
         answers a probabilistic query and a bare ``average(...)`` selection, each with
         its single resolved value.
         """
+        feature_values_of_objects = {}
         if isinstance(expression, ProbabilisticQuery):
             yield expression._resolve_(model_registry=self.model_registry)
             return
@@ -132,7 +232,129 @@ class ProbabilisticBackend(GenerativeBackend):
         if bare_average is not None:
             yield self._resolve_average(average=bare_average)
             return
+        if isinstance(expression, (Match, OR)):
+            self.draw_unstated_fields(pattern=expression)
+        structures = self.structure_distribution(expression=expression)
+        if structures is not None:
+            yield from self._evaluate_drawn_structures(
+                expression=expression,
+                structures=structures,
+                feature_values_of_objects=feature_values_of_objects,
+            )
+            return
+        if isinstance(expression, Match) and isinstance(
+            self.model_registry, StructureRegistry
+        ):
+            with_part_structures = self.model_registry.draw_structures_of_parts(
+                statement=expression, field_drawing=self
+            )
+            if with_part_structures is not expression:
+                yield from self._draw_instances_of_structure(
+                    structure=DrawnStructure(
+                        query=expression,
+                        number_of_draws=expression._limit_ or self.number_of_samples,
+                    ),
+                    with_part_structures=with_part_structures,
+                    feature_values_of_objects=feature_values_of_objects,
+                )
+                return
         yield from super().evaluate(expression=expression)
+
+    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        Unlike :meth:`RandomVariableDrawing.can_draw`, a relation can be drawn as well
+        when :attr:`model_registry` gives the structures of relations.
+        """
+        if unstated_field.holds_collection and isinstance(
+            self.model_registry, StructureRegistry
+        ):
+            return True
+        return super().can_draw(unstated_field=unstated_field)
+
+    def structure_distribution(
+        self, *, expression: Evaluable
+    ) -> StructureDistribution | None:
+        """
+        :param expression: The expression being evaluated.
+        :return: The distribution over the structures the expression leaves open, if
+            the model registry gives structures; ``None`` otherwise.
+        """
+        if not isinstance(self.model_registry, StructureRegistry) or not isinstance(
+            expression, (Match, OR)
+        ):
+            return None
+        return self.model_registry.structure_distribution(statement=expression)
+
+    def _evaluate_drawn_structures(
+        self,
+        *,
+        expression: Match[T] | OR,
+        structures: StructureDistribution,
+        feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects],
+    ) -> Iterable[T]:
+        """
+        Draw the structure of every instance first, then the instances of each drawn
+        structure from the model of its statement.
+
+        :param expression: A statement that leaves its structure open, or alternatives
+            of statements.
+        :param structures: The distribution over the structures the expression allows.
+        :param feature_values_of_objects: The features of candidate objects, shared by
+            every instance drawn from one unchanged world.
+        :return: The instances.
+        """
+        number_of_samples = (
+            expression._limit_ if isinstance(expression, Match) else None
+        ) or self.number_of_samples
+        for structure in structures.sample_structures(
+            number_of_samples=number_of_samples
+        ):
+            yield from self._draw_instances_of_structure(
+                structure=structure,
+                with_part_structures=self.model_registry.draw_structures_of_parts(
+                    statement=structure.query, field_drawing=self
+                ),
+                feature_values_of_objects=feature_values_of_objects,
+            )
+
+    def _draw_instances_of_structure(
+        self,
+        *,
+        structure: DrawnStructure,
+        with_part_structures: Match,
+        feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects],
+    ) -> Iterable[T]:
+        """
+        :param structure: A drawn structure.
+        :param with_part_structures: The query of the structure with the structures of
+            its parts drawn once.
+        :param feature_values_of_objects: The features of candidate objects, shared by
+            every instance drawn from one unchanged world.
+        :return: As many instances of it as it was drawn, each with its own drawn
+            structures of the parts that leave relations of their own open.
+        """
+        if with_part_structures is structure.query:
+            yield from self.draw_instances(
+                expression=structure.query.limit(n=structure.number_of_draws),
+                parameter_condition=structure.parameter_condition,
+                feature_values_of_objects=feature_values_of_objects,
+            )
+            return
+        statements = [
+            with_part_structures,
+            *(
+                self.model_registry.draw_structures_of_parts(
+                    statement=structure.query, field_drawing=self
+                )
+                for _ in range(structure.number_of_draws - 1)
+            ),
+        ]
+        for statement in statements:
+            yield from self.draw_instances(
+                expression=statement.limit(n=1),
+                parameter_condition=structure.parameter_condition,
+                feature_values_of_objects=feature_values_of_objects,
+            )
 
     @staticmethod
     def _bare_average_selection(*, expression: Evaluable) -> Average | None:
@@ -185,28 +407,69 @@ class ProbabilisticBackend(GenerativeBackend):
         return model.expectation((random_event_variable,))[random_event_variable]
 
     def _evaluate(self, *, expression: Match[T]) -> Iterable[T]:
+        yield from self.draw_instances(expression=expression)
+
+    def draw_instances(
+        self,
+        *,
+        expression: Match[T],
+        parameter_condition: Event | None = None,
+        feature_values_of_objects: (
+            dict[tuple[int, ...], FeatureValuesOfObjects] | None
+        ) = None,
+    ) -> Iterable[T]:
+        """
+        :param expression: The match whose instances to draw.
+        :param parameter_condition: A condition on the parameters the match does not
+            state itself, which the instances satisfy too.
+        :param feature_values_of_objects: The features of candidate objects computed
+            for earlier instances of the same unchanged world; ``None`` for none.
+        :return: The instances drawn from the model the match resolves to.
+        """
         # Reject instances contradicting a value the model does not cover.
         instances = (
             expression._construct_instance_from_bindings_(bindings=row.bindings)
-            for row in self.sample_bindings(expression=expression)
+            for row in self.sample_bindings(
+                expression=expression,
+                parameter_condition=parameter_condition,
+                feature_values_of_objects=feature_values_of_objects,
+            )
         )
         yield from expression._select_satisfying_(
             instances=instances
         )._evaluate_natively_()
 
     def sample_bindings(
-        self, *, expression: Match[T]
+        self,
+        *,
+        expression: Match[T],
+        parameter_condition: Event | None = None,
+        feature_values_of_objects: (
+            dict[tuple[int, ...], FeatureValuesOfObjects] | None
+        ) = None,
     ) -> Iterator[ProbabilisticOperationResult]:
         """
         Sample values for the variables of a match's pattern from the model the match
         resolves to.
 
         :param expression: The match whose pattern variables to sample.
+        :param parameter_condition: A condition on the parameters the match does not
+            state itself, which the samples satisfy too.
+        :param feature_values_of_objects: The features of candidate objects computed for
+            earlier samples of the same unchanged world; ``None`` for none.
         :return: The bindings of the pattern variables, one row per sample, each with
             its log-likelihood under the model, most likely first.
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression,
+            parameter_condition=parameter_condition,
+            field_drawing=self,
+            entity_features=self.model_registry.entity_features,
+            feature_values_of_objects=(
+                {} if feature_values_of_objects is None else feature_values_of_objects
+            ),
+        )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
@@ -243,7 +506,11 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises ValueOutsideVariableDomain: If a value the bindings give is outside the
             domain of a variable of the model.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression,
+            field_drawing=self,
+            entity_features=self.model_registry.entity_features,
+        )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
@@ -527,7 +794,11 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises EffectNotIdentified: If the structure leaves the effect of a cause
             unidentified, with no candidate sets.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression,
+            field_drawing=self,
+            entity_features=self.model_registry.entity_features,
+        )
         structure = self.causal_structures.get(parameters.queried_class)
         if structure is None:
             raise NoLearnedCausalStructure(
@@ -806,7 +1077,11 @@ class ProbabilisticBackend(GenerativeBackend):
             :class:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
         :return: Every scoreable candidate, ranked highest-scoring first.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression,
+            field_drawing=self,
+            entity_features=self.model_registry.entity_features,
+        )
         if (
             not parameters.search_cause_variables
             and parameters.queried_class in self.causal_structures

@@ -68,8 +68,8 @@ from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.mixin import Mixin
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
-    ExchangeableRelation,
+from krrood.parametrization.feature_extraction.collection_association import (
+    CollectionAssociation,
 )
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
@@ -1266,12 +1266,15 @@ class RelationalCausalStructureLearner:
         :return: The structure learned from the circuit's training tables.
         """
         domain_knowledge = domain_knowledge or DomainCausalKnowledge()
-        tables = circuit.training_tables(instances=instances)
+        tables = circuit.training_tables(instances=instances).without_positions(
+            circuit=circuit
+        )
         statistic_names = {
             variable.name
-            for template in circuit.exchangeable_distribution_templates.values()
+            for template in circuit.collection_distribution_templates.values()
             for variable in template.latent_variables
         }
+        positions = set(circuit.position_variables)
         example_nodes = [
             GraphNode(
                 variable=variable,
@@ -1282,6 +1285,7 @@ class RelationalCausalStructureLearner:
                 ),
             )
             for variable in circuit.class_probabilistic_circuit.variables
+            if variable not in positions
         ]
         if not self.learner.graph_class.is_closed_under_union:
             return self.learn_per_scope(
@@ -1423,13 +1427,13 @@ class RelationalCausalStructureLearner:
         )
         endpoints = self.create_endpoints(
             extractor=circuit.feature_extractor,
-            relations=circuit.exchangeable_relations,
+            relations=circuit.collection_associations,
             collection=None,
         )
-        for part, template in circuit.exchangeable_distribution_templates.items():
+        for part, template in circuit.collection_distribution_templates.items():
             endpoints += self.create_endpoints(
                 extractor=template.template_distribution.feature_extractor,
-                relations=template.template_distribution.exchangeable_relations,
+                relations=template.template_distribution.collection_associations,
                 collection=relations.owner.get_field(name=part),
             )
         endpoint_of = {endpoint.name: endpoint for endpoint in endpoints}
@@ -1454,13 +1458,13 @@ class RelationalCausalStructureLearner:
         self,
         *,
         extractor: FeatureExtractor,
-        relations: list[ExchangeableRelation],
+        relations: list[CollectionAssociation],
         collection: WrappedField | None,
     ) -> list[CausalEndpoint]:
         """
         :param extractor: The feature extractor of the circuit's class, or of the parts
             in one of its collections.
-        :param relations: The exchangeable relations of the circuit's class, or of the
+        :param relations: The collection relations of the circuit's class, or of the
             parts in that collection, whose counts the circuit models.
         :param collection: The field of the class holding those parts, or ``None`` for
             the class itself.
@@ -1496,10 +1500,13 @@ class RelationalCausalStructureLearner:
         """
         :param circuit: A fitted relational circuit.
         :param part: One of its exchangeable parts.
-        :return: One template node per attribute of the part.
+        :return: One template node per attribute of the part, the classes at the
+            positions of its relations left out.
         """
-        template = circuit.exchangeable_distribution_templates[part]
+        template = circuit.collection_distribution_templates[part]
         statistic_names = {variable.name for variable in template.latent_variables}
+        part_circuit = template.template_distribution
+        positions = set(part_circuit.position_variables)
         return [
             GraphNode(
                 variable=replace(
@@ -1509,8 +1516,8 @@ class RelationalCausalStructureLearner:
                 level=NodeLevel.PART_ATTRIBUTE,
                 collection=part,
             )
-            for variable in template.template_distribution.class_probabilistic_circuit.variables
-            if variable.name not in statistic_names
+            for variable in part_circuit.class_probabilistic_circuit.variables
+            if variable.name not in statistic_names and variable not in positions
         ]
 
     @staticmethod

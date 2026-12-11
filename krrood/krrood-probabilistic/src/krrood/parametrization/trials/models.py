@@ -5,6 +5,7 @@ language ask what made the trials succeed and where to try next.
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 from functools import cached_property
 
@@ -23,13 +24,19 @@ from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabil
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
-from krrood.probabilistic_models.learning.learning_method import LearningMethod
+from krrood.probabilistic_models.learning.learning_method import (
+    LayeredLearning,
+    LearningMethod,
+)
 from krrood.probabilistic_models.learning.structure.row_kernel_mixture import (
     RowKernelMixture,
 )
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
     MarginalDeterminismTreeNode,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
+    PartLearningMethods,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
@@ -69,11 +76,23 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
     """
 
     learning_method: LearningMethod = field(
-        default_factory=lambda: JointProbabilityTree(minimum_samples_per_leaf=20)
+        default_factory=lambda: LayeredLearning(
+            JointProbabilityTree(minimum_samples_per_leaf=20), folds_layers=True
+        )
     )
     """
     What the joint model is fitted with; leaves of at least 20 trials keep a success
     probability from resting on a handful of trials.
+    """
+
+    part_learning_methods: PartLearningMethods = field(
+        default_factory=lambda: PartLearningMethods(
+            LayeredLearning(JointProbabilityTree(), folds_layers=True)
+        )
+    )
+    """
+    What the parts of the trials, such as their steps, are fitted with; each fits the
+    same type of circuit as :attr:`learning_method`.
     """
 
     structure_learner: CausalStructureLearner = field(
@@ -96,9 +115,34 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         """
         The joint model of every feature of the trials.
         """
+        return self.fit_circuit(trials=self.trials)
+
+    @cached_property
+    def circuit_of_successes(self) -> RelationalProbabilisticCircuit:
+        """
+        The joint model of every feature of the successful trials, which is the model of
+        the trials given that they succeed.
+
+        :raises NoSuccessfulTrials: If no trial succeeded.
+        """
+        successful = [trial for trial in self.trials if trial.succeeded]
+        if not successful:
+            raise NoSuccessfulTrials(number_of_trials=len(self.trials))
+        return self.fit_circuit(trials=successful)
+
+    def fit_circuit(
+        self, *, trials: list[TrialTypeVar]
+    ) -> RelationalProbabilisticCircuit:
+        """
+        :param trials: Trials of :attr:`trial_type`.
+        :return: The joint model of every feature of the trials, fitted with copies of
+            :attr:`learning_method` and :attr:`part_learning_methods`, which themselves
+            stay unfitted.
+        """
         return RelationalProbabilisticCircuit(
-            self.trial_type, learning_method=self.learning_method
-        ).fit(instances=self.trials)
+            learning_method=copy.deepcopy(self.learning_method),
+            part_learning_methods=copy.deepcopy(self.part_learning_methods),
+        ).fit(instances=trials, class_=self.trial_type)
 
     @cached_property
     def registry(self) -> DictRegistry:
@@ -145,13 +189,19 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
     def domain_knowledge(self) -> DomainCausalKnowledge:
         """
         :return: The order in time of the features: the starting state, then the
-            parameters, the measurements and last the outcome.
+            parameters with the structure of every relation of the trial, such as its
+            steps, the measurements and last the outcome.
         """
         trial = variable(self.trial_type, domain=[])
         names = [
             circuit_variable.name
             for circuit_variable in self.circuit.class_probabilistic_circuit.variables
         ]
+        count_names = {
+            count_name
+            for relation in self.circuit.collection_associations
+            for count_name in relation.count_names + relation.transition_count_names
+        } | {position.name for position in self.circuit.position_variables}
         return DomainCausalKnowledge(
             tiers=[
                 [name for name in names if name == trial.starting_state_id._name_],
@@ -159,6 +209,7 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
                     name
                     for name in names
                     if name.startswith(f"{trial.parameters._name_}.")
+                    or name in count_names
                 ],
                 [
                     name

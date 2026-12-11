@@ -26,7 +26,7 @@ from experiments.causal_reasoning.mutagenesis.dataset import (
     is_mutagenesis_dataset_reachable,
     synthetic_mutagenesis_molecules,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     ExchangeablePartGrounder,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
@@ -192,5 +192,7 @@ def test_mutagenesis_chlorine_count_is_partitioned(mutagenesis_rpc):
     )
     marginal = circuit.marginal([chlorine_count_variable])
     assert ExchangeablePartGrounder._undetermined_latents_partition_disjointly(
-        ExchangeablePartGrounder._distinct_component_regions(marginal)
+        branch_regions=ExchangeablePartGrounder._distinct_component_regions(
+            proposal=marginal
+        )
     )

@@ -5,7 +5,7 @@ as arrays of any Array API backend, and the queries they answer.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from types import ModuleType
 
 import contextlib
@@ -66,6 +66,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.su
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.base import (
     UnivariateInputLayer,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.multivariate_gaussian.base import (
+    AbstractMultivariateGaussianLayer,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.dirac_delta_layer import (
     DiracDeltaLayer,
 )
@@ -112,6 +115,7 @@ from krrood.probabilistic_models.probabilistic_circuit.probabilistic_circuit_rep
     UnnormalizedMixture,
 )
 from krrood.probabilistic_models.probabilistic_model import (
+    EventsOverVariables,
     CenterType,
     MomentType,
     OrderType,
@@ -202,6 +206,31 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         """
         return self.root.number_of_parameters
 
+    def marginal_log_likelihoods(
+        self, *, event_groups: Sequence[EventsOverVariables]
+    ) -> list[SampleValues]:
+        """
+        Like :meth:`ProbabilisticModel.marginal_log_likelihoods`, but in one pass over
+        this circuit for every group, unless it has multivariate layers.
+        """
+        if any(
+            isinstance(layer, AbstractMultivariateGaussianLayer)
+            for layer in self.layers
+        ):
+            return super().marginal_log_likelihoods(event_groups=event_groups)
+        rows = []
+        for group in event_groups:
+            known = np.asarray(group.events, dtype=float)
+            group_rows = np.full((len(known), len(self.variables)), np.nan)
+            for column, variable in enumerate(group.variables):
+                group_rows[:, self.variables.index(variable)] = known[:, column]
+            rows.append(group_rows)
+        if not rows:
+            return []
+        log_likelihoods = self.log_likelihood(events=np.concatenate(rows))
+        boundaries = np.cumsum([len(group_rows) for group_rows in rows])[:-1]
+        return np.split(np.asarray(log_likelihoods), boundaries)
+
     @property
     def layers(self) -> list[Layer]:
         """
@@ -253,7 +282,11 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             return events
         events = np.array(events, dtype=float)
         for column, encoding in encodings.items():
-            events[:, column] = encoding.indices_of_hashes(events[:, column])
+            events[:, column] = np.where(
+                np.isnan(events[:, column]),
+                np.nan,
+                encoding.indices_of_hashes(events[:, column]),
+            )
         return events
 
     def decoded(self, samples: SampleArray) -> SampleArray:
@@ -733,6 +766,15 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         result = copy.deepcopy(self)
         return result.log_conditional_in_place(point)
 
+    def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
+        with self.parameters_moved_to_host():
+            conditioned = self.root.log_conditional_of_point(
+                self.encoded_point(point),
+                StructuralQuery(self.variables),
+                cache=QueryCache(),
+            )
+        return float(conditioned.log_probabilities[0])
+
     def log_conditional_in_place(
         self, point: PartialPointType
     ) -> LogConditioning[Self]:
@@ -743,8 +785,11 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         reattached as Dirac layers under a new product root.
 
         :param point: The partial point.
-        :return: This circuit and the log-density at the point.
+        :return: This circuit and the log-density at the point; an empty point leaves
+            the circuit as it is.
         """
+        if not point:
+            return LogConditioning(self, 0.0)
         with self.parameters_moved_to_host():
             query = StructuralQuery(self.variables)
             conditioned = self.root.log_conditional_of_point(
@@ -831,7 +876,14 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         self.variables = variables
 
     def marginal(self, variables: Iterable[Variable]) -> Self | None:
-        result = copy.deepcopy(self)
+        """
+        :param variables: The variables to keep.
+        :return: A new circuit over those of them this circuit models, this circuit
+            unchanged; ``None`` if it models none of them.
+        """
+        # restricting builds new layers and replaces the root of the copy, so a shallow
+        # copy leaves this circuit as it is
+        result = copy.copy(self)
         if result.marginal_in_place(variables) is None:
             return None
         return result

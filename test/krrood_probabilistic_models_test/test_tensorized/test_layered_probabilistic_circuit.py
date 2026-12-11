@@ -99,6 +99,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encod
     SymbolicEncoding,
 )
 from krrood.probabilistic_models.query_results import Truncation
+from krrood.probabilistic_models.probabilistic_model import EventsOverVariables
 from krrood.probabilistic_models.utils import MissingDict
 
 from ..circuit_building import uniform_layer_of, uniform_leaf
@@ -968,6 +969,15 @@ def test_conditioning_on_a_continuous_variable(
     )
 
 
+def test_conditioning_on_no_value_leaves_the_circuit_as_it_is(overlapping_mixture):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(overlapping_mixture)
+    root = layered.root
+    conditioning = layered.log_conditional_in_place({})
+    assert conditioning.log_likelihood == 0.0
+    assert conditioning.distribution is layered
+    assert layered.root is root
+
+
 def test_the_conditional_density_integrates_to_one(uniform_circuit, x):
     grid = np.linspace(-1, 5, 60001)
     conditional = (
@@ -1086,6 +1096,49 @@ def test_marginal_of_one_variable(circuit_fixture, request, x):
         rx_circuit.marginal([x]).log_likelihood(events=grid),
         atol=1e-10,
     )
+
+
+def test_an_unknown_value_is_integrated_out_of_the_likelihood(any_circuit):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = np.asarray(layered.sample(50), dtype=float)
+    rows = samples.copy()
+    rows[:, 1:] = np.nan
+    np.testing.assert_allclose(
+        layered.log_likelihood(events=rows),
+        layered.marginal(variables[:1]).log_likelihood(events=samples[:, :1]),
+    )
+
+
+def test_marginal_log_likelihoods_are_the_likelihoods_of_the_marginal(any_circuit):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = np.asarray(layered.sample(50), dtype=float)
+    first, last = layered.marginal_log_likelihoods(
+        event_groups=[
+            EventsOverVariables(variables=variables[:1], events=samples[:, :1]),
+            EventsOverVariables(variables=variables[-1:], events=samples[:, -1:]),
+        ]
+    )
+    np.testing.assert_allclose(
+        first, layered.marginal(variables[:1]).log_likelihood(events=samples[:, :1])
+    )
+    np.testing.assert_allclose(
+        last, layered.marginal(variables[-1:]).log_likelihood(events=samples[:, -1:])
+    )
+
+
+def test_a_marginal_leaves_the_circuit_it_is_taken_of_unchanged(any_circuit):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = layered.sample(50)
+    likelihoods = layered.log_likelihood(events=samples)
+    layered.marginal(variables[:1])
+    assert list(layered.variables) == variables
+    np.testing.assert_allclose(layered.log_likelihood(events=samples), likelihoods)
 
 
 def test_marginal_of_a_circuit_with_shared_leaves(shared_children_circuit, x):
