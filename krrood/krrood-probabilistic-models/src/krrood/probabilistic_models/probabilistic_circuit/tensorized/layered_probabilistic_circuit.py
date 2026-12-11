@@ -843,7 +843,14 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         self.variables = variables
 
     def marginal(self, variables: Iterable[Variable]) -> Self | None:
-        result = copy.deepcopy(self)
+        """
+        :param variables: The variables to keep.
+        :return: A new circuit over those of them this circuit models, this circuit
+            unchanged; ``None`` if it models none of them.
+        """
+        # restricting builds new layers and replaces the root of the copy, so a shallow
+        # copy leaves this circuit as it is
+        result = copy.copy(self)
         if result.marginal_in_place(variables) is None:
             return None
         return result

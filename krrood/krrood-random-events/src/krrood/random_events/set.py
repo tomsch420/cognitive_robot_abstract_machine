@@ -209,6 +209,22 @@ class Set(AbstractCompositeSet):
             instance.all_elements = tuple()
         return instance
 
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        """
+        Like :meth:`AbstractCompositeSet.__deepcopy__`, but the copy holds the elements
+        of this set, which are never changed once they are made.
+        """
+        if not self.all_elements:
+            return Set.from_simple_sets()
+        instance = Set.__new__(Set)
+        instance.simple_set_example = self.simple_set_example
+        instance.all_elements = self.all_elements
+        instance.cpp_object = rl.Set(
+            set(self.cpp_object.simple_sets),
+            self.simple_set_example.cpp_object.all_elements,
+        )
+        return instance
+
     def _from_cpp(self, *, cpp_object):
         return Set.from_simple_sets(
             *[

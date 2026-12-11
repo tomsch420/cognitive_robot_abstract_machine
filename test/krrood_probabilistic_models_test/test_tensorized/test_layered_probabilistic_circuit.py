@@ -1097,6 +1097,17 @@ def test_marginal_of_one_variable(circuit_fixture, request, x):
     )
 
 
+def test_a_marginal_leaves_the_circuit_it_is_taken_of_unchanged(any_circuit):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = layered.sample(50)
+    likelihoods = layered.log_likelihood(events=samples)
+    layered.marginal(variables[:1])
+    assert list(layered.variables) == variables
+    np.testing.assert_allclose(layered.log_likelihood(events=samples), likelihoods)
+
+
 def test_marginal_of_a_circuit_with_shared_leaves(shared_children_circuit, x):
     """
     ``p(x) = 0.5 * sum_x_1(x) + 0.5 * sum_x_2(x)``, which is ``0.5 * 0.8 + 0.5 * 0.3``
