@@ -26,23 +26,14 @@ tracks:
   name: Structure learning
   wave: methods
 items:
-- id: tractable-regularization
-  title: Data softening and entropy regularization
-  track: parameter-learning
-  branch: tractable-regularization
-  pull_request_number: 64
-  session: Claude Code session 5b04b4f2-f800-4d0d-81a0-e82ec57171e0 (local)
-  depends_on: []
-  status: in progress
-  notes: 'Liu and Van den Broeck 2021, Tractable Regularization of Probabilistic Circuits:
-    data softening and entropy regularization, usable with EM and gradient descent.
-
-    '
 - id: probabilistic-dropout
   title: Probabilistic dropout at inputs and sums
   track: parameter-learning
+  branch: probabilistic-dropout
+  pull_request_number: 79
+  session: Claude Code session a83ee908-2614-4d43-9909-d8fc8c4ed941 (local)
   depends_on: []
-  status: not started
+  status: in progress
   notes: 'Dropout at input distributions and at sum children (Peharz et al. 2019, RAT-SPN
     section 3.3) for gradient training of layered circuits.
 
@@ -69,4 +60,4 @@ items:
     assignment queries tractable, which HCLT circuits cannot answer exactly.
 
     '
-landed_item_count: 4
+landed_item_count: 5
