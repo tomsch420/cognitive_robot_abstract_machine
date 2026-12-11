@@ -315,6 +315,53 @@ def test_conditioning_on_an_impossible_point_in_place_keeps_the_circuit(
     assert len(mixture_of_nested_squares.nodes()) == nodes_before
 
 
+# %% reading the variables of a circuit once per conditioning
+
+
+def reads_of_circuit_variables(*, monkeypatch, condition) -> int:
+    """
+    :param condition: Conditions a circuit.
+    :return: How often the conditioning reads the variables of a circuit.
+    """
+    reads = []
+    variables = ProbabilisticCircuit.variables
+    monkeypatch.setattr(
+        ProbabilisticCircuit,
+        "variables",
+        property(lambda circuit: reads.append(circuit) or variables.fget(circuit)),
+    )
+    condition()
+    monkeypatch.setattr(ProbabilisticCircuit, "variables", variables)
+    return len(reads)
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        lambda circuit, point, y: circuit.condition_on_point_in_place(point),
+        lambda circuit, point, y: circuit.restricted_conditional(
+            point=point, variables=[y]
+        ),
+    ],
+)
+def test_conditioning_reads_the_variables_of_the_circuit_independently_of_the_point(
+    mixture_of_nested_squares, x, y, monkeypatch, condition
+):
+    unmodelled = [Continuous(name=f"unmodelled_{index}") for index in range(20)]
+    reads = [
+        reads_of_circuit_variables(
+            monkeypatch=monkeypatch,
+            condition=lambda: condition(
+                copy.deepcopy(mixture_of_nested_squares),
+                {x: 1.5, **{variable: 0.0 for variable in extra}},
+                y,
+            ),
+        )
+        for extra in (unmodelled[:1], unmodelled)
+    ]
+    assert reads[0] == reads[1]
+
+
 # %% a copy conditioned on a point and restricted to some variables
 
 

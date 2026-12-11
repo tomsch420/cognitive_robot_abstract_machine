@@ -641,8 +641,9 @@ class RelationalGrounding:
             relation_name: template.relation.part_classes_stated_in(query=query)
             for relation_name, template in templates.items()
         }
+        variables_by_name = {variable.name: variable for variable in circuit.variables}
         transition_counts = {
-            circuit.get_variable_by_name(name): count
+            variables_by_name[name]: count
             for relation_name, part_classes in part_classes_by_relation.items()
             for name, count in templates[relation_name]
             .relation.transition_counts_of_part_classes(part_classes=part_classes)

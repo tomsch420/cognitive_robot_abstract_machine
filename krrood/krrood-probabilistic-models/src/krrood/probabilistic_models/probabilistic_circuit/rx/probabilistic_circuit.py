@@ -1429,7 +1429,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
                 if unit.is_leaf:
                     unit: LeafUnit
                     unit.log_truncated_of_simple_event_in_place(
-                        simple_event, singleton_allowed
+                        event=simple_event, singleton_allowed=singleton_allowed
                     )
                 else:
                     unit: InnerUnit
@@ -1693,10 +1693,9 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             has no probability or the circuit models none of the variables. The
             circuit is left unchanged.
         """
+        modelled = self.variables
         point = {
-            variable: value
-            for variable, value in point.items()
-            if variable in self.variables
+            variable: value for variable, value in point.items() if variable in modelled
         }
         log_likelihoods = self._marginal_log_likelihoods_of_units(point=point)
         if log_likelihoods[self.root.index] == -np.inf:
@@ -1719,10 +1718,9 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
     # %% operations on nodes
 
     def condition_on_point_in_place(self, point: PartialPointType) -> bool:
+        modelled = self.variables
         point = {
-            variable: value
-            for variable, value in point.items()
-            if variable in self.variables
+            variable: value for variable, value in point.items() if variable in modelled
         }
         if not point:
             return True
@@ -2432,9 +2430,33 @@ class ShallowProbabilisticCircuit(ProbabilisticCircuit):
 
 @dataclass
 class UnivariateLeaf(LeafUnit):
+    """
+    A leaf of a distribution over one variable.
+    """
+
     @property
     def variable(self) -> Variable:
+        """
+        The one variable of the leaf's distribution.
+        """
         return self.distribution.variables[0]
+
+    def log_truncated_of_simple_event_in_place(
+        self, *, event: SimpleEvent, singleton_allowed: bool = False
+    ) -> None:
+        """
+        Like :meth:`LeafUnit.log_truncated_of_simple_event_in_place`, but truncates by
+        the event's set of the leaf's variable alone, however many variables the event
+        constrains.
+        """
+        self.adopt_truncation(
+            self.distribution.log_truncated(
+                SimpleEvent.from_data(
+                    {self.variable: event[self.variable]}
+                ).as_composite_set(),
+                singleton_allowed,
+            )
+        )
 
 
 @dataclass

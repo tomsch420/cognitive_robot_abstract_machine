@@ -341,7 +341,9 @@ def test_a_candidate_the_model_gives_no_density_is_left_out_of_the_truncation():
         points=points,
         identifier=identifier,
     )
-    event = domain_object_points.event_of_points_of_positive_density(model=circuit)
+    event = domain_object_points.event_of_points_of_positive_density(
+        model=circuit, modelled_variables=circuit.variables
+    )
     assert event == Event.from_simple_sets(SimpleEvent.from_data(points[1]))
 
 
@@ -356,7 +358,10 @@ def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
         event=event, points=points, identifier=identifier
     )
     assert (
-        domain_object_points.event_of_points_of_positive_density(model=circuit) == event
+        domain_object_points.event_of_points_of_positive_density(
+            model=circuit, modelled_variables=circuit.variables
+        )
+        == event
     )
 
 

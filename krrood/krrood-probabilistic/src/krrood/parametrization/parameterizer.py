@@ -16,6 +16,7 @@ from types import UnionType, EllipsisType
 import numpy as np
 from typing_extensions import (
     Any,
+    Collection,
     Hashable,
     Iterable,
     Iterator,
@@ -264,22 +265,28 @@ class DomainObjectPoints:
     """
 
     def features_in(
-        self, *, model: ProbabilisticModel
+        self,
+        *,
+        modelled_variables: Collection[krrood.random_events.variable.Variable],
     ) -> list[krrood.random_events.variable.Variable]:
         """
-        :param model: A model.
+        :param modelled_variables: The variables of a model.
         :return: The variables of the model the points give values of.
         """
         return [
-            variable_ for variable_ in model.variables if variable_ in self.points[0]
+            variable_ for variable_ in modelled_variables if variable_ in self.points[0]
         ]
 
     def event_of_points_of_positive_density(
-        self, *, model: ProbabilisticModel
+        self,
+        *,
+        model: ProbabilisticModel,
+        modelled_variables: Collection[krrood.random_events.variable.Variable],
     ) -> Event | None:
         """
         :param model: The model the points are truncated to, which has a variable of
             :meth:`features_in` it.
+        :param modelled_variables: The variables of the model.
         :return: The event of the points whose features the model gives a positive
             density, the first only of points whose features in the model are equal,
             as :meth:`DomainObjectChoice.value_in` chooses; ``None`` if no point
@@ -287,7 +294,7 @@ class DomainObjectPoints:
         """
         features = [
             variable_
-            for variable_ in self.features_in(model=model)
+            for variable_ in self.features_in(modelled_variables=modelled_variables)
             if variable_ != self.identifier
         ]
         if not features:
@@ -713,17 +720,20 @@ class UnderspecifiedParameters(ModelQueryParameters):
             id(domain_object_points.event): domain_object_points
             for domain_object_points in self._domain_object_points
         }
+        modelled_variables = model.variables
         events = [
             (
                 event
                 if id(event) not in points_by_event
                 else points_by_event[id(event)].event_of_points_of_positive_density(
-                    model=model
+                    model=model, modelled_variables=modelled_variables
                 )
             )
             for event in self.truncation_assignments_from_krrood_variables
             if id(event) not in points_by_event
-            or points_by_event[id(event)].features_in(model=model)
+            or points_by_event[id(event)].features_in(
+                modelled_variables=modelled_variables
+            )
         ]
         if any(event is None for event in events):
             return None
