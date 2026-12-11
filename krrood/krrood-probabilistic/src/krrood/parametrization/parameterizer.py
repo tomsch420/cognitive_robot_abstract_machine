@@ -243,6 +243,23 @@ class DomainObjectChoice:
 
 
 @dataclass(kw_only=True)
+class FeatureValuesOfObjects:
+    """
+    The features of the objects a pattern variable ranges over, with their values.
+    """
+
+    extractor: FeatureExtractor
+    """
+    What extracts the features of the objects.
+    """
+
+    values: list[list[Any]]
+    """
+    The value of every feature of :attr:`extractor` for every object, in their orders.
+    """
+
+
+@dataclass(kw_only=True)
 class DomainObjectPoints:
     """
     The objects a pattern variable ranges over, each as the point of its identifier and
@@ -547,6 +564,14 @@ class UnderspecifiedParameters(ModelQueryParameters):
     search should optimize the interventional probability of.
     """
 
+    _feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
+        init=False, default_factory=dict
+    )
+    """
+    The features of the objects pattern variables range over, keyed by the identities of
+    the objects, computed once for every variable over the same objects.
+    """
+
     _domain_object_features: dict[str, DomainObjectFeature] = field(
         init=False, default_factory=dict
     )
@@ -740,15 +765,35 @@ class UnderspecifiedParameters(ModelQueryParameters):
         if not events:
             return model
         truncated = model
-        for event in events:
-            complete_event = copy.deepcopy(event)
-            complete_event.fill_missing_variables(variables=self.variables.values())
-            truncated = truncated.truncated(
-                complete_event, singleton_allowed=True
-            ).distribution
+        for event in self._merged_truncation_events(events=events):
+            truncated = truncated.truncated(event, singleton_allowed=True).distribution
             if truncated is None:
                 return None
         return truncated
+
+    def _merged_truncation_events(self, *, events: list[Event]) -> list[Event]:
+        """
+        :param events: Events to truncate a model by, each over some of the variables.
+        :return: Events over every variable that truncate a model as all of them do:
+            the events of one point merged into one, every other event alone, so their
+            points are never multiplied.
+        """
+        events_of_one_point = [event for event in events if len(event.simple_sets) == 1]
+        events_of_more_points = [
+            event for event in events if len(event.simple_sets) != 1
+        ]
+        merged = []
+        if events_of_one_point:
+            complete_event = copy.deepcopy(events_of_one_point[0])
+            complete_event.fill_missing_variables(variables=self.variables.values())
+            for event in events_of_one_point[1:]:
+                complete_event = complete_event.intersection_with(other=event)
+            merged.append(complete_event)
+        for event in events_of_more_points:
+            complete_event = copy.deepcopy(event)
+            complete_event.fill_missing_variables(variables=self.variables.values())
+            merged.append(complete_event)
+        return merged
 
     def _extract_variables_from_attribute_match(
         self, *, attribute_match: AttributeMatch
@@ -1093,6 +1138,28 @@ class UnderspecifiedParameters(ModelQueryParameters):
         )
         return result
 
+    def _feature_values_of(
+        self, *, domain_objects: list[Any]
+    ) -> FeatureValuesOfObjects:
+        """
+        :param domain_objects: The objects a pattern variable ranges over.
+        :return: Their features and the values of them, the same for every variable
+            that ranges over the same objects.
+        """
+        key = tuple(id(domain_object) for domain_object in domain_objects)
+        if key not in self._feature_values_of_objects:
+            extractor = FeatureExtractor.from_instances(
+                instances=domain_objects, entity_features=self.entity_features
+            )
+            self._feature_values_of_objects[key] = FeatureValuesOfObjects(
+                extractor=extractor,
+                values=[
+                    extractor.apply_mapping(instance=domain_object)
+                    for domain_object in domain_objects
+                ],
+            )
+        return self._feature_values_of_objects[key]
+
     def _extract_variables_from_non_primitive_krrood_variable(
         self, *, attribute_match: AttributeMatch, domain_objects: list[Any]
     ) -> dict[str, krrood.random_events.variable.Variable]:
@@ -1104,10 +1171,8 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return: A dictionary of extracted variables.
         """
         hashes = [hash(obj) for obj in domain_objects]
-
-        extractor = FeatureExtractor.from_instances(
-            instances=domain_objects, entity_features=self.entity_features
-        )
+        feature_values = self._feature_values_of(domain_objects=domain_objects)
+        extractor = feature_values.extractor
 
         result = {}
 
@@ -1127,9 +1192,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         result[identifier_variable.name] = identifier_variable
 
         points = []
-        for hash_, domain_object in zip(hashes, domain_objects):
-            current_feature_values = extractor.apply_mapping(instance=domain_object)
-
+        for hash_, current_feature_values in zip(hashes, feature_values.values):
             data = {identifier_variable: hash_}
             for feature, value in zip(extractor.features, current_feature_values):
                 feature_name = feature.get_clean_name_from_mapped_variable()

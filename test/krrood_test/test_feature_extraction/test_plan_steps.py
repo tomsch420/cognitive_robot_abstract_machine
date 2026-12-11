@@ -8,13 +8,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from krrood.entity_query_language.factories import a, type_
+from krrood.entity_query_language.factories import a, type_, variable
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
 )
 from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
-from krrood.parametrization.parameterizer import DomainObjectPoints
+from krrood.parametrization.parameterizer import (
+    DomainObjectPoints,
+    UnderspecifiedParameters,
+)
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
@@ -60,6 +63,7 @@ from ..dataset.plan_steps import (
     Gripper,
     ParkStep,
     RegraspPlanWriter,
+    RegraspStep,
     RoutePlanWriter,
     StepPlanWriter,
     TurnPlanWriter,
@@ -539,3 +543,25 @@ def test_a_drawn_single_field_gets_the_structure_of_its_own_relation():
         for inspection in patrol.inspection_round.inspections
     )
     assert all(0.4 <= patrol.pace <= 0.6 for patrol in patrols)
+
+
+def test_candidates_referred_to_twice_have_their_features_computed_once(monkeypatch):
+    rack = GripperRack()
+    candidates = rack.candidates_of(entity_class=Gripper)
+    statement = a(RegraspStep)(
+        releasing_gripper=variable(Gripper, candidates),
+        taking_gripper=variable(Gripper, candidates),
+    )
+    computed = []
+    apply_mapping = FeatureExtractor.apply_mapping
+    monkeypatch.setattr(
+        FeatureExtractor,
+        "apply_mapping",
+        lambda extractor, *, instance: (
+            computed.append(instance) or apply_mapping(extractor, instance=instance)
+        ),
+    )
+    UnderspecifiedParameters(
+        statement=statement, entity_features=(GripperFeatures,)
+    ).variables
+    assert sorted(map(id, computed)) == sorted(map(id, candidates))
