@@ -353,13 +353,7 @@ def test_a_candidate_the_model_gives_no_density_is_left_out_of_the_truncation():
         {identifier: 1, mount_height: 0.5},
         {identifier: 2, mount_height: 1.5},
     ]
-    domain_object_points = DomainObjectPoints(
-        event=Event.from_simple_sets(
-            *(SimpleEvent.from_data(point) for point in points)
-        ),
-        points=points,
-        identifier=identifier,
-    )
+    domain_object_points = DomainObjectPoints(points=points, identifier=identifier)
     event = domain_object_points.event_of_points_of_positive_density(
         model=circuit, modelled_variables=circuit.variables
     )
@@ -373,9 +367,7 @@ def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
     leaf(GaussianDistribution(variable=mount_height, location=0.0, scale=1.0), circuit)
     points = [{identifier: 1, mount_height: 40.0}]
     event = Event.from_simple_sets(SimpleEvent.from_data(points[0]))
-    domain_object_points = DomainObjectPoints(
-        event=event, points=points, identifier=identifier
-    )
+    domain_object_points = DomainObjectPoints(points=points, identifier=identifier)
     assert (
         domain_object_points.event_of_points_of_positive_density(
             model=circuit, modelled_variables=circuit.variables

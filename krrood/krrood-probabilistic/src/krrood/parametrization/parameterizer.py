@@ -266,11 +266,6 @@ class DomainObjectPoints:
     its features that a model is truncated to.
     """
 
-    event: Event
-    """
-    The event of every point.
-    """
-
     points: list[dict[krrood.random_events.variable.Variable, Any]]
     """
     The value of the identifier and of every feature, one point per object.
@@ -280,6 +275,15 @@ class DomainObjectPoints:
     """
     The variable whose values tell the objects apart.
     """
+
+    @cached_property
+    def event(self) -> Event:
+        """
+        The event of every point.
+        """
+        return Event.from_simple_sets(
+            *(SimpleEvent.from_data(point) for point in self.points)
+        )
 
     def features_in(
         self,
@@ -500,31 +504,20 @@ class UnderspecifiedParameters(ModelQueryParameters):
     These are the assignments, that the probabilistic model is *conditioned* on.
     """
 
-    truncation_assignments_from_krrood_variables: list[Event] = field(
+    _truncations_of_variables: list[Event | DomainObjectPoints] = field(
         init=False, default_factory=list
     )
     """
-    List of events that are created from symbolic expressions, e.g. variable
-    assignments.
-
-    These are the assignments, that the probabilistic model is *truncated* on. They may
-    contain literals in their domains, however, the difference to
-    `_events_from_literal_values` is, that these events are not directly used for
-    conditioning, but rather for truncation. This means, that the events of this list do
-    not change the weights of sum nodes in probabilistic circuits.
-    """
-
-    _domain_object_points: list[DomainObjectPoints] = field(
-        init=False, default_factory=list
-    )
-    """
-    The points of the objects the pattern variables range over, of the events of
-    :attr:`truncation_assignments_from_krrood_variables` they make up.
+    What the variables of the pattern truncate a model to, in their order: the event of
+    a variable over values, the points of a variable over objects.
     """
 
     _symbolic_expression_event_cache: dict[
         SymbolicExpression,
-        tuple[Event, dict[str, krrood.random_events.variable.Variable]],
+        tuple[
+            Event | DomainObjectPoints,
+            dict[str, krrood.random_events.variable.Variable],
+        ],
     ] = field(init=False, default_factory=dict)
     """
     A cache for events that are created from symbolic expressions.
@@ -728,6 +721,22 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
         return self.apply_krrood_variable_truncation(model=truncated)
 
+    @property
+    def truncation_assignments_from_krrood_variables(self) -> list[Event]:
+        """
+        The events the variables of the pattern truncate a model to, such as the objects
+        a variable ranges over.
+
+        Unlike conditioning, a truncation to them does not change the weights of sum
+        nodes in probabilistic circuits.
+        """
+        return [
+            truncation.event
+            if isinstance(truncation, DomainObjectPoints)
+            else truncation
+            for truncation in self._truncations_of_variables
+        ]
+
     def apply_krrood_variable_truncation(
         self, *, model: ProbabilisticModel
     ) -> ProbabilisticModel | None:
@@ -739,26 +748,20 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return:``model`` unchanged if there are no such constraints, the truncated
             model otherwise, or ``None`` if truncating leaves no solution.
         """
-        if not self.truncation_assignments_from_krrood_variables:
+        if not self._truncations_of_variables:
             return model
-        points_by_event = {
-            id(domain_object_points.event): domain_object_points
-            for domain_object_points in self._domain_object_points
-        }
         modelled_variables = model.variables
         events = [
             (
-                event
-                if id(event) not in points_by_event
-                else points_by_event[id(event)].event_of_points_of_positive_density(
+                truncation.event_of_points_of_positive_density(
                     model=model, modelled_variables=modelled_variables
                 )
+                if isinstance(truncation, DomainObjectPoints)
+                else truncation
             )
-            for event in self.truncation_assignments_from_krrood_variables
-            if id(event) not in points_by_event
-            or points_by_event[id(event)].features_in(
-                modelled_variables=modelled_variables
-            )
+            for truncation in self._truncations_of_variables
+            if not isinstance(truncation, DomainObjectPoints)
+            or truncation.features_in(modelled_variables=modelled_variables)
         ]
         if any(event is None for event in events):
             return None
@@ -1133,9 +1136,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 SimpleEvent.from_data({re_variable: singleton(obj)})
                 for obj in domain_objects
             ]
-        self.truncation_assignments_from_krrood_variables.append(
-            Event.from_simple_sets(*simple_events)
-        )
+        self._truncations_of_variables.append(Event.from_simple_sets(*simple_events))
         return result
 
     def _feature_values_of(
@@ -1204,17 +1205,12 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
             points.append(data)
 
-        resulting_event = Event.from_simple_sets(
-            *(SimpleEvent.from_data(point) for point in points)
+        domain_object_points = DomainObjectPoints(
+            points=points, identifier=identifier_variable
         )
-        self.truncation_assignments_from_krrood_variables.append(resulting_event)
-        self._domain_object_points.append(
-            DomainObjectPoints(
-                event=resulting_event, points=points, identifier=identifier_variable
-            )
-        )
+        self._truncations_of_variables.append(domain_object_points)
         self._symbolic_expression_event_cache[attribute_match.assigned_value] = (
-            resulting_event,
+            domain_object_points,
             result,
         )
 
