@@ -26,23 +26,14 @@ tracks:
   name: Structure learning
   wave: methods
 items:
-- id: probabilistic-dropout
-  title: Probabilistic dropout at inputs and sums
-  track: parameter-learning
-  branch: probabilistic-dropout
-  pull_request_number: 79
-  session: Claude Code session a83ee908-2614-4d43-9909-d8fc8c4ed941 (local)
-  depends_on: []
-  status: in progress
-  notes: 'Dropout at input distributions and at sum children (Peharz et al. 2019, RAT-SPN
-    section 3.3) for gradient training of layered circuits.
-
-    '
 - id: anemone
   title: Anemone mini-batch expectation maximization
   track: parameter-learning
+  branch: anemone
+  pull_request_number: 80
+  session: Claude Code session 9cc250a0-4c6d-43fb-8754-b1e55e613bd9 (local)
   depends_on: []
-  status: not started
+  status: in progress
   notes: 'Liu, Shao and Van den Broeck 2026, Rethinking Probabilistic Circuit Parameter Learning:
     mini-batch EM with a learning rate per parameter scaled by its contribution to the batch
     likelihood; beats full-batch and mini-batch EM in final log-likelihood and epochs. Uses
@@ -60,4 +51,4 @@ items:
     assignment queries tractable, which HCLT circuits cannot answer exactly.
 
     '
-landed_item_count: 5
+landed_item_count: 6
