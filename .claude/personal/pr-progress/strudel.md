@@ -4,9 +4,10 @@ Plan:
 
 Done:
 - Library + benchmark method at 22b4eb5aaf (24 Strudel tests, 3 method tests pass locally); review (medium) applied; both PR descriptions current.
-- Laptop (old code, no time limit): NLTCS -6.055, Plants -13.854, Ad -16.945, MSNBC stopped at 4 h.
-- neem-4 ROS container: worktree /root/strudel; search running (tune.sh run -> /root/circuit-learning-results/strudel-tuning, log strudel-tuning.log); followup.sh queued (Strudel 160 intervals, then tune.sh queries -> strudel-queries.log); paper runs paper.sh <dataset> 8 h -> /root/circuit-learning-results/strudel-paper/*.log.
+- Paper datasets on neem-4 (8 h limit): NLTCS -6.055, Plants -13.854, Ad -16.945, MSNBC -6.044 (paper -6.05); in both PR descriptions.
+- part-finding-robocasa-experiments container stopped (user: free the GPU); restart with docker start.
+- neem-4 ROS container: worktree /root/strudel; search pass 1 running (2 GPU + 8 CPU shares, log strudel-tuning.log); followup.sh queued: pass 2 repeats failed/OOM/timed-out runs (1 GPU share, 3 h evaluation allowance), pass 3 repeats host-OOM runs (3 CPU shares), then queries -> strudel-queries.log ('done' at the end). Earlier attempts in strudel-tuning-first-attempt / strudel-tuning-attempts.
 
 Next:
-- When done: summary.sh, inspect failed jobs (allstate regularized HCLT 128, pruning and growing 96), results table (search + paper runs from neem-4) in both PR descriptions.
+- When strudel-queries.log says done: summary.sh, results table of the search in both PR descriptions (KDD timeouts came from evaluating 4.5M rows in the 30 min allowance).
 - CI on cram2#1194.
