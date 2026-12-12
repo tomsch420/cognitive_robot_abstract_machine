@@ -3,13 +3,6 @@ claude/crollywood-refactor-shared-classes-e8jtm9	krrollywood
 claude/krrollywood-repository	krrollywood
 claude/krrollywood-on-krrimage	krrollywood
 claude/video-manim-scenes	krrollywood
-trial-records-with-step-classes	structural-trial-campaigns
-structure-then-parameters-source	structural-trial-campaigns
 structure-campaign-skill-section	structural-trial-campaigns
-polymorphic-exchangeable-parts	structural-trial-campaigns
-ordered-and-unordered-relations	structural-trial-campaigns
-structure-mixture	structural-trial-campaigns
-open-collections	structural-trial-campaigns
-rat-spn-relational-grounding	structural-trial-campaigns
-robosuite-primitive-campaign	structural-trial-campaigns
-nasbench201-structure-campaign	structural-trial-campaigns
+rat-spn-integration	structural-trial-campaigns
+structure-campaign-experiments	structural-trial-campaigns

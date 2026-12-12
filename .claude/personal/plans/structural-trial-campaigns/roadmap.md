@@ -6,6 +6,7 @@
 - Pull requests target cram2 main from the fork, as drafts.
 - Every structural change to the plan is announced on tracking issue 65.
 - Structural uncertainty is a generic capability of the relational circuits of krrood, for any class; nothing in it is specific to trials.
-- A query states the structures it allows; only where it cannot is a way to define them added. A collection left open with ... allows any count of parts of any non abstract subclass of its declared element type.
 - A relation's declared collection type decides its order: set is unordered (exchangeable), list or tuple is ordered.
-- The evaluation wave runs campaigns on NAS-Bench-201 and on robosuite primitives, each with folded-JPT and RAT-SPN circuits, against exploring only and a flat baseline. Benchmark dependencies are optional extras of experiments, never of krrood; benchmark data is downloaded outside the repository.
+- Each part of #76 is cut from #76's final tree onto its base (files, or hunks of shared files), never by cherry-picking commits; it is filled in only where the cut does not build or test on that base.
+- When every part is open, the tip of the stack has #76's tree (up to merges of main); #76 is then closed with a pointer to its parts.
+- Benchmark dependencies are optional extras of experiments, never of krrood; benchmark data is downloaded outside the repository.
