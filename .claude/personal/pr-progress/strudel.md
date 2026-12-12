@@ -1,15 +1,12 @@
-## strudel (plan circuit-learning-methods), tomsch420#81 (draft), upstream cram2#1194 (draft)
-
 Plan:
 - Strudel as published, plus continuous variables as quantile intervals with uniform leaves (user's choice, 2026-12-12), a time limit and replay of the best splits.
-- Full experiment on neem-4: every benchmark method with a hyperparameter search on diamonds, allstate_claims_severity, kdd_cup_99 (user's choice), then queries of each best variant.
+- Full experiment on neem-4 (user: run everything there): every benchmark method with a hyperparameter search on diamonds, allstate_claims_severity, kdd_cup_99, then queries of each best variant; Strudel's paper datasets rerun on neem-4.
 
 Done:
 - Library + benchmark method at 22b4eb5aaf (24 Strudel tests, 3 method tests pass locally); review (medium) applied; both PR descriptions current.
-- NLTCS test LL -6.055 (paper -6.06); Plants -13.854 (paper -13.72), 2869 s.
-- neem-4: worktree /root/strudel (ORM regenerated), env /root/strudel-env.sh; tuning driver /root/strudel-tuning/tune.sh {run|queries} --output ..., summary tune_summary.py; smoke run /root/circuit-learning-results/strudel-tuning-smoke (diamonds, 60 s).
+- Laptop (old code, no time limit): NLTCS -6.055, Plants -13.854, Ad -16.945, MSNBC stopped at 4 h.
+- neem-4 ROS container: worktree /root/strudel; search running (tune.sh run -> /root/circuit-learning-results/strudel-tuning, log strudel-tuning.log); followup.sh queued (Strudel 160 intervals, then tune.sh queries -> strudel-queries.log); paper runs paper.sh <dataset> 8 h -> /root/circuit-learning-results/strudel-paper/*.log.
 
 Next:
-- Smoke run -> fix failures -> full search (30 min per training) into /root/circuit-learning-results/strudel-tuning, then queries of the best variants, results table in both PR descriptions.
-- MSNBC, Ad Strudel runs (laptop scratchpad bench/all.log).
+- When done: summary.sh, inspect failed jobs (allstate regularized HCLT 128, pruning and growing 96), results table (search + paper runs from neem-4) in both PR descriptions.
 - CI on cram2#1194.
