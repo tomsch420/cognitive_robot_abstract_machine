@@ -5,6 +5,8 @@ The interface of probabilistic models and the queries every model answers.
 from __future__ import annotations
 
 import itertools
+from collections.abc import Sequence
+from dataclasses import dataclass
 import math
 import plotly.graph_objects as go
 from typing_extensions import TYPE_CHECKING, Union, Iterable, Self, Any
@@ -65,6 +67,23 @@ else:
     OrderType = VariableMap
     CenterType = VariableMap
     MomentType = VariableMap
+
+
+@dataclass(kw_only=True)
+class EventsOverVariables:
+    """
+    Events over some of the variables of a model.
+    """
+
+    variables: Sequence[Variable]
+    """
+    The variables, one per column of :attr:`events`.
+    """
+
+    events: npt.NDArray
+    """
+    The values of the variables, shape (#events, #variables).
+    """
 
 
 class ProbabilisticModel(Interface):
@@ -128,6 +147,25 @@ class ProbabilisticModel(Interface):
         :param events: The full evidence event with shape (#events, #variables)
         :return: The log-likelihood of the event with shape (#events).
         """
+
+    def marginal_log_likelihoods(
+        self, *, event_groups: Sequence[EventsOverVariables]
+    ) -> list[npt.NDArray]:
+        """
+        :param event_groups: Events over some of the variables of this model each.
+        :return: The log-likelihood of every event of every group under the marginal of
+            this model over the variables of its group, one array per group.
+        """
+        result = []
+        for group in event_groups:
+            marginal = self.marginal(group.variables)
+            columns = [
+                list(group.variables).index(variable) for variable in marginal.variables
+            ]
+            result.append(
+                marginal.log_likelihood(events=np.asarray(group.events)[:, columns])
+            )
+        return result
 
     def cumulative_distribution_function(self, events: npt.NDArray) -> npt.NDArray:
         """
