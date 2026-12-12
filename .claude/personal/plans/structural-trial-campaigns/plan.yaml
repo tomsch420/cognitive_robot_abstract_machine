@@ -42,9 +42,12 @@ items:
   - id: tensorized-missing-values
     title: Missing values in tensorized circuits
     track: groundwork
-    status: not started
+    status: in progress
     kind: feature
     recommended_model: sonnet
+    branch: tensorized-missing-values
+    pull_request_number: 82
+    session: https://claude.ai/code/session_01T5nTYPjUZ26fyNcqxcGGxt
     depends_on: []
     notes: >-
       Base cram2 main. From #76: NaN integrated out in tensorized input layers (base
