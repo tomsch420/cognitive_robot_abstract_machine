@@ -206,18 +206,18 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         """
         return self.root.number_of_parameters
 
-    def marginal_log_likelihoods(
+    def log_likelihoods_under_marginals(
         self, *, event_groups: Sequence[EventsOverVariables]
-    ) -> list[SampleValues]:
+    ) -> list[np.ndarray]:
         """
-        Like :meth:`ProbabilisticModel.marginal_log_likelihoods`, but in one pass over
-        this circuit for every group, unless it has multivariate layers.
+        Like :meth:`ProbabilisticModel.log_likelihoods_under_marginals`, but in one pass
+        over this circuit for every group, unless it has multivariate layers.
         """
         if any(
             isinstance(layer, AbstractMultivariateGaussianLayer)
             for layer in self.layers
         ):
-            return super().marginal_log_likelihoods(event_groups=event_groups)
+            return super().log_likelihoods_under_marginals(event_groups=event_groups)
         rows = []
         for group in event_groups:
             known = np.asarray(group.events, dtype=float)
@@ -227,9 +227,11 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             rows.append(group_rows)
         if not rows:
             return []
-        log_likelihoods = self.log_likelihood(events=np.concatenate(rows))
+        log_likelihoods = HasParameterArrays.host_copy(
+            self.log_likelihood(events=np.concatenate(rows))
+        )
         boundaries = np.cumsum([len(group_rows) for group_rows in rows])[:-1]
-        return np.split(np.asarray(log_likelihoods), boundaries)
+        return np.split(log_likelihoods, boundaries)
 
     @property
     def layers(self) -> list[Layer]:

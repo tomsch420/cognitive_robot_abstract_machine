@@ -36,6 +36,7 @@ from krrood.patterns.interface import Interface
 from krrood.probabilistic_models.exceptions import (
     IntractableError,
     UndefinedOperationError,
+    VariableNotInDistributionError,
 )
 from krrood.probabilistic_models.query_results import (
     Conditioning,
@@ -153,6 +154,25 @@ class ProbabilisticModel(Interface):
     ) -> list[npt.NDArray]:
         """
         :param event_groups: Events over some of the variables of this model each.
+        :return: The log-likelihood of every event of every group under the marginal of
+            this model over the variables of its group, one array per group.
+        :raises VariableNotInDistributionError: If a group names a variable this model
+            is not over.
+        """
+        for group in event_groups:
+            for variable in group.variables:
+                if variable not in self.variables:
+                    raise VariableNotInDistributionError(
+                        variable=variable, variables=list(self.variables)
+                    )
+        return self.log_likelihoods_under_marginals(event_groups=event_groups)
+
+    def log_likelihoods_under_marginals(
+        self, *, event_groups: Sequence[EventsOverVariables]
+    ) -> list[npt.NDArray]:
+        """
+        :param event_groups: Events over some of the variables of this model each,
+            every one of them a variable of this model.
         :return: The log-likelihood of every event of every group under the marginal of
             this model over the variables of its group, one array per group.
         """
