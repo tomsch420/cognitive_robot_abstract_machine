@@ -58,7 +58,11 @@ from krrood.probabilistic_models.distributions.distributions import (
 )
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
-from krrood.probabilistic_models.exceptions import IntractableError, ShapeMismatchError
+from krrood.probabilistic_models.exceptions import (
+    IntractableError,
+    ShapeMismatchError,
+    VariableNotInDistributionError,
+)
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit as RxCircuit,
     ProductUnit,
@@ -99,6 +103,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encod
     SymbolicEncoding,
 )
 from krrood.probabilistic_models.query_results import Truncation
+from krrood.probabilistic_models.probabilistic_model import EventsOverVariables
 from krrood.probabilistic_models.utils import MissingDict
 
 from ..circuit_building import uniform_layer_of, uniform_leaf
@@ -1086,6 +1091,92 @@ def test_marginal_of_one_variable(circuit_fixture, request, x):
         rx_circuit.marginal([x]).log_likelihood(events=grid),
         atol=1e-10,
     )
+
+
+def test_an_unknown_value_is_integrated_out_of_the_likelihood(any_circuit):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = np.asarray(layered.sample(50), dtype=float)
+    rows = samples.copy()
+    rows[:, 1:] = np.nan
+    np.testing.assert_allclose(
+        layered.log_likelihood(events=rows),
+        layered.marginal(variables[:1]).log_likelihood(events=samples[:, :1]),
+    )
+
+
+def test_marginal_log_likelihoods_are_the_likelihoods_of_the_marginal(any_circuit):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = np.asarray(layered.sample(50), dtype=float)
+    first, last = layered.marginal_log_likelihoods(
+        event_groups=[
+            EventsOverVariables(variables=variables[:1], events=samples[:, :1]),
+            EventsOverVariables(variables=variables[-1:], events=samples[:, -1:]),
+        ]
+    )
+    np.testing.assert_allclose(
+        first, layered.marginal(variables[:1]).log_likelihood(events=samples[:, :1])
+    )
+    np.testing.assert_allclose(
+        last, layered.marginal(variables[-1:]).log_likelihood(events=samples[:, -1:])
+    )
+
+
+def test_marginal_log_likelihoods_of_a_circuit_whose_parameters_track_gradients(
+    gaussian_circuit,
+):
+    torch = pytest.importorskip("torch")
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_circuit)
+    on_torch = layered.to_namespace(torch)
+    tracking = on_torch.copy_with_parameters(
+        parameters=[
+            parameter.detach().clone().requires_grad_(True)
+            for parameter in on_torch.parameters
+        ]
+    )
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = np.asarray(layered.sample(20), dtype=float)
+    groups = [EventsOverVariables(variables=variables[:1], events=samples[:, :1])]
+    np.testing.assert_allclose(
+        tracking.marginal_log_likelihoods(event_groups=groups)[0],
+        layered.marginal_log_likelihoods(event_groups=groups)[0],
+    )
+
+
+@pytest.mark.parametrize("representation", ["rustworkx", "layered"])
+def test_marginal_log_likelihoods_of_a_variable_the_model_lacks_raise(
+    gaussian_circuit, representation
+):
+    model = (
+        gaussian_circuit
+        if representation == "rustworkx"
+        else RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_circuit)
+    )
+    unknown = Continuous(name="not_in_the_model")
+    with pytest.raises(VariableNotInDistributionError):
+        model.marginal_log_likelihoods(
+            event_groups=[
+                EventsOverVariables(
+                    variables=[model.variables[0], unknown],
+                    events=np.zeros((3, 2)),
+                )
+            ]
+        )
+
+
+def test_a_marginal_leaves_the_circuit_it_is_taken_of_unchanged(any_circuit):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = layered.sample(50)
+    likelihoods = layered.log_likelihood(events=samples)
+    layered.marginal(variables[:1])
+    assert list(layered.variables) == variables
+    np.testing.assert_allclose(layered.log_likelihood(events=samples), likelihoods)
 
 
 def test_marginal_of_a_circuit_with_shared_leaves(shared_children_circuit, x):
