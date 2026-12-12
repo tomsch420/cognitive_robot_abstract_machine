@@ -39,23 +39,6 @@ tracks:
     wave: evaluation
 
 items:
-  - id: structure-campaign-skill-section
-    recommended_model: sonnet
-    title: Structure decisions in the campaign skill
-    track: applications
-    status: deferred
-    kind: feature
-    session: Claude Code session d6b09538-cc4a-4130-942d-f4ee75eecb26 (local)
-    branch: structure-campaign-skill-section
-    pull_request_number: 71
-    depends_on: []
-    notes: >-
-      Extend the RoboCasa "campaign when stuck" Claude skill (agreed 2026-12-03, not
-      written yet) with a first decision, numbers problem or structure problem, and the
-      outer loop: diagnose failed trials, propose a new step kind, ask the developer
-      before adding it, then rerun on the same saved starting state and compare success
-      rates.
-
   - id: tensorized-missing-values
     title: Missing values in tensorized circuits
     track: groundwork
