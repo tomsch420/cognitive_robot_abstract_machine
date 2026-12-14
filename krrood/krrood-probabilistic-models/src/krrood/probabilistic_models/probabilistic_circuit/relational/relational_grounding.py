@@ -237,9 +237,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             ``EXACT`` and the fitted partition of the undetermined statistics is not
             disjoint.
         """
-        self.circuit.condition_on_point_in_place(self.determined_statistics)
+        self.circuit.condition_on_point_in_place(point=self.determined_statistics)
         self.product_nodes_to_extend = self.circuit.lowest_product_nodes_over(
-            SortedSet(self.template.latent_variables)
+            variables=SortedSet(self.template.latent_variables)
         )
         if not self.undetermined_latents:
             self.single_instance()
@@ -255,7 +255,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         mounting nodes.
         """
         self.product_nodes_to_extend = self.circuit.remove_variables_in_place(
-            self.undetermined_latents, self.product_nodes_to_extend
+            variables=self.undetermined_latents, nodes=self.product_nodes_to_extend
         )
 
     # %% mounting the instances
@@ -269,7 +269,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         if not instances.conditioned_copies:
             return
         self.circuit.multiply_nodes_by_mixtures(
-            self.product_nodes_to_extend, instances, None
+            nodes=self.product_nodes_to_extend,
+            products=instances,
+            log_weights=None,
         )
 
     def sampled_mixture(self, *, mixture: InstanceMixture) -> None:
@@ -286,7 +288,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             for variable in self.undetermined_latents
         }
         self.circuit.multiply_nodes_by_mixtures(
-            self.product_nodes_to_extend, instances, mixture.log_weights
+            nodes=self.product_nodes_to_extend,
+            products=instances,
+            log_weights=mixture.log_weights,
         )
 
     def partition_mixture(self, *, mixture: PartitionMixture) -> None:
@@ -299,7 +303,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         instances = self.instances(statistics=self.instance_statistics(mixture=mixture))
         instances.components = mixture.branches
         self.circuit.multiply_nodes_by_mixtures(
-            self.product_nodes_to_extend, instances, mixture.log_weights
+            nodes=self.product_nodes_to_extend,
+            products=instances,
+            log_weights=mixture.log_weights,
         )
 
     def instance_statistics(
@@ -333,9 +339,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
                 continue
             conditioned_copies.append(
                 ConditionedCopies(
-                    part.circuit,
-                    variables,
-                    {
+                    circuit=part.circuit,
+                    variables=variables,
+                    renaming={
                         variable: self.template.variable_of_part(
                             variable=variable, part=part
                         )
@@ -343,7 +349,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
                     },
                 )
             )
-        return ProductsOfCopies(statistics, conditioned_copies)
+        return ProductsOfCopies(
+            points=statistics, conditioned_copies=conditioned_copies
+        )
 
     # %% weighing the instances
 
@@ -378,18 +386,20 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         :raises UndeterminedLatentsNotPartitionedError: If the regions of the branches
             are not pairwise disjoint.
         """
-        proposal = self.circuit.marginal(self.undetermined_latents)
+        proposal = self.circuit.marginal(variables=self.undetermined_latents)
         if proposal is None:
-            raise UndeterminedLatentsNotModeledError(list(self.undetermined_latents))
+            raise UndeterminedLatentsNotModeledError(
+                undetermined_latents=list(self.undetermined_latents)
+            )
         branch_regions = self._distinct_component_regions(proposal=proposal)
         if not self._undetermined_latents_partition_disjointly(
             branch_regions=branch_regions
         ):
             raise UndeterminedLatentsNotPartitionedError(
-                list(self.undetermined_latents)
+                undetermined_latents=list(self.undetermined_latents)
             )
         branches = [
-            proposal.truncated(region).distribution for region in branch_regions
+            proposal.truncated(event=region).distribution for region in branch_regions
         ]
 
         # each node's weights must be read off the class circuit before the
@@ -397,7 +407,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         log_weights = np.array(
             [
                 self._branch_log_probabilities(
-                    subcircuit=self.circuit.subcircuit_at(node),
+                    subcircuit=self.circuit.subcircuit_at(node=node),
                     undetermined_latents=self.undetermined_latents,
                     branch_regions=branch_regions,
                 )
@@ -428,12 +438,16 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             undetermined latents.
         """
         if self.monte_carlo_sample_count < 1:
-            raise InvalidMonteCarloSampleCountError(self.monte_carlo_sample_count)
-        source = self.circuit if node is None else self.circuit.subcircuit_at(node)
-        proposal = source.marginal(self.undetermined_latents)
+            raise InvalidMonteCarloSampleCountError(
+                sample_count=self.monte_carlo_sample_count
+            )
+        source = self.circuit if node is None else self.circuit.subcircuit_at(node=node)
+        proposal = source.marginal(variables=self.undetermined_latents)
         if proposal is None:
-            raise UndeterminedLatentsNotModeledError(list(self.undetermined_latents))
-        samples = proposal.sample(self.monte_carlo_sample_count)
+            raise UndeterminedLatentsNotModeledError(
+                undetermined_latents=list(self.undetermined_latents)
+            )
+        samples = proposal.sample(amount=self.monte_carlo_sample_count)
         index_of_variable = proposal.variable_to_index_map
         unique_rows = {tuple(row) for row in samples.tolist()}
         return [
@@ -453,8 +467,8 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         :return: The log-likelihood of every assignment under the subcircuit of the
             node.
         """
-        subcircuit = self.circuit.subcircuit_at(node)
-        subcircuit.marginal_in_place(self.undetermined_latents)
+        subcircuit = self.circuit.subcircuit_at(node=node)
+        subcircuit.marginal_in_place(variables=self.undetermined_latents)
         index_of_variable = subcircuit.variable_to_index_map
         events = np.full((len(latent_assignments), len(index_of_variable)), np.nan)
         for row, assignment in enumerate(latent_assignments):
@@ -503,10 +517,10 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         :param branch_regions: The support of every branch.
         :return: The log-probability of every branch under the subcircuit.
         """
-        subcircuit.marginal_in_place(undetermined_latents)
+        subcircuit.marginal_in_place(variables=undetermined_latents)
         with np.errstate(divide="ignore"):
             return [
-                float(np.log(subcircuit.probability(region)))
+                float(np.log(subcircuit.probability(event=region)))
                 for region in branch_regions
             ]
 
@@ -554,7 +568,11 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         """
         values = {}
         for variable in undetermined_latents:
-            mode = branch.marginal([variable]).log_mode(check_determinism=False).event
+            mode = (
+                branch.marginal(variables=[variable])
+                .log_mode(check_determinism=False)
+                .event
+            )
             region = mode.simple_sets[0][variable]
 
             values[variable] = (

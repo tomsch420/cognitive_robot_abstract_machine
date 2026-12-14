@@ -776,14 +776,14 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return: The resulting model, or ``None`` if any step leaves no solution.
         """
         conditioned = model.conditional(
-            self.conditioning_assignments_from_literal_values
+            point=self.conditioning_assignments_from_literal_values
         ).distribution
         if conditioned is None:
             return None
 
         if self.truncation_assignments_from_where_conditions:
             truncated = conditioned.truncated(
-                self.truncation_assignments_from_where_conditions
+                event=self.truncation_assignments_from_where_conditions
             ).distribution
         else:
             truncated = conditioned
@@ -863,7 +863,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
             return model
         truncated = model
         for event in self._merged_truncation_events(events=events):
-            truncated = truncated.truncated(event, singleton_allowed=True).distribution
+            truncated = truncated.truncated(
+                event=event, singleton_allowed=True
+            ).distribution
             if truncated is None:
                 return None
         return truncated

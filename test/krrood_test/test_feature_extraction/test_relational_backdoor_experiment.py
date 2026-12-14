@@ -104,7 +104,7 @@ def test_grounding_a_fully_observed_query_yields_one_connected_circuit(
     )
     query.resolve()
 
-    grounded = confounded_model.ground(query)
+    grounded = confounded_model.ground(query=query)
 
     assert grounded.is_valid()
     names = {v.name for v in grounded.variables}
@@ -134,7 +134,7 @@ def test_grounding_an_underspecified_query_yields_one_connected_circuit(
     query.resolve()
 
     np.random.seed(0)
-    grounded = confounded_model.ground(query)
+    grounded = confounded_model.ground(query=query)
 
     assert grounded.is_valid()
     names = {v.name for v in grounded.variables}

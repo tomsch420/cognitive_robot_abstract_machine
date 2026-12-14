@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from krrood.random_events.variable import Variable
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CircuitNotFittedError(ProbabilisticModelException):
     """
     Raised when a RelationalProbabilisticCircuit is grounded before it has been fitted.
@@ -32,7 +32,7 @@ class CircuitNotFittedError(ProbabilisticModelException):
         return "Call `fit` with training instances before calling `ground`."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ClassCircuitGroundingFailedError(ProbabilisticModelException):
     """
     Raised when conditioning the class circuit on aggregation statistics leaves it with
@@ -40,7 +40,9 @@ class ClassCircuitGroundingFailedError(ProbabilisticModelException):
     """
 
     class_: type
-    """The domain class whose class circuit failed to ground."""
+    """
+    The domain class whose class circuit failed to ground.
+    """
 
     def error_message(self) -> str:
         return (
@@ -55,7 +57,7 @@ class ClassCircuitGroundingFailedError(ProbabilisticModelException):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MixedCircuitTypesError(ProbabilisticModelException):
     """
     Raised when the template of a collection relation is fitted in another circuit type
@@ -96,7 +98,7 @@ class MixedCircuitTypesError(ProbabilisticModelException):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnknownExchangeablePartsError(ProbabilisticModelException):
     """
     Raised when learning methods are given for parts that are not exchangeable parts of
@@ -126,7 +128,7 @@ class UnknownExchangeablePartsError(ProbabilisticModelException):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NotAnAttributeAccessError(ProbabilisticModelException):
     """
     Raised when a part learning method is keyed by something other than an attribute
@@ -148,7 +150,7 @@ class NotAnAttributeAccessError(ProbabilisticModelException):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MissingPartLearningMethodError(ProbabilisticModelException):
     """
     Raised when an exchangeable part has no learning method and there is no default.
@@ -190,7 +192,7 @@ class InvalidMonteCarloSampleCountError(ProbabilisticModelException):
         return "Set `monte_carlo_sample_count` to a positive integer."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UndeterminedLatentsNotModeledError(ProbabilisticModelException):
     """
     Raised when the conditioned class circuit does not model the undetermined
@@ -216,7 +218,7 @@ class UndeterminedLatentsNotModeledError(ProbabilisticModelException):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UndeterminedLatentsNotPartitionedError(ProbabilisticModelException):
     """
     Raised when the undetermined latents' marginal support -- grouped by the fitted
@@ -250,7 +252,7 @@ class UndeterminedLatentsNotPartitionedError(ProbabilisticModelException):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class VariableNotFoundError(ProbabilisticModelException):
     """
     Raised when a dotted access path does not match any variable in a grounded circuit.
@@ -279,7 +281,7 @@ class VariableNotFoundError(ProbabilisticModelException):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AmbiguousVariablePathError(ProbabilisticModelException):
     """
     Raised when a dotted access path matches more than one variable in a grounded
@@ -304,7 +306,7 @@ class AmbiguousVariablePathError(ProbabilisticModelException):
         return "Use a longer, more specific suffix of the variable's full name."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NoCommonSuperclassError(ProbabilisticModelException):
     """
     Raised when the instances a relational circuit is fitted on share no superclass but
@@ -326,7 +328,7 @@ class NoCommonSuperclassError(ProbabilisticModelException):
         return "Fit on instances of one class, or pass the class to `fit`."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InstanceNotOfClassError(ProbabilisticModelException):
     """
     Raised when a relational circuit is fitted for a class on an instance of another
