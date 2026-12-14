@@ -1,13 +1,13 @@
 ## random-events-groundwork (plan structural-trial-campaigns), tomsch420#83 (draft), upstream cram2#1204 (draft)
 
-Plan:
-- Cut Set lookups, type[X] variables, ValueType python type, Bounds normalize, concrete_subclasses dedup from #76's final tree onto main.
+Plan (developer, 2026-12-14: fix the bindings' bugs and design problems in this PR, test on neem-4 with many workers):
+- Bugs: float bounds, hash-collided set elements, SimpleEvent.variable_map setter, to_string ownership, pointer-based event hashes, Python simple-set difference_with.
+- Design: set elements carry the number of all elements (no hashes), type-checked casts, value hashes on the C++ classes, BorderType in the constructor, std::string by value, no dead contains(ElementaryVariant), wrappers wrap C++ results instead of rebuilding them, comments say what the code does.
+- Tests first (Python and C++ gtest); full krrood + probabilistic-models suites on neem-4 (tom-structural-trial-campaigns, 64 workers) against a main baseline.
 
 Done:
-- Cut at 7ef4927934 (identical to #76); review fixes at 020b135666: Set.cpp_set_elements replaces positions_of_elements, from_iterable with None, is_variable_type only type[class]. 143 passed locally; each new test fails without its change. pre-commit clean.
-- Fork draft #83 and upstream draft cram2#1204 (new-feature) opened, descriptions list the departures from #76.
+- Cut at 7ef4927934 (identical to #76); review fixes at 020b135666. Fork #83 and cram2#1204 drafts open.
 
 Next:
-- Developer: port the review fixes into #76 (or accept the stack tip differing)?
-- Developer: keep Bounds.normalize/denormalize (used only by tests)? Abstract X in a type[X] domain?
-- relation-and-entity-features stacks on this branch.
+- Implement the bindings plan; neem-4 runs; update both PR descriptions (now beyond a cut of #76).
+- Developer: port the fixes into #76? Keep Bounds.normalize/denormalize? Abstract X in type[X]?
