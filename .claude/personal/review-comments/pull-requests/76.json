@@ -1,6 +1,6 @@
 {
   "number": 76,
-  "read_at": "2026-12-12T00:54:06.804298Z",
+  "read_at": "2026-12-14T19:07:57.637579Z",
   "threads": {
     "4837624993": {
       "id": "PRRT_kwDOQhJLGM7BERoC",
@@ -511,7 +511,7 @@
       "isResolved": true,
       "isOutdated": false,
       "path": "krrood/krrood-probabilistic-models/src/krrood/probabilistic_models/probabilistic_circuit/relational/exceptions.py",
-      "line": 427,
+      "line": 429,
       "comments": [
         {
           "databaseId": 4852201648,
