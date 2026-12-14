@@ -629,19 +629,6 @@ class StructureDistribution:
         """
         return list(self.circuit.variables)
 
-    @cached_property
-    def values_of_hashes(self) -> dict[Symbolic, dict[float, Any]]:
-        """
-        The value of every hash :attr:`circuit` gives a variable, keyed by the variable.
-        """
-        return {
-            variable: {
-                float(hash(element.element)): element.element
-                for element in variable.domain.simple_sets
-            }
-            for variable in self.variables
-        }
-
     def weighed_structure(
         self, *, values: Mapping[Variable, Any], log_weight: float = 0.0
     ) -> WeighedStructure:
@@ -670,14 +657,14 @@ class StructureDistribution:
         :return: Every structure drawn at least once, with how often.
         """
         drawn = Counter(
-            tuple(float(value) for value in sample)
-            for sample in self.circuit.sample(number_of_samples)
+            tuple(int(value) for value in sample)
+            for sample in self.circuit.sample(amount=number_of_samples)
         )
         result = []
         for sample, number_of_draws in drawn.items():
             structure = self.weighed_structure(
                 values={
-                    variable: self.values_of_hashes[variable][value]
+                    variable: variable.domain.all_elements[value]
                     for variable, value in zip(self.variables, sample)
                 }
             )
@@ -1070,8 +1057,8 @@ class StructureGrounding:
             SymbolicLayer.from_distributions(
                 variable_index=index,
                 distributions=[
-                    SymbolicDistribution(
-                        variable=variable, probabilities={hash(value): 1.0}
+                    SymbolicDistribution.from_probabilities_of_elements(
+                        variable=variable, probabilities={value: 1.0}
                     )
                     for value in node_of_value[index]
                 ],
