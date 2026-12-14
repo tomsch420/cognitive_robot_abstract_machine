@@ -949,7 +949,7 @@ class StructureGrounding:
             raise NoPossibleStructureError(query=query)
         distribution = StructureDistribution(
             circuit=truncation.distribution.marginal(
-                self.relational_circuit.position_variables
+                variables=self.relational_circuit.position_variables
             ),
             alternatives=alternatives,
         )
@@ -1123,7 +1123,9 @@ class StructureGrounding:
             raise StructureParameterModelsMissingError(query=structure.query)
         model = self.parameter_models.parameter_model(structure_query=structure.query)
         # The model fills the variables it misses into the event it is given.
-        probability = model.probability(event=copy.deepcopy(structure.parameter_condition))
+        probability = model.probability(
+            event=copy.deepcopy(structure.parameter_condition)
+        )
         if probability <= 0.0:
             return -np.inf
         return float(np.log(probability))

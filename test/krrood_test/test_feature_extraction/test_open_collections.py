@@ -261,4 +261,4 @@ def test_grounding_an_open_relation_into_one_circuit_raises(menu_circuit):
     query = a(Menu)()
     query.resolve()
     with pytest.raises(OpenRelationNotGroundableError):
-        menu_circuit.ground(query)
+        menu_circuit.ground(query=query)

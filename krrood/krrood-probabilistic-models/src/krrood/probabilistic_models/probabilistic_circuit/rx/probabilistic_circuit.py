@@ -1922,7 +1922,9 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
                     if log_likelihoods[subcircuit.index] > -np.inf
                 )
         result = self.empty_copy()
-        result.add_from_subgraph(self.graph.subgraph(list(indices_of_possible_units)))
+        result.add_from_subgraph(
+            subgraph=self.graph.subgraph(list(indices_of_possible_units))
+        )
         result.condition_on_point_in_place(point=point)
         return result.restrict_to_variables_in_place(variables=variables)
 

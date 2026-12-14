@@ -181,7 +181,7 @@ def uniform_and_dirac_delta(x) -> ProbabilisticCircuit:
 
 def test_conditioning_on_no_value_leaves_the_circuit_as_it_is(uniform_and_dirac_delta):
     root = uniform_and_dirac_delta.root
-    conditioning = uniform_and_dirac_delta.log_conditional_in_place({})
+    conditioning = uniform_and_dirac_delta.log_conditional_in_place(point={})
     assert conditioning.log_likelihood == 0.0
     assert conditioning.distribution is uniform_and_dirac_delta
     assert uniform_and_dirac_delta.root is root
@@ -390,7 +390,9 @@ def test_restricted_conditional_is_the_conditioned_marginal(
     )
     event = SimpleEvent.from_data({y: closed(0.0, 1.0)}).as_composite_set()
     assert list(restricted.variables) == [y]
-    assert restricted.probability(event=event) == pytest.approx(expected.probability(event=event))
+    assert restricted.probability(event=event) == pytest.approx(
+        expected.probability(event=event)
+    )
 
 
 def test_restricted_conditional_leaves_the_circuit_unchanged(

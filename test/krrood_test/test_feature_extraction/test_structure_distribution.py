@@ -73,7 +73,7 @@ def layered_menu_circuit(kitchen: Kitchen) -> RelationalProbabilisticCircuit:
     return RelationalProbabilisticCircuit(
         learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(method=JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=kitchen.menus(count=40, seed=0))
 

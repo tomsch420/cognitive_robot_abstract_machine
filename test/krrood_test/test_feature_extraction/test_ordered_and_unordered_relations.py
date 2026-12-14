@@ -202,7 +202,7 @@ def test_grounding_conditions_on_the_successions_of_the_query(menu_circuit):
             predecessor_class=Starter, successor_class=MainCourse
         )
     ]
-    samples = grounded.marginal([succession]).sample(50)
+    samples = grounded.marginal(variables=[succession]).sample(amount=50)
     assert set(samples[:, 0]) == {1}
 
 

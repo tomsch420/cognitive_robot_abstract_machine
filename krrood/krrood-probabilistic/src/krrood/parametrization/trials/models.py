@@ -77,7 +77,7 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
 
     learning_method: LearningMethod = field(
         default_factory=lambda: LayeredLearning(
-            JointProbabilityTree(minimum_samples_per_leaf=20), folds_layers=True
+            method=JointProbabilityTree(minimum_samples_per_leaf=20), folds_layers=True
         )
     )
     """
@@ -87,7 +87,7 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
 
     part_learning_methods: PartLearningMethods = field(
         default_factory=lambda: PartLearningMethods(
-            LayeredLearning(method=JointProbabilityTree(), folds_layers=True)
+            default=LayeredLearning(method=JointProbabilityTree(), folds_layers=True)
         )
     )
     """
