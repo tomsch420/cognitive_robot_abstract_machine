@@ -1,13 +1,12 @@
-## random-events-groundwork (plan structural-trial-campaigns), tomsch420#83 (draft), upstream cram2#1204 (draft, api-break)
+## random-events-groundwork (plan structural-trial-campaigns), tomsch420#83 (draft), upstream cram2#1204 (draft, api-break, bug-fix)
 
 Plan (developer, 2026-12-14): bindings repair + JPT/free-space fixes; drop Bounds.normalize/denormalize; symbolic values as positions (full fix); update #76 with all of it.
 
 Done:
-- Bounds removal (b4307f91dc), positions fix (924a34f5f8), follow-up (b7e7bc8e83: make_value reads foreign sets by element, tests/experiments pass positions).
-- neem-4 at b7e7: probabilistic models 2569 passed; experiments as main.
-- #76 merge prepared in worktree scratchpad/wt76 (branch structured-randomness-merge): main e0e98e011f + branch merged, keyword-only call fixes.
+- Branch at 21c9c3c9ba pushed: Bounds removal, positions fix, foreign-domain events read by element (make_value, SymbolicDistribution.uniform_over_values).
+- neem-4 at 21c9c3c9ba: krrood, probabilistic models, experiments only main's failures; speed: nothing slower.
+- #76 (structured-randomness) at da1c01ce02: main e0e98e011f + this branch merged, keyword-only calls fixed; all four suites only main's failures. Descriptions of #83, #1204, #76 updated.
 
 Next:
-- neem-4: branch krrood suite, #76 suites rerun; speed bench main vs branch (new symbolic workloads).
-- Push branch, push #76 merge to origin structured-randomness; update both PR descriptions (upstream-new.md draft) and #76's.
-- Developer: api-break discussion with code owners; abstract X in type[X] domain.
+- Code review of the commits after the cut (bindings, JPT, free space, positions).
+- Developer: api-break discussion with krrood/semDT code owners; abstract X in type[X] domain.
