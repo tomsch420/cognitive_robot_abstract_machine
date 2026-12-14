@@ -1,185 +1,157 @@
 schema_version: 1
 id: structural-trial-campaigns
 title: Trial campaigns that try plan structures
-description: >-
-  Structural uncertainty in the relational probabilistic circuits of krrood: decide the
-  structure of an object (which parts of which concrete subclass, how many, in which
-  order) before grounding it, for any class, and let trial campaigns draw a plan's
-  structure before its parameters. The work sits in fork #76, which is split into
-  stacked parts cut from its final tree; #77 (RAT-SPN) and #78 (experiments) build on it.
+description: 'Structural uncertainty in the relational probabilistic circuits of krrood: decide
+  the structure of an object (which parts of which concrete subclass, how many, in which order)
+  before grounding it, for any class, and let trial campaigns draw a plan''s structure before
+  its parameters. The work sits in fork #76, which is split into stacked parts cut from its
+  final tree; #77 (RAT-SPN) and #78 (experiments) build on it.'
 default_repository: tomsch420/cognitive_robot_abstract_machine
 tracking_issue: 65
-
 waves:
-  - id: split-of-76
-    name: The parts of #76
-    description: Fork #76 cut into reviewable pull requests, stacked by dependency.
-  - id: evaluation
-    name: Evaluation
-    description: Structure campaigns on realistic problems, with JPT and RAT-SPN circuits.
-
+- id: split-of-76
+  name: The parts of
+  description: Fork
+- id: evaluation
+  name: Evaluation
+  description: Structure campaigns on realistic problems, with JPT and RAT-SPN circuits.
 tracks:
-  - id: groundwork
-    name: Groundwork
-    wave: split-of-76
-    description: Independent of each other, each based on cram2 main.
-  - id: relational-structure
-    name: Structural uncertainty in relational circuits
-    wave: split-of-76
-    description: Generic krrood capability, for any class, not specific to trials.
-  - id: applications
-    name: Applications
-    wave: split-of-76
-    description: Trial campaigns and coraplex plans on top of the relational structure.
-  - id: rat-spn-circuits
-    name: RAT-SPN circuits in relational grounding
-    wave: evaluation
-  - id: benchmarks
-    name: Realistic benchmarks
-    wave: evaluation
-
+- id: groundwork
+  name: Groundwork
+  wave: split-of-76
+  description: Independent of each other, each based on cram2 main.
+- id: relational-structure
+  name: Structural uncertainty in relational circuits
+  wave: split-of-76
+  description: Generic krrood capability, for any class, not specific to trials.
+- id: applications
+  name: Applications
+  wave: split-of-76
+  description: Trial campaigns and coraplex plans on top of the relational structure.
+- id: rat-spn-circuits
+  name: RAT-SPN circuits in relational grounding
+  wave: evaluation
+- id: benchmarks
+  name: Realistic benchmarks
+  wave: evaluation
 items:
-  - id: tensorized-missing-values
-    title: Missing values in tensorized circuits
-    track: groundwork
-    status: in progress
-    kind: feature
-    recommended_model: sonnet
-    branch: tensorized-missing-values
-    pull_request_number: 82
-    session: https://claude.ai/code/session_01T5nTYPjUZ26fyNcqxcGGxt
-    depends_on: []
-    notes: >-
-      Base cram2 main. From #76: NaN integrated out in tensorized input layers (base
-      continuous, discrete, binomial), encoded() keeping NaN, EventsOverVariables and
-      ProbabilisticModel.marginal_log_likelihoods with the layered override,
-      QueryCache.known_rows/record_known_rows so EM counts only known rows, layered
-      marginal by shallow copy. Tests in test_tensorized/. About 400 lines.
-
-  - id: random-events-groundwork
-    title: Random-events and ORM groundwork
-    track: groundwork
-    status: not started
-    kind: feature
-    recommended_model: sonnet
-    depends_on: []
-    notes: >-
-      Base cram2 main. From #76: Set (SetElement.from_index, positions_of_elements,
-      set_element_of, copying), Symbolic over the subclasses of type[X] in
-      variable_from_name_and_type, ORMatic ValueType columns answering their own python
-      type, krrood/bounds.py, concrete_subclasses in specificity ranking. Tests in
-      test_random_events/, test_ormatic/test_utils.py, test_bounds.py. About 300 lines.
-
-  - id: eql-unstated-fields
-    title: Unstated fields and ... in EQL patterns
-    track: groundwork
-    status: not started
-    kind: feature
-    recommended_model: opus
-    depends_on: []
-    notes: >-
-      Base cram2 main; api-break. From #76: UnstatedField, UnstatedFieldTreatment,
-      UnstatedFieldDrawing, ... in lists/sets (prefix, suffix, set patterns) and on
-      optional fields, generative backends drawing unstated fields, follows_optional_fields,
-      cycle detection, verbalization, RDR target_attribute_name, docs, KEEP_DEFAULTS
-      migrations in coraplex, semantic_digital_twin, experiments. Description states break
-      and migration as #76 does. About 2.5k lines.
-
-  - id: relation-and-entity-features
-    title: Features of relations, mixin parts and world entities
-    track: relational-structure
-    status: not started
-    kind: feature
-    recommended_model: opus
-    depends_on: [random-events-groundwork]
-    notes: >-
-      Stacks on random-events-groundwork; api-break (exchangeable_relation renamed to
-      collection_association). From #76: collection associations, mixin part fields,
-      type-valued features, one-part relations, mapped classes learned by mapping fields,
-      EntityFeatures/EntityCandidates, WorldEntityCandidates and
-      GripperStateConfigurationMapping in semantic_digital_twin, access-path value
-      caching. Feature tests and mimics in test/krrood_test. About 2k lines.
-
-  - id: relation-structure-learning
-    title: Learn the structure of relations
-    track: relational-structure
-    status: not started
-    kind: feature
-    recommended_model: opus
-    depends_on: [tensorized-missing-values, relation-and-entity-features]
-    notes: >-
-      Stacks on tensorized-missing-values and relation-and-entity-features. From #76:
-      successions of part classes of ordered relations (replacing the markov_chain tests),
-      nested ordered relations, the class circuit learning relation structure, layered
-      chain circuits, relational_probabilistic_circuit.py, rx circuit additions. Tests:
-      test_ordered_and_unordered_relations.py, test_relational_probabilistic_circuit.py,
-      test_relational_structure_learning.py. About 2k lines.
-
-  - id: relational-structure-queries
-    title: Query and draw relational structures
-    track: relational-structure
-    status: not started
-    kind: feature
-    recommended_model: opus
-    depends_on: [eql-unstated-fields, relation-structure-learning]
-    notes: >-
-      Stacks on eql-unstated-fields and relation-structure-learning; api-break. From #76:
-      structure_distribution, structure_conditions, open_structure_limits,
-      relational/exchangeable grounding, parameterizer and probabilistic_backend (drawing
-      structures, entity choice, grounding speed-ups), probabilistic-query docs, causal
-      test updates. Tests: test_structure_distribution.py, test_plan_steps.py,
-      test_open_collections.py, test_probabilistic_queries/, test_causal/. About 4k lines.
-
-  - id: structure-trial-campaigns
-    title: Structure trial campaigns
-    track: applications
-    status: not started
-    kind: feature
-    recommended_model: sonnet
-    depends_on: [relational-structure-queries]
-    notes: >-
-      Stacks on relational-structure-queries. From #76: trials/structure_campaigns.py,
-      trials/steps.py, trials/models.py, throwing-trial mimics, test_trials.py, the
-      trial-campaign-when-stuck skill and agent_skills.py, and the library side of the
-      robosuite primitive campaign. About 1.3k lines.
-
-  - id: learned-coraplex-plans
-    title: Learned coraplex plans
-    track: applications
-    status: not started
-    kind: feature
-    recommended_model: sonnet
-    depends_on: [relational-structure-queries]
-    notes: >-
-      Stacks on relational-structure-queries. From #76: test_learned_plans.py, coraplex
-      context_extensions.py and training_environment.py, test_transporting.py and the
-      test_underspecified_designator.py changes. Every concrete coraplex action drawable.
-      About 400 lines.
-
-  - id: rat-spn-integration
-    title: Fit the class and part circuits of a relational circuit as RAT-SPNs
-    track: rat-spn-circuits
-    status: in progress
-    kind: feature
-    recommended_model: sonnet
-    branch: rat-spn-integration
-    pull_request_number: 77
-    depends_on: [relational-structure-queries]
-    notes: >-
-      Fork #77, today based on structured-randomness (#76). Once
-      relational-structure-queries is cut, rebase onto its branch (or onto
-      structure-trial-campaigns if it needs TrialModel changes) and retarget the PR.
-
-  - id: structure-campaign-experiments
-    title: Structure campaigns on NAS-Bench-201 and robosuite primitives
-    track: benchmarks
-    status: in progress
-    kind: feature
-    recommended_model: sonnet
-    branch: structure-campaign-experiments
-    pull_request_number: 78
-    depends_on: [rat-spn-integration, structure-trial-campaigns]
-    notes: >-
-      Fork #78, stacked on #77. Benchmark data stays outside the repository; robosuite
-      and NAS-Bench-201 are optional extras of experiments. Retarget once its bases are
-      the split parts.
+- id: random-events-groundwork
+  title: Random-events and ORM groundwork
+  track: groundwork
+  status: in progress
+  kind: feature
+  recommended_model: sonnet
+  branch: random-events-groundwork
+  pull_request_number: 83
+  session: local Claude Code session a0d05171-95c1-4dea-8588-d934854e7458
+  depends_on: []
+  notes: 'Base cram2 main. From #76: Set (SetElement.from_index, positions_of_elements, set_element_of,
+    copying), Symbolic over the subclasses of type[X] in variable_from_name_and_type, ORMatic
+    ValueType columns answering their own python type, krrood/bounds.py, concrete_subclasses
+    in specificity ranking. Tests in test_random_events/, test_ormatic/test_utils.py, test_bounds.py.
+    About 300 lines.'
+- id: eql-unstated-fields
+  title: Unstated fields and ... in EQL patterns
+  track: groundwork
+  status: not started
+  kind: feature
+  recommended_model: opus
+  depends_on: []
+  notes: 'Base cram2 main; api-break. From #76: UnstatedField, UnstatedFieldTreatment, UnstatedFieldDrawing,
+    ... in lists/sets (prefix, suffix, set patterns) and on optional fields, generative backends
+    drawing unstated fields, follows_optional_fields, cycle detection, verbalization, RDR
+    target_attribute_name, docs, KEEP_DEFAULTS migrations in coraplex, semantic_digital_twin,
+    experiments. Description states break and migration as #76 does. About 2.5k lines.'
+- id: relation-and-entity-features
+  title: Features of relations, mixin parts and world entities
+  track: relational-structure
+  status: not started
+  kind: feature
+  recommended_model: opus
+  depends_on:
+  - random-events-groundwork
+  notes: 'Stacks on random-events-groundwork; api-break (exchangeable_relation renamed to
+    collection_association). From #76: collection associations, mixin part fields, type-valued
+    features, one-part relations, mapped classes learned by mapping fields, EntityFeatures/EntityCandidates,
+    WorldEntityCandidates and GripperStateConfigurationMapping in semantic_digital_twin, access-path
+    value caching. Feature tests and mimics in test/krrood_test. About 2k lines.'
+- id: relation-structure-learning
+  title: Learn the structure of relations
+  track: relational-structure
+  status: not started
+  kind: feature
+  recommended_model: opus
+  depends_on:
+  - relation-and-entity-features
+  notes: 'Stacks on tensorized-missing-values and relation-and-entity-features. From #76:
+    successions of part classes of ordered relations (replacing the markov_chain tests), nested
+    ordered relations, the class circuit learning relation structure, layered chain circuits,
+    relational_probabilistic_circuit.py, rx circuit additions. Tests: test_ordered_and_unordered_relations.py,
+    test_relational_probabilistic_circuit.py, test_relational_structure_learning.py. About
+    2k lines.'
+- id: relational-structure-queries
+  title: Query and draw relational structures
+  track: relational-structure
+  status: not started
+  kind: feature
+  recommended_model: opus
+  depends_on:
+  - eql-unstated-fields
+  - relation-structure-learning
+  notes: 'Stacks on eql-unstated-fields and relation-structure-learning; api-break. From #76:
+    structure_distribution, structure_conditions, open_structure_limits, relational/exchangeable
+    grounding, parameterizer and probabilistic_backend (drawing structures, entity choice,
+    grounding speed-ups), probabilistic-query docs, causal test updates. Tests: test_structure_distribution.py,
+    test_plan_steps.py, test_open_collections.py, test_probabilistic_queries/, test_causal/.
+    About 4k lines.'
+- id: structure-trial-campaigns
+  title: Structure trial campaigns
+  track: applications
+  status: not started
+  kind: feature
+  recommended_model: sonnet
+  depends_on:
+  - relational-structure-queries
+  notes: 'Stacks on relational-structure-queries. From #76: trials/structure_campaigns.py,
+    trials/steps.py, trials/models.py, throwing-trial mimics, test_trials.py, the trial-campaign-when-stuck
+    skill and agent_skills.py, and the library side of the robosuite primitive campaign. About
+    1.3k lines.'
+- id: learned-coraplex-plans
+  title: Learned coraplex plans
+  track: applications
+  status: not started
+  kind: feature
+  recommended_model: sonnet
+  depends_on:
+  - relational-structure-queries
+  notes: 'Stacks on relational-structure-queries. From #76: test_learned_plans.py, coraplex
+    context_extensions.py and training_environment.py, test_transporting.py and the test_underspecified_designator.py
+    changes. Every concrete coraplex action drawable. About 400 lines.'
+- id: rat-spn-integration
+  title: Fit the class and part circuits of a relational circuit as RAT-SPNs
+  track: rat-spn-circuits
+  status: in progress
+  kind: feature
+  recommended_model: sonnet
+  branch: rat-spn-integration
+  pull_request_number: 77
+  depends_on:
+  - relational-structure-queries
+  notes: 'Fork #77, today based on structured-randomness (#76). Once relational-structure-queries
+    is cut, rebase onto its branch (or onto structure-trial-campaigns if it needs TrialModel
+    changes) and retarget the PR.'
+- id: structure-campaign-experiments
+  title: Structure campaigns on NAS-Bench-201 and robosuite primitives
+  track: benchmarks
+  status: in progress
+  kind: feature
+  recommended_model: sonnet
+  branch: structure-campaign-experiments
+  pull_request_number: 78
+  depends_on:
+  - rat-spn-integration
+  - structure-trial-campaigns
+  notes: 'Fork #78, stacked on #77. Benchmark data stays outside the repository; robosuite
+    and NAS-Bench-201 are optional extras of experiments. Retarget once its bases are the
+    split parts.'
+landed_item_count: 1
