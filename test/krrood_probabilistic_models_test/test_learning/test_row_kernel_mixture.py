@@ -8,6 +8,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import SimpleEvent
 
 from krrood.probabilistic_models.distributions.binomial import BinomialDistribution
 from krrood.probabilistic_models.distributions.distributions import SymbolicDistribution
@@ -127,7 +129,7 @@ def test_a_symbol_kernel_keeps_most_probability_on_the_rows_symbol():
 
     assert isinstance(kernel, SymbolicDistribution)
     assert {
-        symbol: kernel.probabilities[hash(symbol)] for symbol in symbols
+        symbol: kernel.probabilities[symbol.element_index] for symbol in symbols
     } == pytest.approx(
         {
             symbol: (
@@ -145,3 +147,22 @@ def test_rows_of_every_variable_type_are_fitted(two_rows):
     rows = two_rows.assign(count=[1, 4], thrower=["Alice", "Bob"])
     circuit = RowKernelMixture().fit(rows)
     assert len(circuit.root.subcircuits) == len(rows)
+
+
+# %% variables that do not vary
+
+
+def test_a_variable_that_does_not_vary_lies_within_bounds_around_its_value():
+    """
+    Every row holds the same value of ``share``, so bounds around that value hold every
+    kernel whole.
+    """
+    rows = pd.DataFrame({"angle": [0.0, 10.0, 4.0], "share": [0.0, 0.0, 0.0]})
+    circuit = RowKernelMixture().fit(
+        data=rows, variables=infer_variables_from_dataframe(rows)
+    )
+    angle, share = sorted(circuit.variables, key=lambda variable: variable.name)
+    event = SimpleEvent.from_data(
+        {angle: closed(-100.0, 100.0), share: closed(-1.0, 1.0)}
+    ).as_composite_set()
+    assert circuit.probability(event=event) == pytest.approx(1.0)

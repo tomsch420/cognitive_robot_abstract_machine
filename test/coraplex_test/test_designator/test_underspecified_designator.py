@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 from typing_extensions import Callable, ClassVar, Dict, Iterator, List
 
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
 from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a, variable, variable_from
@@ -374,7 +375,7 @@ def test_underspecified_action_with_ellipsis(apartment_world_pr2_copy_with_conte
     extensions = with_grounding(extensions, query_backend=ProbabilisticBackend())
     action = a(NavigateAction)(
         planar_goal_pose=a(Pose2Dimensional.from_xy_yaw)(
-            x=..., y=..., yaw=0.0, reference_frame=robot.root
+            yaw=0.0, reference_frame=robot.root
         ),
     )
 
@@ -414,7 +415,9 @@ def test_underspecified_language(apartment_world_pr2_copy_with_context):
         ],
     )
     plans = list(
-        EntityQueryLanguageGenerativeBackend().evaluate(expression=plan_generator)
+        EntityQueryLanguageGenerativeBackend(
+            unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+        ).evaluate(expression=plan_generator)
     )
     assert len(plans) == len(list(target_locations._domain_)) * len(robot.all_arms)
 

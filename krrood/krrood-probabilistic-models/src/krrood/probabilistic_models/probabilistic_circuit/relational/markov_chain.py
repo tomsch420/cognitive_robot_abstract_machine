@@ -1,6 +1,6 @@
 """
-A relational, EQL-grounded template for hidden Markov models expressed as probabilistic
-circuits.
+Markov chains over the parts of ordered relations: a relational, EQL-grounded template
+for hidden Markov models expressed as probabilistic circuits.
 """
 
 from __future__ import annotations
@@ -85,7 +85,7 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         :param state: A state of the chain.
         :return: The probability that the chain starts in the state.
         """
-        return self.starting_distribution.probabilities[hash(state)]
+        return self.starting_distribution.probabilities[state]
 
     def _transition_probability(self, *, state: int, next_state: int) -> float:
         """
