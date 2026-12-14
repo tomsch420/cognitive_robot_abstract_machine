@@ -1,13 +1,12 @@
 ## random-events-groundwork (plan structural-trial-campaigns), tomsch420#83 (draft), upstream cram2#1204 (draft)
 
 Plan (developer, 2026-12-14: fix the bindings' bugs and design problems in this PR, test on neem-4 with many workers):
-- Bugs: float bounds, hash-collided set elements, SimpleEvent.variable_map setter, to_string ownership, pointer-based event hashes, Python simple-set difference_with.
-- Design: set elements carry the number of all elements (no hashes), type-checked casts, value hashes on the C++ classes, BorderType in the constructor, std::string by value, no dead contains(ElementaryVariant), wrappers wrap C++ results instead of rebuilding them, comments say what the code does.
-- Tests first (Python and C++ gtest); full krrood + probabilistic-models suites on neem-4 (tom-structural-trial-campaigns, 64 workers) against a main baseline.
+- Bindings repair committed at 36cc8caa59; neem-4 suites (krrood, probabilistic models, experiments, sdt, coraplex) on branch vs main.
 
 Done:
-- Cut at 7ef4927934 (identical to #76); review fixes at 020b135666. Fork #83 and cram2#1204 drafts open.
+- Cut 7ef4927934, review fixes 020b135666, bindings 36cc8caa59 (pushed). Local: 135 random-events tests, 34 C++ gtests (ASan/UBSan) pass; speed equal, simple_sets reads ~30% faster.
+- neem-4: trees /root/reg and /root/reg-main in tom-structural-trial-campaigns, runner /root/reg-suites.sh, logs /root/reg-logs/summary.txt.
 
 Next:
-- Implement the bindings plan; neem-4 runs; update both PR descriptions (now beyond a cut of #76).
-- Developer: port the fixes into #76? Keep Bounds.normalize/denormalize? Abstract X in type[X]?
+- Compare suite failures with the baseline; fix regressions; update both PR descriptions (draft /tmp scratch body-head.md), add api-break upstream.
+- Developer: port to #76? Bounds.normalize/denormalize? Abstract X in type[X]? Set.hash_map collisions in probabilistic models.
