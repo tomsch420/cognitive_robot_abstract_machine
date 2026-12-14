@@ -631,7 +631,7 @@ class RelationalGrounding:
                 raise OpenRelationNotGroundableError(relation_name=relation_name)
         stated_structure = self.stated_structure_of_query(circuit=circuit, query=query)
         if stated_structure:
-            circuit.condition_on_point_in_place(stated_structure)
+            circuit.condition_on_point_in_place(point=stated_structure)
         for (
             exchangeable_part_name,
             template,

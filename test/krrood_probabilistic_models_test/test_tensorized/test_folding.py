@@ -351,7 +351,7 @@ def test_a_learning_method_that_folds_gives_the_likelihoods_of_one_that_does_not
     data = pd.DataFrame(
         {"x": generator.normal(size=200), "y": generator.normal(size=200)}
     )
-    unfolded = LayeredLearning(JointProbabilityTree(minimum_samples_per_leaf=20)).fit(
+    unfolded = LayeredLearning(method=JointProbabilityTree(minimum_samples_per_leaf=20)).fit(
         data
     )
     folded = LayeredLearning(

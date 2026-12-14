@@ -887,7 +887,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 [point] = event.simple_sets
                 for variable_, value in point.items():
                     assignments[variable_] = (
-                        value.intersection_with(assignments[variable_])
+                        value.intersection_with(other=assignments[variable_])
                         if variable_ in assignments
                         else value
                     )

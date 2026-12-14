@@ -759,8 +759,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
     def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
         with self.parameters_moved_to_host():
             conditioned = self.root.log_conditional_of_point(
-                self.encoded_point(point),
-                StructuralQuery(self.variables),
+                point=self.encoded_point(point=point),
+                query=StructuralQuery(self.variables),
                 cache=QueryCache(),
             )
         return float(conditioned.log_probabilities[0])
@@ -779,7 +779,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             the circuit as it is.
         """
         if not point:
-            return LogConditioning(self, 0.0)
+            return LogConditioning(distribution=self, log_likelihood=0.0)
         with self.parameters_moved_to_host():
             query = StructuralQuery(variables=self.variables)
             conditioned = self.root.log_conditional_of_point(

@@ -1885,7 +1885,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
                     if variable in point
                 }
                 unit.result_of_current_query = (
-                    unit.distribution.log_conditional(leaf_point).log_likelihood
+                    unit.distribution.log_conditional(point=leaf_point).log_likelihood
                     if leaf_point
                     else 0.0
                 )
@@ -1923,8 +1923,8 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
                 )
         result = self.empty_copy()
         result.add_from_subgraph(self.graph.subgraph(list(indices_of_possible_units)))
-        result.condition_on_point_in_place(point)
-        return result.restrict_to_variables_in_place(variables)
+        result.condition_on_point_in_place(point=point)
+        return result.restrict_to_variables_in_place(variables=variables)
 
     # %% operations on nodes
 
@@ -2743,11 +2743,11 @@ class UnivariateLeaf(LeafUnit):
         constrains.
         """
         self.adopt_truncation(
-            self.distribution.log_truncated(
-                SimpleEvent.from_data(
+            truncation=self.distribution.log_truncated(
+                event=SimpleEvent.from_data(
                     {self.variable: event[self.variable]}
                 ).as_composite_set(),
-                singleton_allowed,
+                singleton_allowed=singleton_allowed,
             )
         )
 

@@ -63,7 +63,7 @@ def tensorized_learning_method() -> LayeredLearning:
     :return: A fresh method that fits a tensorized circuit, one for every circuit, since
         fitting keeps the fitted tree in the method.
     """
-    return LayeredLearning(JointProbabilityTree(minimum_samples_per_leaf=0.2))
+    return LayeredLearning(method=JointProbabilityTree(minimum_samples_per_leaf=0.2))
 
 
 def backend_learned_from(

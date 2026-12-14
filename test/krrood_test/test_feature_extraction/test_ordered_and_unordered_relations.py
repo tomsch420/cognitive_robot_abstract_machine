@@ -112,7 +112,7 @@ def test_the_last_position_is_always_empty(menu_circuit, courses_template):
         {last: last.make_value(value=[EmptyPosition.PAST_THE_LAST_PART])}
     ).as_composite_set()
     assert menu_circuit.class_probabilistic_circuit.probability(
-        empty.fill_missing_variables_pure(
+        event=empty.fill_missing_variables_pure(
             variables=menu_circuit.class_probabilistic_circuit.variables
         )
     ) == pytest.approx(1.0)
@@ -180,7 +180,7 @@ def test_an_ordered_relation_grounds_a_template_per_part(menu_circuit):
     )
     query.resolve()
     np.random.seed(0)
-    grounded = menu_circuit.ground(query)
+    grounded = menu_circuit.ground(query=query)
     names = {variable.name for variable in grounded.variables}
     assert grounded.is_valid()
     assert {
@@ -195,7 +195,7 @@ def test_grounding_conditions_on_the_successions_of_the_query(menu_circuit):
     query = a(Menu)(courses=[a(Starter)(), a(MainCourse)()])
     query.resolve()
     np.random.seed(0)
-    grounded = menu_circuit.ground(query)
+    grounded = menu_circuit.ground(query=query)
     variable_of_name = {variable.name: variable for variable in grounded.variables}
     succession = variable_of_name[
         relation.transition_count_name(
@@ -211,7 +211,7 @@ def test_grounding_conditions_on_the_positions_of_the_query(menu_circuit):
     query = a(Menu)(courses=[a(part_class)() for part_class in courses])
     query.resolve()
     np.random.seed(0)
-    grounded = menu_circuit.ground(query)
+    grounded = menu_circuit.ground(query=query)
     cheap = a(Menu)(courses=[a(MainCourse)()])
     cheap.where(cheap.price < 20.5)
     cheap_event = UnderspecifiedParameters(
@@ -222,11 +222,11 @@ def test_grounding_conditions_on_the_positions_of_the_query(menu_circuit):
         structure={"courses": courses}
     )
     expected = class_circuit.probability(
-        structure
+        event=structure
         & cheap_event.fill_missing_variables_pure(variables=class_circuit.variables)
-    ) / class_circuit.probability(structure)
+    ) / class_circuit.probability(event=structure)
     assert grounded.probability(
-        cheap_event.fill_missing_variables_pure(variables=grounded.variables)
+        event=cheap_event.fill_missing_variables_pure(variables=grounded.variables)
     ) == pytest.approx(expected)
 
 
@@ -252,7 +252,7 @@ def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
     )
     query.resolve()
     np.random.seed(0)
-    grounded = circuit.ground(query)
+    grounded = circuit.ground(query=query)
     names = {variable.name for variable in grounded.variables}
     assert grounded.is_valid()
     assert {

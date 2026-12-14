@@ -932,9 +932,9 @@ def test_throws_that_wind_up_succeed_more_often(model_with_steps):
         return float(
             np.exp(
                 circuit.log_conditional(
-                    {wind_up_count: count, succeeded: True}
+                    point={wind_up_count: count, succeeded: True}
                 ).log_likelihood
-                - circuit.log_conditional({wind_up_count: count}).log_likelihood
+                - circuit.log_conditional(point={wind_up_count: count}).log_likelihood
             )
         )
 

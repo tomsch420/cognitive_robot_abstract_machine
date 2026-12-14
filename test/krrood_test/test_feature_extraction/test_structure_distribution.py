@@ -71,9 +71,9 @@ def menu_circuit(kitchen: Kitchen) -> RelationalProbabilisticCircuit:
 @pytest.fixture
 def layered_menu_circuit(kitchen: Kitchen) -> RelationalProbabilisticCircuit:
     return RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=kitchen.menus(count=40, seed=0))
 
@@ -639,14 +639,14 @@ def test_the_circuit_conditions_the_structures_on_a_part(menu_circuit):
     structures = StructureGrounding(relational_circuit=menu_circuit).ground(
         query=one_or_two_courses()
     )
-    first_course = structures.circuit.get_variable_by_name("Menu.courses[0]")
+    first_course = structures.circuit.get_variable_by_name(name="Menu.courses[0]")
     starter_first = (
         SimpleEvent.from_data({first_course: first_course.make_value(value=[Starter])})
         .as_composite_set()
         .fill_missing_variables_pure(variables=structures.circuit.variables)
     )
     conditioned = StructureDistribution(
-        circuit=structures.circuit.log_truncated(starter_first).distribution,
+        circuit=structures.circuit.log_truncated(event=starter_first).distribution,
         alternatives=structures.alternatives,
     )
     assert probabilities_of_courses(conditioned) == pytest.approx(

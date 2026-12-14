@@ -77,7 +77,7 @@ class ClassCircuitStructures:
             events = [event & condition for event in events]
         result = np.array(
             [
-                self.circuit.class_probabilistic_circuit.probability(event)
+                self.circuit.class_probabilistic_circuit.probability(event=event)
                 for event in events
             ]
         )

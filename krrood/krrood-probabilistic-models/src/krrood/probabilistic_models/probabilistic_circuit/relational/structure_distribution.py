@@ -704,7 +704,7 @@ class StructureDistribution:
             log_probabilities = np.log(
                 [
                     self.circuit.probability(
-                        SimpleEvent.from_data(
+                        event=SimpleEvent.from_data(
                             {
                                 variable: variable.make_value(value=[value])
                                 for variable, value in zip(self.variables, values)
@@ -944,7 +944,7 @@ class StructureGrounding:
                 for alternative, structure_event in zip(alternatives, structure_events)
             ),
         )
-        truncation = self.class_circuit.log_truncated(event)
+        truncation = self.class_circuit.log_truncated(event=event)
         if truncation.log_probability == -np.inf:
             raise NoPossibleStructureError(query=query)
         distribution = StructureDistribution(
@@ -1123,7 +1123,7 @@ class StructureGrounding:
             raise StructureParameterModelsMissingError(query=structure.query)
         model = self.parameter_models.parameter_model(structure_query=structure.query)
         # The model fills the variables it misses into the event it is given.
-        probability = model.probability(copy.deepcopy(structure.parameter_condition))
+        probability = model.probability(event=copy.deepcopy(structure.parameter_condition))
         if probability <= 0.0:
             return -np.inf
         return float(np.log(probability))

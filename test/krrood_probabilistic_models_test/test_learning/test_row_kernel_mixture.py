@@ -165,4 +165,4 @@ def test_a_variable_that_does_not_vary_lies_within_bounds_around_its_value():
     event = SimpleEvent.from_data(
         {angle: closed(-100.0, 100.0), share: closed(-1.0, 1.0)}
     ).as_composite_set()
-    assert circuit.probability(event) == pytest.approx(1.0)
+    assert circuit.probability(event=event) == pytest.approx(1.0)
