@@ -1066,11 +1066,11 @@ class StructureGrounding:
             for index, variable in enumerate(variables)
         ]
         products = ProductLayer.from_edges(
-            leaves,
-            InnerLayerEdges(
-                np.repeat(np.arange(len(keys)), len(variables)),
-                np.tile(np.arange(len(variables)), len(keys)),
-                np.array(
+            child_layers=leaves,
+            edges=InnerLayerEdges(
+                nodes=np.repeat(np.arange(len(keys)), len(variables)),
+                child_layer_indices=np.tile(np.arange(len(variables)), len(keys)),
+                child_nodes=np.array(
                     [
                         node_of_value[index][value]
                         for key in keys
@@ -1078,16 +1078,18 @@ class StructureGrounding:
                     ]
                 ),
             ),
-            len(keys),
+            number_of_nodes=len(keys),
         )
         root = SumLayer.from_entries(
-            [products],
-            SparseEntries(
-                log_weights, np.zeros(len(keys), dtype=np.int64), np.arange(len(keys))
+            child_layers=[products],
+            log_weights=SparseEntries(
+                data=log_weights,
+                rows=np.zeros(len(keys), dtype=np.int64),
+                columns=np.arange(len(keys)),
             ),
-            1,
+            number_of_nodes=1,
         )
-        return LayeredProbabilisticCircuit(variables, root)
+        return LayeredProbabilisticCircuit(variables=variables, root=root)
 
     @staticmethod
     def alternatives(*, query: Match | OR) -> list[Match]:
