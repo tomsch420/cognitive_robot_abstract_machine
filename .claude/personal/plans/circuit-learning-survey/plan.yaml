@@ -1,11 +1,12 @@
 schema_version: 1
 id: circuit-learning-survey
 title: Survey of probabilistic circuit learning methods
-description: >
-  Complete the set of circuit learning methods with the published families the
-  circuit-learning-methods plan left out, then measure every method in
-  probabilistic_model on the shared circuit-learning benchmark under one protocol, producing
-  the tables and figures of a survey paper.
+description: 'Complete the set of circuit learning methods with the published families the
+  circuit-learning-methods plan left out, then measure every method in probabilistic_model
+  on the shared circuit-learning benchmark under one protocol, producing the tables and figures
+  of a survey paper.
+
+  '
 default_repository: tomsch420/cognitive_robot_abstract_machine
 waves:
 - id: completion
@@ -28,20 +29,6 @@ tracks:
   name: Results
   wave: evaluation
 items:
-- id: random-probabilistic-circuits
-  difficulty: routine
-  title: Random probabilistic circuits (XPC)
-  track: structure-learning
-  branch: random-probabilistic-circuits
-  pull_request_number: 85
-  session: local Claude Code session c763e1bf-e60a-4838-acdd-1e5f80d99e9c
-  depends_on: []
-  status: in progress
-  kind: feature
-  notes: >
-    Di Mauro et al., UAI 2021: smooth and decomposable circuits of random structure, optionally
-    deterministic or structured decomposable; DeeProb-kit has a reference learner
-    (deeprob.spn.learning.xpc). Benchmark one XPC and an ensemble of XPCs.
 - id: circuit-ensembles
   difficulty: design
   title: Ensembles of learned circuits
@@ -49,10 +36,11 @@ items:
   depends_on: []
   status: not started
   kind: feature
-  notes: >
-    Bagging and boosting over any benchmark method, the ensemble being a sum unit over the
-    learned circuits; mixtures of XPCs and of cutset networks build on it. Report each ensemble
-    next to its single-circuit method.
+  notes: 'Bagging and boosting over any benchmark method, the ensemble being a sum unit over
+    the learned circuits; mixtures of XPCs and of cutset networks build on it. Report each
+    ensemble next to its single-circuit method.
+
+    '
 - id: soft-learn-sum-product-network
   difficulty: routine
   title: SoftLearn
@@ -60,9 +48,10 @@ items:
   depends_on: []
   status: not started
   kind: feature
-  notes: >
-    SoftLearn (Int. J. Approximate Reasoning, 2025): LearnSPN with soft instead of hard
+  notes: 'SoftLearn (Int. J. Approximate Reasoning, 2025): LearnSPN with soft instead of hard
     clustering of rows. Extends the landed LearnSPN learner rather than copying it.
+
+    '
 - id: mixed-sum-product-network
   difficulty: intricate
   title: Mixed sum-product networks with the RDC
@@ -70,10 +59,11 @@ items:
   depends_on: []
   status: not started
   kind: feature
-  notes: >
-    Molina et al. 2018 (MSPN): LearnSPN for mixed continuous and discrete data, splitting
+  notes: 'Molina et al. 2018 (MSPN): LearnSPN for mixed continuous and discrete data, splitting
     variables by the randomized dependence coefficient and fitting piecewise polynomial leaves.
-    The benchmark's mixed datasets (diamonds, allstate, taxi, kdd cup 99) are its use case.
+    The benchmark''s mixed datasets (diamonds, allstate, taxi, kdd cup 99) are its use case.
+
+    '
 - id: id-spn
   difficulty: design
   title: ID-SPN
@@ -81,10 +71,11 @@ items:
   depends_on: []
   status: not started
   kind: feature
-  notes: >
-    Rooshenas and Lowd 2014. Left out by circuit-learning-methods because its Markov network
-    leaves have no layer; decide first whether tractable Markov network leaves can be compiled
-    into circuit layers (e.g. as arithmetic circuits), and defer the item if not.
+  notes: 'Rooshenas and Lowd 2014. Left out by circuit-learning-methods because its Markov
+    network leaves have no layer; decide first whether tractable Markov network leaves can
+    be compiled into circuit layers (e.g. as arithmetic circuits), and defer the item if not.
+
+    '
 - id: learn-psdd
   difficulty: intricate
   title: LearnPSDD
@@ -92,21 +83,24 @@ items:
   depends_on: []
   status: not started
   kind: feature
-  notes: >
-    Liang, Bekker and Van den Broeck 2017: deterministic, structured-decomposable circuits grown
-    by split and clone operations over a vtree. Shares the vtree and Chow-Liu tree of the landed
-    Strudel and hidden Chow-Liu tree learners.
+  notes: 'Liang, Bekker and Van den Broeck 2017: deterministic, structured-decomposable circuits
+    grown by split and clone operations over a vtree. Shares the vtree and Chow-Liu tree of
+    the landed Strudel and hidden Chow-Liu tree learners.
+
+    '
 - id: cutset-networks
   difficulty: intricate
   title: Cutset networks and their mixtures
   track: structure-learning
-  depends_on: [circuit-ensembles]
+  depends_on:
+  - circuit-ensembles
   status: not started
   kind: feature
-  notes: >
-    Rahman, Kothalkar and Gogate 2014: OR trees over conditioned variables with Chow-Liu tree
-    leaves, learned top down; mixtures by bagging or EM (Rahman and Gogate 2016). Builds on the
-    top-down structure learning and the Chow-Liu tree already in the package.
+  notes: 'Rahman, Kothalkar and Gogate 2014: OR trees over conditioned variables with Chow-Liu
+    tree leaves, learned top down; mixtures by bagging or EM (Rahman and Gogate 2016). Builds
+    on the top-down structure learning and the Chow-Liu tree already in the package.
+
+    '
 - id: concave-convex-procedure
   difficulty: design
   title: Parameter learning by the concave-convex procedure
@@ -114,10 +108,11 @@ items:
   depends_on: []
   status: not started
   kind: feature
-  notes: >
-    Zhao, Poupart and Gordon 2016. Check first whether its update coincides with the existing
-    expectation maximization on the layered circuits; if it does, record that in the survey
-    and defer the item instead of adding a duplicate learner.
+  notes: 'Zhao, Poupart and Gordon 2016. Check first whether its update coincides with the
+    existing expectation maximization on the layered circuits; if it does, record that in
+    the survey and defer the item instead of adding a duplicate learner.
+
+    '
 - id: bayesian-sum-product-network
   difficulty: intricate
   title: Bayesian learning of sum-product networks
@@ -125,10 +120,11 @@ items:
   depends_on: []
   status: not started
   kind: feature
-  notes: >
-    Trapp et al., NeurIPS 2019: structure and parameters inferred jointly by Gibbs sampling over
-    a computational graph. Covers Bayesian parameter learning for the survey; no new dependency
-    without the developer's approval.
+  notes: 'Trapp et al., NeurIPS 2019: structure and parameters inferred jointly by Gibbs sampling
+    over a computational graph. Covers Bayesian parameter learning for the survey; no new
+    dependency without the developer''s approval.
+
+    '
 - id: sharpness-aware-learning
   difficulty: routine
   title: Sharpness-aware learning by the Hessian trace
@@ -136,10 +132,11 @@ items:
   depends_on: []
   status: not started
   kind: feature
-  notes: >
-    Tractable Sharpness-Aware Learning of Probabilistic Circuits (AAAI 2026, arXiv 2508.05537):
-    regularizes by the trace of the log-likelihood's Hessian, which circuits compute exactly.
+  notes: 'Tractable Sharpness-Aware Learning of Probabilistic Circuits (AAAI 2026, arXiv 2508.05537):
+    regularizes by the trace of the log-likelihood''s Hessian, which circuits compute exactly.
     Belongs next to data softening and entropy regularization in tractable_regularization.
+
+    '
 - id: survey-protocol
   difficulty: design
   title: One evaluation protocol for every method
@@ -147,11 +144,12 @@ items:
   depends_on: []
   status: not started
   kind: feature
-  notes: >
-    Seeds, hyperparameter search budget and validation-based selection shared by every method;
-    put the unbenched Gaussian mixture and StepMix learners on the benchmark, and add learning
-    from rows with missing values as an evaluation axis. Develop with small runs so later items
-    plug in.
+  notes: 'Seeds, hyperparameter search budget and validation-based selection shared by every
+    method; put the unbenched Gaussian mixture and StepMix learners on the benchmark, and
+    add learning from rows with missing values as an evaluation axis. Develop with small runs
+    so later items plug in.
+
+    '
 - id: survey-analysis
   difficulty: routine
   title: Survey tables and figures from the benchmark database
@@ -159,23 +157,34 @@ items:
   depends_on: []
   status: not started
   kind: feature
-  notes: >
-    From the benchmark database: per-dataset test log-likelihood with spread over seeds, mean
-    ranks with critical difference diagrams, training cost against likelihood, query speed and
-    the capability table. Output files the paper includes; the manuscript lives outside the
-    repository.
+  notes: 'From the benchmark database: per-dataset test log-likelihood with spread over seeds,
+    mean ranks with critical difference diagrams, training cost against likelihood, query
+    speed and the capability table. Output files the paper includes; the manuscript lives
+    outside the repository.
+
+    '
 - id: survey-full-run
   difficulty: intricate
   title: Full survey run on neem-4
   track: results
-  depends_on: [random-probabilistic-circuits, circuit-ensembles, soft-learn-sum-product-network,
-    mixed-sum-product-network, id-spn, learn-psdd, cutset-networks, concave-convex-procedure,
-    bayesian-sum-product-network, sharpness-aware-learning, survey-protocol, survey-analysis]
+  depends_on:
+  - circuit-ensembles
+  - soft-learn-sum-product-network
+  - mixed-sum-product-network
+  - id-spn
+  - learn-psdd
+  - cutset-networks
+  - concave-convex-procedure
+  - bayesian-sum-product-network
+  - sharpness-aware-learning
+  - survey-protocol
+  - survey-analysis
   status: not started
   kind: feature
-  notes: >
-    Every method on every dataset under the protocol, many workers on neem-4, results in the
-    benchmark database; fix what the run exposes and produce the paper's tables from
+  notes: 'Every method on every dataset under the protocol, many workers on neem-4, results
+    in the benchmark database; fix what the run exposes and produce the paper''s tables from
     survey-analysis. Deferred methods are left out and named in the survey.
 
+    '
 tracking_issue: 84
+landed_item_count: 1
