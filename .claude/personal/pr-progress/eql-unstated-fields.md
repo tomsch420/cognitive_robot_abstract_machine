@@ -1,17 +1,15 @@
-### eql-unstated-fields (fork PR tomsch420#86, plan structural-trial-campaigns)
+### eql-unstated-fields (fork PR tomsch420#86, upstream draft cram2#1220, plan structural-trial-campaigns)
 
 Plan
-- Cut from #76's tree merged with main (739a82b9b9 in scratch), files or hunks onto main
-- EQL core: UnstatedField(Treatment), UnstatedFieldDrawing, `...` in lists/sets/optional fields, cycle detection, exceptions; set patterns
-- Probabilistic: RandomVariableDrawing.can_draw, UnderspecifiedParameters.field_drawing
-- Verbalization, RDR target_attribute_name, docs; migrations (coraplex, sdt, experiments, tests)
-- Left out: _value_conversion_, _pattern_copy_, PositionedElements, value_of_drawn_part, MatchedEntity._match_, access path values, entity candidates, structures, parameter_condition
+- Cut from #76's tree merged with main, files or hunks onto main; later parts' pieces left out
+- Review the cut, fix what it finds; user reviews cram2#1220
 
 Done
-- Stack pass clean at main ce66c1e057; mode auto
-- Local WIP commit 840c30c7c9 on worktree branch worktree-validated-swinging-knuth (not pushed, untested): files and hunks taken, later parts' pieces removed (_value_conversion_, _pattern_copy_, PositionedElements, value_of_drawn_part, MatchedEntity._match_, PatternWithConditionsCopied, parameter_condition test, relational_grounding rename)
+- Pushed 18c9e8f3bd to origin eql-unstated-fields (worked on worktree branch; main checkout holds eql-unstated-fields)
+- Filled in: RelationalGrounding draws unstated fields with RandomVariableDrawing; remaining field=... migrations
+- Tests at 18c9e8f3bd: krrood EQL 1997 passed; underspecified_knowledge + feature_extraction 267 passed; pre-commit clean
+- Upstream draft cram2#1220 opened at the user's request, labels api-break, new-feature
 
 Next
-- Docs: drop "relations when its registry gives their structures" in underspecified.md; check match.md wording on optional fields
-- grep main for remaining `field=...` on required fields; run krrood EQL, probabilistic, coraplex, sdt, experiments tests; krrood check, pre-commit
-- Push with `git push origin HEAD:eql-unstated-fields` (main checkout holds that branch), update PR #86 description, plan.kickoff_review
+- Not checked locally: coraplex and experiments tests (coraplex ORM does not generate: PlanExecutor in plans/underspecified.py; pr2_controllers_msgs missing), sdt test_gcs.py (iai_objects missing) - run on neem-4
+- User: discuss the api-break with the code owners before review is requested
