@@ -1,15 +1,15 @@
 ### eql-unstated-fields (fork PR tomsch420#86, upstream draft cram2#1220, plan structural-trial-campaigns)
 
 Plan
-- Cut from #76's tree merged with main, files or hunks onto main; later parts' pieces left out
-- Review the cut, fix what it finds; user reviews cram2#1220
+- Cut from #76's tree merged with main; later parts' pieces left out
+- User reviews cram2#1220
 
 Done
-- Pushed 18c9e8f3bd to origin eql-unstated-fields (worked on worktree branch; main checkout holds eql-unstated-fields)
-- Filled in: RelationalGrounding draws unstated fields with RandomVariableDrawing; remaining field=... migrations
-- Tests at 18c9e8f3bd: krrood EQL 1997 passed; underspecified_knowledge + feature_extraction 267 passed; pre-commit clean
-- Upstream draft cram2#1220 opened at the user's request, labels api-break, new-feature
+- Review of cram2#1220 (2026-12-15) applied in b417fc6096, pushed 2a83eae385: draw renamed to generate; one UnstatedFieldTreatment (KEEP_DEFAULTS, FILL_EVERY_VALUE, FILL_EVERY_FIELD_AND_PART) replaces follows_optional_fields; StatedValue family; QueryBackend.state_fields_to_generate abstract (SteppedBackend forwards); HasExpression/OR hook; planner without isinstance; threads answered and resolved, review answered in a PR comment
+- Tests at b417fc6096: krrood EQL 1997 passed; underspecified_knowledge + feature_extraction 267 passed; krrood check and pre-commit clean
+- Worked on worktree branch, pushed to origin eql-unstated-fields (main checkout holds that branch)
 
 Next
-- Not checked locally: coraplex and experiments tests (coraplex ORM does not generate: PlanExecutor in plans/underspecified.py; pr2_controllers_msgs missing), sdt test_gcs.py (iai_objects missing) - run on neem-4
+- Later parts rebasing on this: they still use draw names, follows_optional_fields and _create_attribute_match_and_resolve
+- Not checked locally: coraplex, experiments, cramera_bridge tests, sdt test_gcs.py (ROS packages, coraplex ORM PlanExecutor) - run on neem-4
 - User: discuss the api-break with the code owners before review is requested
