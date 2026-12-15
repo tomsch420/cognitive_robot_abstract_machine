@@ -32,8 +32,11 @@ items:
   difficulty: routine
   title: Random probabilistic circuits (XPC)
   track: structure-learning
+  branch: random-probabilistic-circuits
+  pull_request_number: 85
+  session: local Claude Code session c763e1bf-e60a-4838-acdd-1e5f80d99e9c
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: >
     Di Mauro et al., UAI 2021: smooth and decomposable circuits of random structure, optionally
