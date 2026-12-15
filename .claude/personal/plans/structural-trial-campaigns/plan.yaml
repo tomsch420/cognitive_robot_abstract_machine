@@ -35,21 +35,6 @@ tracks:
   name: Realistic benchmarks
   wave: evaluation
 items:
-- id: random-events-groundwork
-  title: Random-events and ORM groundwork
-  track: groundwork
-  status: in progress
-  kind: feature
-  recommended_model: sonnet
-  branch: random-events-groundwork
-  pull_request_number: 83
-  session: local Claude Code session a0d05171-95c1-4dea-8588-d934854e7458
-  depends_on: []
-  notes: 'Base cram2 main. From #76: Set (SetElement.from_index, positions_of_elements, set_element_of,
-    copying), Symbolic over the subclasses of type[X] in variable_from_name_and_type, ORMatic
-    ValueType columns answering their own python type, krrood/bounds.py, concrete_subclasses
-    in specificity ranking. Tests in test_random_events/, test_ormatic/test_utils.py, test_bounds.py.
-    About 300 lines.'
 - id: eql-unstated-fields
   title: Unstated fields and ... in EQL patterns
   track: groundwork
@@ -68,8 +53,7 @@ items:
   status: not started
   kind: feature
   recommended_model: opus
-  depends_on:
-  - random-events-groundwork
+  depends_on: []
   notes: 'Stacks on random-events-groundwork; api-break (exchangeable_relation renamed to
     collection_association). From #76: collection associations, mixin part fields, type-valued
     features, one-part relations, mapped classes learned by mapping fields, EntityFeatures/EntityCandidates,
@@ -154,4 +138,4 @@ items:
   notes: 'Fork #78, stacked on #77. Benchmark data stays outside the repository; robosuite
     and NAS-Bench-201 are optional extras of experiments. Retarget once its bases are the
     split parts.'
-landed_item_count: 1
+landed_item_count: 2
