@@ -10,10 +10,10 @@ Done
 - Second review (Narenvasant, instructions from the user) in 3b17d4c969, pushed ef367952c4 with main merged: MisplacedEllipsis, AnyElementSequence removed, test names spelled out; 3 threads answered and resolved; exception-location thread left to the user (kept in exceptions.py)
 - CI fixes: match.md set example hashable (ebe566b1bb), Match.__call__ docstring to 4 lines (844dbec8a7); EntityQueryLanguageGenerativeBackend defaults to KEEP_DEFAULTS, ProbabilisticBackend to FILL_EVERY_VALUE (user decision 2026-12-15, a9a4e25e62), coraplex StatementGrounding back to main
 - Run krrood check as CI does: --since origin/main
-- Tests at a9a4e25e62: krrood EQL 2000 passed; cramph 1046 passed; underspecified_knowledge + feature_extraction 267 passed; krrood check and pre-commit clean
-- Worked on worktree branch, pushed to origin eql-unstated-fields (main checkout holds that branch)
+- 28ccc3cb3e: FailingBackend mimic in cramera_bridge stepping tests implements state_fields_to_generate
+- CI green at 28ccc3cb3e (55 pass, 1 skipped), read 2026-12-15; giskardpy job hung once on the ROS command server (passed at the two heads before), rerun passed
+- Pushed from the worktree branch to origin eql-unstated-fields
 
 Next
 - Later parts rebasing on this: they still use draw names, follows_optional_fields and _create_attribute_match_and_resolve
-- Not checked locally: coraplex, experiments, cramera_bridge tests, sdt test_gcs.py (ROS packages, coraplex ORM PlanExecutor) - run on neem-4
 - User: discuss the api-break with the code owners before review is requested
