@@ -1,6 +1,6 @@
 # krrollywood — standing rules
 
-- krrollywood is the crollywood package of #472 (renamed from cramcorder upstream on cram2#742, then to krrollywood); it lives in its own repository, cram2/crollywood, and #472 is never merged.
+- krrollywood is the crollywood package of #472 (renamed from cramcorder upstream on cram2#742, then to krrollywood); it lives in its own repository, cram2/krrollywood, and #472 is never merged.
 - krrollywood depends on krrood, krrood_image and libraries outside this repository; once krrollywood-on-krrimage lands, never on semantic_digital_twin.
 - #429 (general-video-production's icra-video-on-core) imports krrollywood: post every API change it must follow on that plan's tracking issue #471, which already lists the earlier ones.
 - krrood_image design decisions live in https://claude.ai/artifact/SCiXWvLcV7mequpATSTrsS (shared with domain-models, which builds image extensions on krrimage); read it before starting or resolving krrimage.

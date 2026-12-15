@@ -31,73 +31,14 @@ tracks:
   name: Explainer animation
   wave: animation
 items:
-- id: krrimage
-  title: domain_models/krrood_image (images, colours, pixels) with Color moved out of SemDT
-  pull_request_number: 61
-  track: image
-  status: in progress
-  recommended_model: sonnet
-  blockers:
-    - >-
-      Not checked at d262747cd4: CI (a draft runs none) and the ROS dependent SemDT, robokudo and
-      giskardpy tests; run them before opening to cram2.
-  depends_on: []
-  notes: >
-    krrood_image: ImagePlane (EuclideanSpace), ImageCoordinateSystem (AffineFrame, axes x and y),
-    ImageVector, ImagePoint and ImageBox generic over the coordinate type on Point[vector]; HSV
-    Color moved keyword only out of SemDT with every import migrated (api-break, migration in the
-    PR).
-
-    Merged with main and ported at d262747cd4; merge probe clean. Next: run CI and the ROS dependent
-    tests (not checked locally), then open to cram2.
-  branch: claude/crollywood-refactor-shared-classes-e8jtm9
-  external_dependencies:
-  - reference: domain-models/planar-point-interface
-    title: krrood_spatial_math's casadi-free base (spaces, coordinate systems and frames,
-      points, coordinate changes, SpaceMap) and SemDT's spatial types implementing it, with
-      the folded planar, rename, projection, action, frame-check and world-as-space items
-    status: in progress
-    plan_description: 'Shared types move out of SemDT and crollywood into standalone packages
-      under domain_models/. krrood_spatial_math (was krrspatial) holds SemDT''s casadi spatial
-      types behind casadi-free frame and change interfaces; krrood_image (was krrimage) holds
-      images, colours and pixels on krrood alone. krrood_image itself (krrimage) and moving
-      krrollywood onto it are the krrollywood plan''s. Design decisions: https://claude.ai/artifact/SCiXWvLcV7mequpATSTrsS'
-    branch: claude/krrspatial-interfaces
-    pull_request_url: https://github.com/AbdelrhmanBassiouny/cognitive_robot_abstract_machine/pull/527
-    notes: '#527: the casadi-free base and SemDT adopting it, the planar, imports, projection,
-      action, frame-check and world-as-space items folded in. Frame kinds name their axes;
-      the inner product is EuclideanSpace''s, cross only Vector3Dimensional''s. A frame states
-      the embedded_plane it lies on in every state; SemDT derives it from connections. RotationMatrix
-      is an Orientation value; HomogeneousTransformationMatrix3Dimensional is the only 3D
-      change, and T.rotation its rotation-only part. api-break; migration in the PR description.
-      Promoted as cram2#1019.'
-- id: krrollywood-repository
-  title: 'The krrollywood repository holds #472''s crollywood package and tests, renamed krrollywood,
-    with its own CI'
-  repository: cram2/crollywood
-  track: repository
-  status: in progress
-  recommended_model: sonnet
-  pull_request_number: 1
-  session: Claude Code session 1d846143-d021-4c23-9d88-19afe54844ea (local)
-  depends_on: []
-  notes: 'Start from #472''s head (claude/pensive-albattani-2j50zr, ecdf83325): crollywood/
-    and test/crollywood_test become the new repository''s package and tests, renamed krrollywood
-    (module, CROLLYWOOD_CACHE), with the narrator extra and a CI running the tests. Still
-    on semantic_digital_twin until krrollywood-on-krrimage. The open review threads in #472''s
-    progress note carry over. Creating the repository under cram2 needs someone with rights
-    there.'
-  branch: claude/krrollywood-repository
 - id: krrollywood-on-krrimage
   title: krrollywood depends on krrood_image instead of semantic_digital_twin and its own
     frame types
-  repository: cram2/crollywood
+  repository: cram2/krrollywood
   track: repository
   status: not started
   recommended_model: sonnet
-  depends_on:
-  - krrollywood-repository
-  - krrimage
+  depends_on: []
   notes: 'Color, Point2, PlanarBoundingBox and HomogeneousTransformationMatrix come from krrood_image
     (or krrood_spatial_math) instead of semantic_digital_twin, which leaves the dependencies;
     the frame types moved to krrood_image in #524. Post every API change #429 must follow
@@ -105,7 +46,7 @@ items:
   branch: claude/krrollywood-on-krrimage
 - id: manim-scenes
   title: Animated explainer scenes drawn with Manim, narrated and timed by the package
-  repository: cram2/crollywood
+  repository: cram2/krrollywood
   track: explainer-animation
   status: not started
   recommended_model: sonnet
@@ -117,4 +58,4 @@ items:
     beats-used check becomes an exception), no sound or captions of its own, rendered to PNG
     frames or a lossless clip and read back so the picture is compressed once.'
   branch: claude/video-manim-scenes
-landed_item_count: 2
+landed_item_count: 4
