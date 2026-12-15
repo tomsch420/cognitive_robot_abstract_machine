@@ -33,8 +33,11 @@ items:
   difficulty: design
   title: Ensembles of learned circuits
   track: structure-learning
+  branch: circuit-ensembles
+  pull_request_number: 87
+  session: local Claude Code session 5ae3d9c6-90f6-49f9-b185-2c0ab3ed6384
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: 'Bagging and boosting over any benchmark method, the ensemble being a sum unit over
     the learned circuits; mixtures of XPCs and of cutset networks build on it. Report each
