@@ -38,9 +38,12 @@ items:
 - id: eql-unstated-fields
   title: Unstated fields and ... in EQL patterns
   track: groundwork
-  status: not started
+  status: in progress
   kind: feature
   recommended_model: opus
+  branch: eql-unstated-fields
+  pull_request_number: 86
+  session: local Claude Code session 08a3be78-ab37-4cfd-8c95-d39273bd2ab0
   depends_on: []
   notes: 'Base cram2 main; api-break. From #76: UnstatedField, UnstatedFieldTreatment, UnstatedFieldDrawing,
     ... in lists/sets (prefix, suffix, set patterns) and on optional fields, generative backends
