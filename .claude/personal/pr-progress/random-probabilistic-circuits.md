@@ -1,15 +1,15 @@
-### random-probabilistic-circuits (PR tomsch420#85)
+### random-probabilistic-circuits (fork PR tomsch420#85, upstream draft cram2#1215)
 
 Plan
-- Share the discretization: `structure/variable_states.py` (done locally, not yet committed)
-- XPC learner `structure/extremely_randomized_circuit/` (first draft written, untested), then its tests
+- XPC learner `structure/extremely_randomized_circuit/` (draft written locally, untested), then its tests
 - Benchmark methods for one XPC and the ensemble, grid search by validation
 - Run on neem-4 in `tom-random-probabilistic-circuits`
 
 Done
-- Read the paper and DeeProb-kit's code; decisions and deviations in the PR description
-- Branch and draft PR open
-- Container `tom-random-probabilistic-circuits` set up; all 7 ORM interfaces generate there
+- Shared discretization `structure/variable_states.py` pushed (ab7ac8291e); Strudel tests 26+3 pass, krrood check clean
+- Upstream draft cram2#1215 open (new-feature, api-break); code review of it found nothing
+- Container set up; all 7 ORM interfaces generate there
 
 Next
-- Write the XPC tests, run them and the Strudel tests in the container, commit
+- Write the XPC tests, run them in the container, commit the learner
+- User: discuss the api-break with the code owners before review is requested
