@@ -1,14 +1,15 @@
 ### random-probabilistic-circuits (PR tomsch420#85)
 
 Plan
-- Move the discretization out of `strudel.py` into `structure/variable_states.py`, so Strudel and XPC share it
-- Write XPC tests, then the random region graph, leaves, determinism, SD vtree and ensemble
-- Add benchmark methods for one XPC and the ensemble, with a grid search by validation
-- Run on neem-4 in the dedicated container `tom-random-probabilistic-circuits`
+- Share the discretization: `structure/variable_states.py` (done locally, not yet committed)
+- XPC learner `structure/extremely_randomized_circuit/` (first draft written, untested), then its tests
+- Benchmark methods for one XPC and the ensemble, grid search by validation
+- Run on neem-4 in `tom-random-probabilistic-circuits`
 
 Done
-- Read the paper and DeeProb-kit's code; recorded the decisions and deviations in the PR description
-- Opened the branch and the draft PR
+- Read the paper and DeeProb-kit's code; decisions and deviations in the PR description
+- Branch and draft PR open
+- Container `tom-random-probabilistic-circuits` set up; all 7 ORM interfaces generate there
 
 Next
-- Create the neem-4 container, then the discretization refactor (tests first)
+- Write the XPC tests, run them and the Strudel tests in the container, commit
