@@ -5,9 +5,9 @@ Plan
 - Run the benchmark on neem-4 in `tom-random-probabilistic-circuits`, table in the PR
 
 Done
-- Shared discretization (ab7ac8291e); XPC learner and 25 tests (94d4f3e1ae); Strudel tests pass; krrood check clean
-- Deviation recorded: structured decomposability holds with the Chow-Liu trees as input distributions, as in the paper
-- Upstream draft open (new-feature, api-break)
+- XPC on the shared region graph (BipartiteRegionGraph from RegionGraph), compiled straight to layers via ChowLiuTree.build_layers (b8ea441774)
+- Tests: 372 krrood-probabilistic-models + 57 circuit learning benchmark pass in the container; krrood check clean
+- Deviation recorded: structured decomposability holds with the Chow-Liu trees as input distributions
 
 Next
 - Benchmark methods and their test
