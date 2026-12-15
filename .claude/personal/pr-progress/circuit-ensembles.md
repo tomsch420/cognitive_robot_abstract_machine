@@ -1,13 +1,15 @@
-### circuit-ensembles (fork PR tomsch420#87, plan circuit-learning-survey)
+### circuit-ensembles (fork PR tomsch420#87, upstream draft cram2#1227, plan circuit-learning-survey)
 
 Plan
-- experiments only: BaggedEnsemble, BoostedEnsemble (Rosset and Segal, row weights capped) over any BenchmarkMethod, via LayeredProbabilisticCircuit.mixture_of; registered over JPT, HCLT, LearnSPN, Strudel
-- neem-4 container tom-circuit-ensembles: tests with xdist, benchmark with 16 core shares
+- experiments only: BaggedEnsemble, BoostedEnsemble (row weights capped) over any BenchmarkMethod; registered over JPT, HCLT, LearnSPN, Strudel
+- neem-4 container tom-circuit-ensembles (memory cap lowered to 44g): tests with xdist, benchmark with 16 core shares
 
 Done
-- 901ec86990 pushed with the code review's fixes (row weight cap, names derived in the enum, UnnamedEnsembleError); 70 harness tests pass in the container, krrood check clean
-- Benchmark run restarted 2026-12-15 after the fix, output /root/circuit-learning-results/circuit-ensembles (old run kept as circuit-ensembles-uncapped-boosting)
+- a3d7fcf003 pushed: code review fixes, BenchmarkDataset.variables cached (JPT ensembles about 2x faster); 70 harness tests pass, krrood check clean
+- Upstream draft cram2#1227 opened, label new-feature; small profiled benchmark in /root/ensemble-bench/{before,after}, Speed section in both descriptions
+- Full benchmark run going: /root/circuit-learning-results/circuit-ensembles
 
 Next
-- When the run ends: table of each ensemble next to its single method in the PR description
-- Open for the user: 10 components default, weight cap 100, which methods are wrapped, component count chosen on validation or fixed
+- When the run ends: results table in both descriptions
+- Not done (changes the method interface): share rows_per_step memory probe between components, parallel bagged components
+- Open for the user: 10 components default, weight cap 100, wrapped methods, component count on validation
