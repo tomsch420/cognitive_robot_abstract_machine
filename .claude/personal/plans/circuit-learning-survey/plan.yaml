@@ -33,8 +33,11 @@ items:
   difficulty: routine
   title: SoftLearn
   track: structure-learning
+  branch: soft-learn-sum-product-network
+  pull_request_number: 90
+  session: fc2e43c8-601f-44f8-9448-d40f27dc8496
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: 'SoftLearn (Int. J. Approximate Reasoning, 2025): LearnSPN with soft instead of hard
     clustering of rows. Extends the landed LearnSPN learner rather than copying it.
