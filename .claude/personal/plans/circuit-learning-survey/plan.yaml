@@ -80,8 +80,11 @@ items:
   difficulty: intricate
   title: Cutset networks and their mixtures
   track: structure-learning
+  branch: cutset-networks
+  pull_request_number: 88
+  session: local Claude Code session 67e0da84-e443-467c-b833-a68b5b53b62b
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: 'Rahman, Kothalkar and Gogate 2014: OR trees over conditioned variables with Chow-Liu
     tree leaves, learned top down; mixtures by bagging or EM (Rahman and Gogate 2016). Builds
