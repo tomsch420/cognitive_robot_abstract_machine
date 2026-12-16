@@ -8,9 +8,9 @@ Done
 - PR #89 description, plan record, issue 65 announcement
 - cram2#1241 opened at 4c50f19a07, marked ready for review; the developer accepted the API break
 - 4c50f19a07: main merged; 2001 + 2643 tests passed, krrood check clean
+- 88c8fe198d: second review's fixes (optional type[X] fields, distribution entity features) with tests; 2004 passed
 - 6dd161a61a: review fixes (one-part None, missing enum values, mapping class hint) with tests; 672 passed
 
 Next
-- Commit and push the fixes of the running code review on the branch
-- User: 4 open review findings in the PR description (causal endpoints for entity features, entity_features of Dict/Causal registries, aggregation lookup on mapped owners, type[X] | None)
+- User: 10 open review findings listed in the PR descriptions (#89, cram2#1241)
 - Local coraplex ORM generation fails (PlanExecutor), also without the sdt changes: CI decides
