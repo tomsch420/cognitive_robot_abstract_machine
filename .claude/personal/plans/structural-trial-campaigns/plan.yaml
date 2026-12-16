@@ -53,9 +53,12 @@ items:
 - id: relation-and-entity-features
   title: Features of relations, mixin parts and world entities
   track: relational-structure
-  status: not started
+  status: in progress
   kind: feature
   recommended_model: opus
+  branch: relation-and-entity-features
+  pull_request_number: 89
+  session: local Claude Code session 1e11d926-51ea-49a0-bfac-8ffdb1479826
   depends_on: []
   notes: 'Stacks on random-events-groundwork; api-break (exchangeable_relation renamed to
     collection_association). From #76: collection associations, mixin part fields, type-valued
