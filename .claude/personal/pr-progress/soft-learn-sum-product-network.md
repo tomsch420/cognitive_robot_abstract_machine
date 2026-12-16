@@ -1,12 +1,14 @@
 ## Plan
-- Weighted rows in LearnSPN (RowsAndVariablesToLearn, leaf fitting), LearnSPN unchanged with unit weights
-- SoftLearnSumProductNetwork: weighted chi-square independence, weighted soft clustering (EM, K-means), weighted leaves
-- Benchmark method SoftLearnSumProductNetworkByValidation + LearningMethod entry
-- Tests + benchmark run in neem-4 container tom-soft-learn-sum-product-network
+- SoftLearn in krrood on a weighted-rows base shared with LearnSPN (done)
+- Benchmark method SoftLearnSumProductNetworkByValidation (done)
+- Benchmark run LearnSPN vs SoftLearn on neem-4, results table in PR
 
 ## Done
-- Branch, draft PR #90, item recorded in progress
+- dbfcdaf8b7: SumProductNetworkLearning base, SoftLearn (weighted EM / soft k-means, weighted chi-square, weighted leaves), benchmark method; LearnSPN log-likelihoods unchanged vs main (max diff 0.0)
+- Tests in tom-soft-learn-sum-product-network: 61 krrood, 94 circuit learning; krrood check clean
+- Run started: /root/circuit-learning-results/soft-learn-dbfcdaf8b7 (+ .log)
 
 ## Next
-- Set up neem-4 container (model: setup-cutset-networks.sh)
-- Write tests first for weighted statistics
+- Apply /code-review medium --fix 90 findings, commit, push
+- Watch run cost of SoftLearn (rows carried with tiny weights); add a weight cut-off only if needed
+- Results table into PR description
