@@ -1,4 +1,4 @@
-## cutset-networks (fork PR #88)
+## cutset-networks (fork PR #88, cram2#1233 draft)
 
 ### Plan
 - krrood cutset_network package + experiments methods (done, 333138df24)
