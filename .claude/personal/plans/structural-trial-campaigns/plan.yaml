@@ -35,21 +35,6 @@ tracks:
   name: Realistic benchmarks
   wave: evaluation
 items:
-- id: eql-unstated-fields
-  title: Unstated fields and ... in EQL patterns
-  track: groundwork
-  status: in progress
-  kind: feature
-  recommended_model: opus
-  branch: eql-unstated-fields
-  pull_request_number: 86
-  session: local Claude Code session 08a3be78-ab37-4cfd-8c95-d39273bd2ab0
-  depends_on: []
-  notes: 'Base cram2 main; api-break. From #76: UnstatedField, UnstatedFieldTreatment, UnstatedFieldDrawing,
-    ... in lists/sets (prefix, suffix, set patterns) and on optional fields, generative backends
-    drawing unstated fields, follows_optional_fields, cycle detection, verbalization, RDR
-    target_attribute_name, docs, KEEP_DEFAULTS migrations in coraplex, semantic_digital_twin,
-    experiments. Description states break and migration as #76 does. About 2.5k lines.'
 - id: relation-and-entity-features
   title: Features of relations, mixin parts and world entities
   track: relational-structure
@@ -86,7 +71,6 @@ items:
   kind: feature
   recommended_model: opus
   depends_on:
-  - eql-unstated-fields
   - relation-structure-learning
   notes: 'Stacks on eql-unstated-fields and relation-structure-learning; api-break. From #76:
     structure_distribution, structure_conditions, open_structure_limits, relational/exchangeable
@@ -144,4 +128,4 @@ items:
   notes: 'Fork #78, stacked on #77. Benchmark data stays outside the repository; robosuite
     and NAS-Bench-201 are optional extras of experiments. Retarget once its bases are the
     split parts.'
-landed_item_count: 2
+landed_item_count: 3
