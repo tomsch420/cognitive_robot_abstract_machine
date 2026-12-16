@@ -29,21 +29,6 @@ tracks:
   name: Results
   wave: evaluation
 items:
-- id: circuit-ensembles
-  difficulty: design
-  title: Ensembles of learned circuits
-  track: structure-learning
-  branch: circuit-ensembles
-  pull_request_number: 87
-  session: local Claude Code session 5ae3d9c6-90f6-49f9-b185-2c0ab3ed6384
-  depends_on: []
-  status: in progress
-  kind: feature
-  notes: 'Bagging and boosting over any benchmark method, the ensemble being a sum unit over
-    the learned circuits; mixtures of XPCs and of cutset networks build on it. Report each
-    ensemble next to its single-circuit method.
-
-    '
 - id: soft-learn-sum-product-network
   difficulty: routine
   title: SoftLearn
@@ -95,8 +80,7 @@ items:
   difficulty: intricate
   title: Cutset networks and their mixtures
   track: structure-learning
-  depends_on:
-  - circuit-ensembles
+  depends_on: []
   status: not started
   kind: feature
   notes: 'Rahman, Kothalkar and Gogate 2014: OR trees over conditioned variables with Chow-Liu
@@ -171,7 +155,6 @@ items:
   title: Full survey run on neem-4
   track: results
   depends_on:
-  - circuit-ensembles
   - soft-learn-sum-product-network
   - mixed-sum-product-network
   - id-spn
@@ -190,4 +173,4 @@ items:
 
     '
 tracking_issue: 84
-landed_item_count: 1
+landed_item_count: 2
