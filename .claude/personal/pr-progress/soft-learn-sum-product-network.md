@@ -1,14 +1,12 @@
 ## Plan
-- SoftLearn in krrood on a weighted-rows base shared with LearnSPN (done)
-- Benchmark method SoftLearnSumProductNetworkByValidation (done)
 - Benchmark run LearnSPN vs SoftLearn on neem-4, results table in PR
+- Decide stopping rule (minimum share) only if large datasets blow up; needs user OK (deviation)
 
 ## Done
-- dbfcdaf8b7: SumProductNetworkLearning base, SoftLearn (weighted EM / soft k-means, weighted chi-square, weighted leaves), benchmark method; LearnSPN log-likelihoods unchanged vs main (max diff 0.0)
-- Tests in tom-soft-learn-sum-product-network: 61 krrood, 94 circuit learning; krrood check clean
-- Run started: /root/circuit-learning-results/soft-learn-dbfcdaf8b7 (+ .log)
+- dbfcdaf8b7 + 477d011046 pushed: SumProductNetworkLearning base, SoftLearn (weighted EM / soft k-means, Pearson chi-square, weighted leaves), benchmark method; review fixes (distinct k-means init, direct Pearson)
+- Tests green in tom-soft-learn-sum-product-network; krrood check clean; LearnSPN unchanged vs main
+- Clean run started: /root/circuit-learning-results/soft-learn-477d011046 (+ .log); discarded mixed-code run soft-learn-discarded-dbfcdaf8b7
 
 ## Next
-- Apply /code-review medium --fix 90 findings, commit, push
-- Watch run cost of SoftLearn (rows carried with tiny weights); add a weight cut-off only if needed
-- Results table into PR description
+- When the run finishes: results table into PR description
+- Don't sync edits into /opt/cram while the run is going (the run imports it live)
