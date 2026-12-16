@@ -6,6 +6,7 @@ Done
 - 2435accf2d: CollectionAssociation rename, one-part relations, mixin/mapped/type features, EntityFeatures/EntityCandidates, backend entity choice for single fields, sdt WorldEntityCandidates + GripperStateConfigurationMapping, access-path caching; tests
 - Tests at 2435accf2d: krrood_test 209+1862+2108, probabilistic_models 2622 passed; sdt new tests 13 passed; test_orm 2 env failures; krrood check, pre-commit clean
 - PR #89 description, plan record, issue 65 announcement
+- Upstream draft cram2#1241 opened at 4c50f19a07
 - 4c50f19a07: main merged; 2001 + 2643 tests passed, krrood check clean
 - 6dd161a61a: review fixes (one-part None, missing enum values, mapping class hint) with tests; 672 passed
 
