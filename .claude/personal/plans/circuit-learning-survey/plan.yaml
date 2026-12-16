@@ -76,21 +76,6 @@ items:
     the landed Strudel and hidden Chow-Liu tree learners.
 
     '
-- id: cutset-networks
-  difficulty: intricate
-  title: Cutset networks and their mixtures
-  track: structure-learning
-  branch: cutset-networks
-  pull_request_number: 88
-  session: local Claude Code session 67e0da84-e443-467c-b833-a68b5b53b62b
-  depends_on: []
-  status: in progress
-  kind: feature
-  notes: 'Rahman, Kothalkar and Gogate 2014: OR trees over conditioned variables with Chow-Liu
-    tree leaves, learned top down; mixtures by bagging or EM (Rahman and Gogate 2016). Builds
-    on the top-down structure learning and the Chow-Liu tree already in the package.
-
-    '
 - id: concave-convex-procedure
   difficulty: design
   title: Parameter learning by the concave-convex procedure
@@ -162,7 +147,6 @@ items:
   - mixed-sum-product-network
   - id-spn
   - learn-psdd
-  - cutset-networks
   - concave-convex-procedure
   - bayesian-sum-product-network
   - sharpness-aware-learning
@@ -176,4 +160,4 @@ items:
 
     '
 tracking_issue: 84
-landed_item_count: 2
+landed_item_count: 3
