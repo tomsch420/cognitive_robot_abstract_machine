@@ -12,8 +12,11 @@ Done
 
 - 9b8dae1d2c: sums multiply factors of cross products, leaves read slices, unknown mask per variable. torch GPU likelihood ad 145k (cirkit 142k), hepmass 1.89M (1.62M), msnbc 2.20M (2.60M), plants 1.18M (1.33M)
 - Tests at 9b8dae1d2c: 1641 + 9 ORM local, 93 circuit_learning in the container; checks clean
+- f2e45493eb: sums find the factor ranges of the products they mix anywhere; product layers compute only the read products. torch GPU likelihood power 4.08M (cirkit 4.23M), diamonds 1.83M (2.16M)
+- Tests at f2e45493eb: 1680 + 9 ORM local, 93 circuit_learning in the container; checks clean
+- jax training times corrected in the PR: earlier ones included the second compile (epoch 2); steady 0.6 to 0.8 ms per batch, ad 7.9
 
 Next
-- Profiled diamonds (8.9 ms, cirkit 4.6) and power (3.4 ms, cirkit 2.6), 10000 rows: their sums miss the cross product path, as CrossProductRanges needs the factors of a group next to each other in one layer. Proposed, not started: ranges that start anywhere, gathered first; on diamonds also a product layer that mixes cross products with other products (2000 + 200 nodes)
+- Open, not started: jax compiles the training step twice (epochs 1 and 2), cause not looked into
 - Open: hepmass CPU training 30% slower since 9b8dae1d2c
 - User: discuss the ProbabilityTable/nan/reverse mode/QueryCache changes with code owners before review
