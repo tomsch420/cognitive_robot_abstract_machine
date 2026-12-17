@@ -1,12 +1,13 @@
 Plan
-- settings.py: grid and host store block edges only (tests first in test_settings.py)
-- Rerun RAT-SPN gradient descent baseline folded on neem-4 (numpy/jax/torch queries, jax/torch training)
-- cirkit RAT-SPN timed by a standalone script in the container's own venv (GPLv3, scipy~=1.14 pin: kept out of the repo), torch only
-- Comparison table into PR #91's description
+- Block edges only in grid and host (done, 3a7f99ffd4)
+- RAT-SPN gradient descent baseline on neem-4 tom-folded-benchmark, all datasets, jax/torch settings, block edges
+- cirkit RAT-SPN timed on CUDA by /root/cirkit-comparison/time_cirkit.py in its own venv, after the runner ends
+- Comparison table (likelihood rows/s, first call incl. compile, epoch time) into PR #91
 
 Done
-- Branch folded-benchmark, draft PR #91, item recorded in progress
-- Decided by the developer: block edges only; cirkit outside the repo
+- 3a7f99ffd4: grid and host store block edges; tests in test_settings.py; 93 circuit_learning tests pass in the container; pre-commit and krrood check clean
+- Decided by the developer: block edges only; cirkit outside the repo (GPLv3, scipy~=1.14 pin, torch only)
+- Benchmark started 2026-12-17; cirkit GPU run queued (after_benchmark.sh)
 
 Next
-- Failing tests for the block-only grid and host, then the settings change
+- Read results.sqlite and cirkit-gpu.csv once both finish, write the table into the PR description
