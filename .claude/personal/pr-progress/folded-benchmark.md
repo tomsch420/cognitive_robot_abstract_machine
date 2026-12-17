@@ -1,17 +1,12 @@
 Plan
-- Block edges only in grid and host (done, 3a7f99ffd4)
-- RAT-SPN gradient descent baseline on neem-4 tom-folded-benchmark, all datasets, jax/torch settings, block edges
-- cirkit RAT-SPN timed on CUDA by /root/cirkit-comparison/time_cirkit.py in its own venv, after the runner ends
-- Comparison table (likelihood rows/s, first call incl. compile, epoch time) into PR #91
+- Block edges only in grid and host (done)
+- Comparison with cirkit on the GPU (done, table in PR #91)
 
 Done
-- 3a7f99ffd4: grid and host store block edges; tests in test_settings.py; 93 circuit_learning tests pass in the container; pre-commit and krrood check clean
-- Decided by the developer: block edges only; cirkit outside the repo (GPLv3, scipy~=1.14 pin, torch only)
-- Benchmark started 2026-12-17; cirkit GPU run queued (after_benchmark.sh)
-- Kickoff code review (medium) of PR #91: no findings
-
-- PR #92 (bug): torch dense table size; merged into this branch at d2c52c6355; benchmark restarted on it 2026-12-17, failed nltcs torch record removed
+- 3a7f99ffd4 block edges; d2c52c6355 merges the torch table fix (#92, cram2#1249)
+- Benchmark paused 2026-12-17 after the first setting trainings and part of the queries, at the user's request to conclude
+- cirkit timed on GPU for all 14 datasets; ours timed on GPU (jax, torch float32) with QueryMeasurement.likelihood_speed; table and conclusions in the PR description
 
 Next
-- Check the torch trainings finish now
-- Read results.sqlite and cirkit-gpu.csv once both finish, write the table into the PR description
+- Optional: resume the runner for torch and CPU trainings
+- Drop the #92 merge from the diff once it lands on main
