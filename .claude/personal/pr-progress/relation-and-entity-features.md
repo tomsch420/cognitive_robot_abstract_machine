@@ -4,11 +4,13 @@ Plan
 Done
 - Reviews 1 and 2 (2668334be1, 71166424fb, b80c5ecddd)
 - f006f48544: FeatureDefinition replaces EntityFeatures and AggregationStatistic; EntityCandidates removed
-- FeatureDefinition.symbolic_object (2e965e569f)
-- 211481a6be: EQL implies operator (>>) replaces domain_if_present; HasType >> in_/contains on a literal collection gives generated parts their domain
-- 84b51abd01: experiments tests use described_object (9 failures of the container run at f006f48544)
-- Tests at 211481a6be: test_eql, test_feature_extraction, test_underspecified_knowledge, test_eql_rdr, test_ormatic/test_eql 2162 passed; causal_reasoning_test and shelf aggregations 32 passed at 84b51abd01
+- 211481a6be: EQL implies operator (>>); HasType >> in_/contains on a literal collection gives generated parts their domain
+- 84b51abd01: experiments tests use described_object; a9a3a42910: AggregationStatisticDescriptor public
+- dbfec89628: LearnedFields unifies the extractor's field filters; to_dao left as it is (shared identity keys made from_dao 10 % slower)
+- Full container run at f006f48544 read; failures left after the fixes: no MongoDB (robokudo), no display (physics_simulators), mock robot start (giskardpy), a crashed worker (sdt, passes locally), undeclared members (version_test, in packages this PR does not touch), slow cramph scale tests
+- Tests at dbfec89628: test_feature_extraction 226, test_ormatic 396, experiments causal and shelf 32 passed
 
 Next
-- Read the rest of the container run of f006f48544 (giskardpy onwards, logs in /work/logs), then pull the branch there and rerun krrood, krrood_probabilistic_models and experiments
+- Read the container rerun at dbfec89628 (krrood, krrood_probabilistic_models, experiments; logs /work/logs/new_*.log)
+- relational-structure-queries has to apply >> to drawn steps and replace EntityCandidates (plan note offered to the user, not answered)
 - User: discuss the api-break with the code owners before review is requested
