@@ -8,6 +8,7 @@ Done
 - 3a7f99ffd4: grid and host store block edges; tests in test_settings.py; 93 circuit_learning tests pass in the container; pre-commit and krrood check clean
 - Decided by the developer: block edges only; cirkit outside the repo (GPLv3, scipy~=1.14 pin, torch only)
 - Benchmark started 2026-12-17; cirkit GPU run queued (after_benchmark.sh)
+- Kickoff code review (medium) of PR #91: no findings
 
 Next
 - Read results.sqlite and cirkit-gpu.csv once both finish, write the table into the PR description
