@@ -24,8 +24,11 @@ items:
 - id: folded-benchmark
   title: Measure folded circuits against cirkit on the circuit learning benchmark
   track: node-scopes
+  branch: folded-benchmark
+  pull_request_number: 91
+  session: claude-code-session:18d98af2-8bcd-41c2-9f30-f1a660252dd7
   depends_on: []
-  status: not started
+  status: in progress
   notes: 'Rerun the gradient descent baseline with folded circuits (region graphs build them
     folded) and compare with cirkit: likelihood speed, training time per epoch and jit compile
     time on numpy, jax and torch. The settings store inner edges as DENSE or SPARSE, which
