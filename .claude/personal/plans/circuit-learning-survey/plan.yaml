@@ -29,23 +29,6 @@ tracks:
   name: Results
   wave: evaluation
 items:
-- id: soft-learn-sum-product-network
-  difficulty: routine
-  title: SoftLearn
-  track: structure-learning
-  branch: soft-learn-sum-product-network
-  pull_request_number: 90
-  session: fc2e43c8-601f-44f8-9448-d40f27dc8496
-  depends_on: []
-  status: in progress
-  blockers:
-  - Opened upstream as draft cram2#1250 at 1d02e95952; waits for the benchmark results table
-    and the developer's answers to its open questions (stopping rule, venue, grid)
-  kind: feature
-  notes: 'SoftLearn (Int. J. Approximate Reasoning, 2025): LearnSPN with soft instead of hard
-    clustering of rows. Extends the landed LearnSPN learner rather than copying it.
-
-    '
 - id: mixed-sum-product-network
   difficulty: intricate
   title: Mixed sum-product networks with the RDC
@@ -149,7 +132,6 @@ items:
   title: Full survey run on neem-4
   track: results
   depends_on:
-  - soft-learn-sum-product-network
   - mixed-sum-product-network
   - id-spn
   - learn-psdd
@@ -166,4 +148,4 @@ items:
 
     '
 tracking_issue: 84
-landed_item_count: 3
+landed_item_count: 4
