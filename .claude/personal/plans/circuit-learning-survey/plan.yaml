@@ -38,6 +38,9 @@ items:
   session: fc2e43c8-601f-44f8-9448-d40f27dc8496
   depends_on: []
   status: in progress
+  blockers:
+  - Opened upstream as draft cram2#1250 at 1d02e95952; waits for the benchmark results table
+    and the developer's answers to its open questions (stopping rule, venue, grid)
   kind: feature
   notes: 'SoftLearn (Int. J. Approximate Reasoning, 2025): LearnSPN with soft instead of hard
     clustering of rows. Extends the landed LearnSPN learner rather than copying it.
