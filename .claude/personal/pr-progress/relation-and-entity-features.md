@@ -10,8 +10,10 @@ Done
 - Container at dbfec89628: krrood 4226, krrood_probabilistic_models 2676, experiments 546 passed; at c7e009808c 61 feature and ORM tests passed, the EQL files are those of f006f48544
 - 1ba7cd46e1: the keyword-only to_dao moved to cram2#1259, 55 files left
 - 13a32cdd42: main merged after #1259, own uses renamed, krrood tests pass
+- 6ca0a09c2a: associations with delegation moved to cram2#1260 and merged back
 
 Next
+- Once #1260 is merged: merge main
 - Once #1257 is merged: merge main and add a test that a drawn step chooses a gripper by its features through >> (it was test_a_step_of_a_plan_chooses_the_object_whose_features_fit in dbfec89628)
 - relational-structure-queries has to apply >> to drawn steps and replace EntityCandidates (plan note offered to the user, not answered)
 - User: discuss the api-break with the code owners before review is requested
