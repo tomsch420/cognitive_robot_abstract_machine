@@ -10,8 +10,9 @@ Done
 
 - e894cbd846 removes ProbabilityTable.log_probabilities_of_states (user agreed); 1609 tests and checks clean
 
-Next (likelihood gap to cirkit on torch, proposed to the user, not started)
-- Sums over cross products: exponentiate the two factors (10 + 10 values), multiply in linear space, instead of 100 log-sums per region pair
-- Discrete leaves: all nodes of a variable read one contiguous slice; index per (row, variable) instead of per node
-- Gaussian leaves: unknown mask per variable, fewer full size passes
-- User: discuss the ProbabilityTable/nan/reverse mode changes with code owners before review
+- 9b8dae1d2c: sums multiply factors of cross products, leaves read slices, unknown mask per variable. torch GPU likelihood ad 145k (cirkit 142k), hepmass 1.89M (1.62M), msnbc 2.20M (2.60M), plants 1.18M (1.33M)
+- Tests at 9b8dae1d2c: 1641 + 9 ORM local, 93 circuit_learning in the container; checks clean
+
+Next
+- Open: diamonds (2x slower) and power (1.5x) on torch GPU, not profiled; hepmass CPU training 30% slower since 9b8dae1d2c
+- User: discuss the ProbabilityTable/nan/reverse mode/QueryCache changes with code owners before review
