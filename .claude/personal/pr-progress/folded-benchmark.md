@@ -14,5 +14,6 @@ Done
 - Tests at 9b8dae1d2c: 1641 + 9 ORM local, 93 circuit_learning in the container; checks clean
 
 Next
-- Open: diamonds (2x slower) and power (1.5x) on torch GPU, not profiled; hepmass CPU training 30% slower since 9b8dae1d2c
+- Profiled diamonds (8.9 ms, cirkit 4.6) and power (3.4 ms, cirkit 2.6), 10000 rows: their sums miss the cross product path, as CrossProductRanges needs the factors of a group next to each other in one layer. Proposed, not started: ranges that start anywhere, gathered first; on diamonds also a product layer that mixes cross products with other products (2000 + 200 nodes)
+- Open: hepmass CPU training 30% slower since 9b8dae1d2c
 - User: discuss the ProbabilityTable/nan/reverse mode/QueryCache changes with code owners before review
