@@ -1,10 +1,13 @@
 Plan
-- cram2#1241 (fork #89, branch relation-and-entity-features): address review 1 of the user
-- EntityFeatures become dataclasses whose fields are the features, built by from_instance, read through a conversion step of the access path
-- No features on real sdt classes yet: drop world_entity_features.py and its test
+- cram2#1241 (fork #89, branch relation-and-entity-features): apply the user's reviews as they come
 
 Done
 - cram2/main merged in (bd68f965d5)
+- Review 1 (2668334be1): EntityFeatures are dataclass fields derived by from_instance, read through the new EQL Conversion step; EntityFeature removed; sdt world_entity_features.py and its test removed
+- Tests at 2668334be1: krrood feature_extraction+eql+underspecified 2007 passed, krrood_probabilistic_models_test 2676 passed; krrood check --since cram2/main and pre-commit clean
+- PR description updated; 6 threads replied and resolved
 
 Next
-- Implement, test, push, reply to the 7 threads, update the PR description
+- "type this as Any" thread left open (its file was removed); user decides
+- CI at 2668334be1 not read yet
+- User: discuss the api-break with the code owners before review is requested
