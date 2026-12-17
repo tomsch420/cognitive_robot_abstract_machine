@@ -8,7 +8,10 @@ Done
 - First product layer: torch scatters children into their only parent, jax only under gradients (b2e2ea19cf, c6a566b73d). GPU training on ad: torch 15.5, jax 11.6 ms/batch vs cirkit 25.3
 - Tests at c6a566b73d: 1609 + 9 ORM local, 93 circuit_learning in the container; checks clean
 
-Next
-- Further candidates: ad likelihood (torch 1.6x, jax 1.3x slower than cirkit), CPU likelihood
-- User: remove ProbabilityTable.log_probabilities_of_states (only tests call it)?
+- e894cbd846 removes ProbabilityTable.log_probabilities_of_states (user agreed); 1609 tests and checks clean
+
+Next (likelihood gap to cirkit on torch, proposed to the user, not started)
+- Sums over cross products: exponentiate the two factors (10 + 10 values), multiply in linear space, instead of 100 log-sums per region pair
+- Discrete leaves: all nodes of a variable read one contiguous slice; index per (row, variable) instead of per node
+- Gaussian leaves: unknown mask per variable, fewer full size passes
 - User: discuss the ProbabilityTable/nan/reverse mode changes with code owners before review
