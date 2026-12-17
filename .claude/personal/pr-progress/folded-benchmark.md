@@ -10,5 +10,8 @@ Done
 - Benchmark started 2026-12-17; cirkit GPU run queued (after_benchmark.sh)
 - Kickoff code review (medium) of PR #91: no findings
 
+- PR #92 (bug): torch dense table size; merged into this branch at d2c52c6355; benchmark restarted on it 2026-12-17, failed nltcs torch record removed
+
 Next
+- Check the torch trainings finish now
 - Read results.sqlite and cirkit-gpu.csv once both finish, write the table into the PR description
