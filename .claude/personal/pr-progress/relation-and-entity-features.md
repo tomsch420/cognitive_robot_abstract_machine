@@ -1,14 +1,12 @@
-Plan
-- cram2#1241 (fork #89, branch relation-and-entity-features): apply the user's reviews as they come
+Plan (approved 2026-12-17, all in cram2#1241)
+- core: DataclassAssociationWithDelegation[T] (delegation, declared-field writes, generic param); Role builds on it; DerivedAssociation[T] adds from_instance
+- core: one lookup "one class per domain class" (MRO, raises on two claimants) used by get_alternative_mapping, get_aggregation_class, EntityFeatures.of_class
+- probabilistic: EntityFeatures(DerivedAssociation) with field entity; discovered, entity_features parameter removed everywhere
+- ormatic: to_dao(stored_alongside=(families...)) stores each object's derived association, held in memory on its DAO and added on flush
+- tests, krrood check, pre-commit, PR description, replies
 
 Done
-- cram2/main merged in (bd68f965d5)
-- Review 1 (2668334be1): EntityFeatures are dataclass fields derived by from_instance, read through the new EQL Conversion step; EntityFeature removed; sdt world_entity_features.py and its test removed
-- Tests at 2668334be1: krrood feature_extraction+eql+underspecified 2007 passed, krrood_probabilistic_models_test 2676 passed; krrood check --since cram2/main and pre-commit clean
-- PR description updated; 6 threads replied and resolved
-- 36b3a601da: GripperStateConfigurationMapping, state_type and their tests removed at the user's request; this PR no longer touches semantic_digital_twin
+- Review 1 (2668334be1), GripperStateConfigurationMapping removed (36b3a601da)
 
 Next
-- "type this as Any" thread left open (its file was removed); user decides
-- CI at 36b3a601da not read yet
-- User: discuss the api-break with the code owners before review is requested
+- core base class
