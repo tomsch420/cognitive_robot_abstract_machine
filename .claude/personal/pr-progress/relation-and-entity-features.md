@@ -2,11 +2,11 @@ Plan
 - cram2#1241 (fork #89, branch relation-and-entity-features): apply the user's reviews as they come
 
 Done
-- Review 1 (2668334be1); GripperStateConfigurationMapping removed (36b3a601da); entity features as derived associations (71166424fb)
-- Review 2 (b80c5ecddd): AssociationFieldNotDeclaredError; AlternativeMapping on SubClassSafeGeneric; helper to_dao keyword-only with all callers; points are VariableMaps; PR description updated
-- Tests at b80c5ecddd: krrood_test 4199, krrood_probabilistic_models_test 2676 passed; giskardpy/sdt failures checked against main or missing packages; krrood check + pre-commit clean
+- Reviews 1 and 2 (2668334be1, 71166424fb, b80c5ecddd): derived associations, to_dao keyword-only, AlternativeMapping on SubClassSafeGeneric
+- f006f48544: FeatureDefinition (name chosen by the user) replaces EntityFeatures and AggregationStatistic: added features, aggregation statistics, excluded_features; EntityCandidates removed, a variable's domain decides the choice; PR description and threads updated
+- Test container cram-tests-1241 from the CI image, with every ROS package; logs in /work/logs
 
 Next
-- User answers two open threads: AggregationStatistic as a DerivedAssociation in a separate PR?; FeatureValuesOfObjects.values stays a list of raw values?
-- CI at b80c5ecddd not read yet; coraplex and experiments tests could not run locally
+- Read the full test run of f006f48544 in the container (all libraries, then slow tests); compare failures with main
+- Later parts that draw whole plans have to state the domains of unstated fields themselves
 - User: discuss the api-break with the code owners before review is requested
