@@ -33,8 +33,11 @@ items:
   difficulty: intricate
   title: Mixed sum-product networks with the RDC
   track: structure-learning
+  branch: mixed-sum-product-network
+  pull_request_number: 93
+  session: local Claude Code session cafd7b61-ff47-4eb3-b9a0-f15f2d543f40
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: 'Molina et al. 2018 (MSPN): LearnSPN for mixed continuous and discrete data, splitting
     variables by the randomized dependence coefficient and fitting piecewise polynomial leaves.
