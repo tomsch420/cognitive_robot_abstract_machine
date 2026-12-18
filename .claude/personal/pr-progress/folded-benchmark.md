@@ -1,13 +1,13 @@
 Plan (user, 2026-12-17: all in PR #91; benchmark stopped; profile layers and optimize)
-- Every change keeps folded == unfolded on numpy, jax, torch; measure before/after on neem-4 (steady.py, ours_timing_long.py, prof_ours2.py)
+- Every change keeps folded == unfolded on numpy, jax, torch; measure before/after on neem-4 (steady.py, likelihood_only.py, gpu_by_line.py)
 
 Done
-- Block edges (3a7f99ffd4); merges #92 (d2c52c6355); discrete leaves, sums, single child, first product layer, cross products anywhere, read products (7c8dbc3c77 .. f2e45493eb); jax compiles once (8c0b11646b)
-- c59e226836 + 2b8dcbe9aa: discrete leaves multiplied into their products as one matrix product (dense tables, one factor per variable). GPU training ad: torch 8.4 -> 3.7, jax 7.9 -> 2.2 ms/batch (cirkit 25.3); jax compile +3 to 5 s from precision="highest"
-- Tests at 2b8dcbe9aa: 1695 + 9 ORM local, 93 circuit_learning in the container; checks clean; PR description updated
-- Option 2 (root sum 0.77 ms) investigated: host launch overhead of ~29 torch ops per sum layer, GPU work only 0.06 to 0.38 ms; nothing changed
+- Block edges; discrete leaves, sums, first product layer, cross products, read products (3a7f99ffd4 .. f2e45493eb); jax compiles once (8c0b11646b); discrete leaves into products as one matrix product (c59e226836, 2b8dcbe9aa)
+- f62862d96b merges main (#1249 landed); 1756760f2b replays the torch likelihood from a CUDA graph (RecordedLogLikelihood, RecordedComputation shared with training). torch GPU likelihood nltcs 1.12 -> 2.28 M, plants 1.15 -> 1.71 M rows/s; at or above cirkit on all 7 measured
+- Fewer ops per sum layer: measured, not done; under replay msnbc is GPU bound (bmm + cross products half of 3.3 ms), the rest keeps -inf rows and EM gradients
+- Tests at 1756760f2b: 1720 + 9 ORM local, 96 circuit_learning in the container; checks clean; PR description updated
 
 Next
+- Open: 4 GPU tests fail on main too (TorchGradientDescent.step without random_numbers); fixing them changes the tests, needs the user
 - Open: hepmass CPU training 30% slower since 9b8dae1d2c
-- Not approved: fewer ops per sum layer or CUDA graphs for the likelihood; sums without the permuted copy before bmm; CPU contraction by device
-- User: discuss the ProbabilityTable/nan/reverse mode/QueryCache changes with code owners before review
+- User: discuss the API breaks in the PR (ProbabilityTable, nan, reverse mode, QueryCache, RecordedComputation) with code owners before review
