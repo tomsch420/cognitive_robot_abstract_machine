@@ -46,12 +46,16 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ba
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     EdgeMatrix,
     EdgeWeighting,
+    MixtureOfCrossProducts,
     RowReduction,
     SparseEdgeMatrix,
     SparseEntries,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.inner_layer_edge import (
     InnerLayerEdges,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
+    ProductLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.moment_query import (
     MomentQuery,
@@ -61,6 +65,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.node_component
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
     QueryCache,
+    QueryCacheKey,
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
@@ -468,7 +473,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
         :return: The result for the nodes of this layer, shape (..., #nodes).
         """
         return self.edges.reduce_child_values_by_row(
-            values=self.namespace.concat(child_results, axis=-1),
+            values=self.edges.joined_along_last_axis(parts=child_results),
             reduction=RowReduction.SUM,
             weighting=EdgeWeighting(
                 stored=self.normalized_weights, combination=RowReduction.PRODUCT
@@ -489,6 +494,28 @@ class SumLayer(HasParameterArrays, InnerLayer):
             child_results=[result.T for result in child_results]
         ).T
 
+    def mixture_of_cross_products(
+        self, *, cache: QueryCache
+    ) -> MixtureOfCrossProducts | None:
+        """
+        :param cache: The results of the pass.
+        :return: The nodes of this layer as mixtures of cross products of the factors of
+            its only child layer, ``None`` if they are none or the pass changes the
+            likelihoods of that layer.
+        """
+        if len(self.child_layers) != 1:
+            return None
+        [products] = self.child_layers
+        if not isinstance(products, ProductLayer) or cache.changes_result(
+            key=QueryCacheKey.from_query(
+                query=type(products).log_likelihood_of_nodes, layer=products
+            )
+        ):
+            return None
+        return self.edges.mixture_of_cross_products(
+            factor_edges=products.child_column_selection.edges
+        )
+
     def log_weighted_sum(
         self, *, child_results: list[SampleNodeValues]
     ) -> SampleNodeValues:
@@ -499,21 +526,22 @@ class SumLayer(HasParameterArrays, InnerLayer):
             of the child layer).
         :return: The log-result of the nodes of this layer with shape (..., #nodes).
         """
-        return (
-            self.edges.reduce_child_values_by_row(
-                values=self.namespace.concat(child_results, axis=-1),
-                reduction=RowReduction.LOG_SUM_EXP,
-                weighting=EdgeWeighting(
-                    stored=self.log_weights, combination=RowReduction.SUM
-                ),
-            )
-            - self.log_normalization_constants
+        return self.edges.log_weighted_means_by_row(
+            values=self.edges.joined_along_last_axis(parts=child_results),
+            log_weights=self.log_weights,
         )
 
     @memoized
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
+        mixture = self.mixture_of_cross_products(cache=cache)
+        if mixture is not None:
+            [products] = self.child_layers
+            return mixture.log_weighted_means(
+                log_factors=products.log_factors_of_nodes(events=events, cache=cache),
+                log_weights=self.log_weights,
+            )
         child_results = [
             child_layer.log_likelihood_of_nodes(events=events, cache=cache)
             for child_layer in self.child_layers
