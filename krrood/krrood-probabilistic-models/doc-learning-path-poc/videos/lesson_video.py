@@ -1,6 +1,7 @@
 """
-What every video of the learning path shares: the chart of the cup sightings, and a
-lesson's three scenes (title, explanation, what comes next) made into one video.
+What every video of the learning path shares: the chart of the cup sightings, formulas,
+and a lesson's scenes (title, the chapters that explain it, what comes next) made into
+one video.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from pathlib import Path
 import numpy as np
 from manim import (
     DOWN,
+    LEFT,
     UP,
     Axes,
     Create,
@@ -28,6 +30,7 @@ from manim import (
 from krrollywood.animation import AnimatedScene
 from krrollywood.manim_drawing import (
     ManimAnimationStep,
+    ManimFormula,
     ManimHeadline,
     ManimRenderer,
     ManimScenePainting,
@@ -39,6 +42,7 @@ from krrollywood.production import VideoProduction
 from krrollywood.speech import KokoroTextToSpeech
 from krrollywood.theme import PredefinedVideoTheme, VideoTheme
 from krrollywood.timeline import TimelineStyle, Transition
+from krrood_image.color import Color
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
 BOOK_FOLDER = Path(__file__).resolve().parents[1]
@@ -48,14 +52,65 @@ The folder of the book, whose ``running_example`` the videos draw.
 
 sys.path.insert(0, str(BOOK_FOLDER))
 
+NARROW_COLOR = Color.from_hexadecimal(hexadecimal_color="#B42318")
+"""
+The colour of a narrow candidate curve, in the videos and on the pages.
+"""
+
+BROAD_COLOR = Color.from_hexadecimal(hexadecimal_color="#1D4ED8")
+"""
+The colour of a broad candidate curve, in the videos and on the pages.
+"""
+
+# %% densities as points
+
+
+@dataclass(frozen=True, kw_only=True)
+class DensityCurve:
+    """
+    A distribution's density along the counter and a little beyond, as points a video
+    can draw.
+    """
+
+    positions: tuple[float, ...]
+    """
+    Where the density is read, in metres.
+    """
+
+    densities: tuple[float, ...]
+    """
+    The density at each of those positions, in probability per metre.
+    """
+
+    @classmethod
+    def from_model(
+        cls, *, model: ProbabilisticModel, start: float = -0.3, end: float = 2.3
+    ) -> DensityCurve:
+        """
+        :return: The density of *model* read at 261 evenly spaced positions from *start*
+            to *end*.
+        """
+        grid = np.linspace(start, end, 261).reshape(-1, 1)
+        return cls(
+            positions=tuple(grid[:, 0].tolist()),
+            densities=tuple(model.likelihood(events=grid).tolist()),
+        )
+
+    def density_at(self, *, position: float) -> float:
+        """
+        :return: The density at *position*, read between the nearest points.
+        """
+        return float(np.interp(position, self.positions, self.densities))
+
+
 # %% the chart of the sightings
 
 
 @dataclass(kw_only=True)
 class SightingsChart:
     """
-    The counter as an axis in metres, the cup sightings as dots on it and their
-    histogram, drawn in a video's theme.
+    The counter as an axis in metres, a density axis, the cup sightings as dots and
+    their histogram scaled as a density, drawn in a video's theme.
     """
 
     positions: tuple[float, ...]
@@ -68,14 +123,24 @@ class SightingsChart:
     The colours and fonts to draw in.
     """
 
-    axes: Axes = field(init=False)
+    highest_density: float = 3.0
     """
-    The counter, in metres across and density up.
+    The top of the density axis, in probability per metre.
     """
 
-    labels: VGroup = field(init=False)
+    axes: Axes = field(init=False)
     """
-    The counter's name and its marks in metres.
+    Position across, in metres, and density up.
+    """
+
+    counter_labels: VGroup = field(init=False)
+    """
+    The position axis's name and its marks in metres.
+    """
+
+    density_labels: VGroup = field(init=False)
+    """
+    The density axis's name and its marks.
     """
 
     dots: VGroup = field(init=False)
@@ -90,44 +155,51 @@ class SightingsChart:
 
     def __post_init__(self) -> None:
         """
-        Draw the counter, its labels, the sightings and their histogram.
+        Draw the axes, their labels, the sightings and their histogram.
         """
         text = self.theme.text.to_hexadecimal()
         muted = self.theme.muted.to_hexadecimal()
         self.axes = Axes(
-            x_range=[0, 2, 0.5],
-            y_range=[0, 2.8, 0.5],
+            x_range=[-0.3, 2.3, 0.5],
+            y_range=[0, self.highest_density, 1],
             x_length=11,
-            y_length=4.6,
+            y_length=4.4,
             tips=False,
             axis_config={"color": text, "include_numbers": False},
-            y_axis_config={"stroke_opacity": 0},
-        ).shift(UP * 0.55)
-        label = ManimHeadline(
-            words="position on the counter (m)",
-            size=24,
-            color=self.theme.muted,
-            theme=self.theme,
-        ).built()
-        label.next_to(self.axes.x_axis, DOWN, buff=0.5)
-        self.labels = VGroup(
-            label,
+        ).shift(UP * 0.45 + LEFT * 0.2)
+
+        def mark(*, words: str) -> VMobject:
+            """
+            :return: A small label in the theme's muted colour.
+            """
+            return ManimHeadline(
+                words=words, size=20, color=self.theme.muted, theme=self.theme
+            ).built()
+
+        self.counter_labels = VGroup(
+            mark(words="position x (m)").next_to(self.axes.x_axis, DOWN, buff=0.5),
             *(
-                ManimHeadline(
-                    words=f"{metres:g} m",
-                    size=20,
-                    color=self.theme.muted,
-                    theme=self.theme,
+                mark(words=f"{metres:g}").next_to(
+                    self.axes.c2p(metres, 0), DOWN, buff=0.15
                 )
-                .built()
-                .next_to(self.axes.c2p(metres, 0), DOWN, buff=0.15)
                 for metres in (0, 0.5, 1, 1.5, 2)
+            ),
+        )
+        self.density_labels = VGroup(
+            mark(words="density p(x) (1/m)")
+            .rotate(np.pi / 2)
+            .next_to(self.axes.y_axis, LEFT, buff=0.45),
+            *(
+                mark(words=f"{density:g}").next_to(
+                    self.axes.c2p(-0.3, density), LEFT, buff=0.12
+                )
+                for density in range(1, int(self.highest_density) + 1)
             ),
         )
         self.dots = VGroup(
             *(
                 Dot(
-                    self.axes.c2p(position, 0.06),
+                    self.axes.c2p(position, 0.05),
                     radius=0.035,
                     color=muted,
                     fill_opacity=0.7,
@@ -135,9 +207,7 @@ class SightingsChart:
                 for position in self.positions
             )
         )
-        counts, edges = np.histogram(
-            self.positions, bins=40, range=(0, 2), density=True
-        )
+        counts, edges = np.histogram(self.positions, bins=40, range=(0, 2), density=True)
         self.bars = VGroup(
             *(
                 Rectangle(
@@ -145,20 +215,35 @@ class SightingsChart:
                     height=max(self.axes.y_axis.unit_size * height, 0.001),
                     stroke_width=0,
                     fill_color=muted,
-                    fill_opacity=0.45,
+                    fill_opacity=0.4,
                 ).move_to(self.axes.c2p((left + right) / 2, 0), aligned_edge=DOWN)
                 for left, right, height in zip(edges[:-1], edges[1:], counts)
             )
         )
 
-    def axis_drawn(self) -> ManimAnimationStep:
+    def counter_drawn(self) -> ManimAnimationStep:
         """
-        :return: The step that draws the counter and its labels.
+        :return: The step that draws the position axis and its labels.
         """
         return ManimAnimationStep(
             length=timedelta(seconds=0.8),
-            drawn=(Create(self.axes.x_axis), FadeIn(self.labels)),
+            drawn=(Create(self.axes.x_axis), FadeIn(self.counter_labels)),
         )
+
+    def density_axis_drawn(self) -> ManimAnimationStep:
+        """
+        :return: The step that draws the density axis and its labels.
+        """
+        return ManimAnimationStep(
+            length=timedelta(seconds=0.8),
+            drawn=(Create(self.axes.y_axis), FadeIn(self.density_labels)),
+        )
+
+    def shown_at_once(self, *, parts: VGroup) -> ManimAnimationStep:
+        """
+        :return: A short step that brings back *parts* drawn in an earlier chapter.
+        """
+        return ManimAnimationStep(length=timedelta(seconds=0.4), drawn=(FadeIn(parts),))
 
     def sightings_dropped(self, *, length: timedelta) -> ManimAnimationStep:
         """
@@ -181,15 +266,13 @@ class SightingsChart:
         return ManimAnimationStep(
             length=length,
             drawn=(
-                LaggedStart(
-                    *(GrowFromEdge(bar, DOWN) for bar in self.bars), lag_ratio=0.03
-                ),
+                LaggedStart(*(GrowFromEdge(bar, DOWN) for bar in self.bars), lag_ratio=0.03),
             ),
         )
 
     def density_curve(self, *, density: DensityCurve, color: str) -> VMobject:
         """
-        :return: The curve of *density*, drawn over the counter in *color*.
+        :return: The curve of *density*, drawn in *color*.
         """
         return self.axes.plot_line_graph(
             x_values=list(density.positions),
@@ -199,51 +282,55 @@ class SightingsChart:
             add_vertex_dots=False,
         )
 
-
-@dataclass(frozen=True, kw_only=True)
-class DensityCurve:
-    """
-    A distribution's density along the counter, as points a video can draw.
-    """
-
-    positions: tuple[float, ...]
-    """
-    Where along the counter the density is read, in metres.
-    """
-
-    densities: tuple[float, ...]
-    """
-    The density at each of those positions.
-    """
-
-    @classmethod
-    def from_model(
-        cls, *, model: ProbabilisticModel, points: int = 121
-    ) -> DensityCurve:
+    def area_under(
+        self, *, density: DensityCurve, start: float, end: float, color: str
+    ) -> VMobject:
         """
-        :return: The density of *model* read at *points* evenly spaced positions.
+        :return: The area under *density* from *start* to *end*, filled in *color*.
         """
-        grid = np.linspace(0, 2, points).reshape(-1, 1)
-        return cls(
-            positions=tuple(grid[:, 0].tolist()),
-            densities=tuple(model.likelihood(events=grid).tolist()),
+        return self.axes.get_area(
+            self.axes.plot(
+                lambda position: density.density_at(position=position),
+                x_range=[density.positions[0], density.positions[-1], 0.01],
+            ),
+            x_range=(start, end),
+            color=color,
+            opacity=0.45,
         )
 
-    def density_at(self, *, position: float) -> float:
-        """
-        :return: The density at *position*, read between the nearest points.
-        """
-        return float(np.interp(position, self.positions, self.densities))
+
+def formula(*, latex: str, theme: VideoTheme, size: float = 34.0) -> VMobject:
+    """
+    :return: *latex* typeset in the theme's text colour.
+    """
+    return ManimFormula(latex=latex, size=size, theme=theme).built()
 
 
 # %% a lesson made into a video
 
 
 @dataclass(kw_only=True)
+class Chapter:
+    """
+    One explained step of a lesson: what it draws and what is said over it.
+    """
+
+    painting: ManimScenePainting
+    """
+    What the chapter draws, one beat per line.
+    """
+
+    lines: tuple[NarratedLine, ...]
+    """
+    What is said over it.
+    """
+
+
+@dataclass(kw_only=True)
 class LessonVideo:
     """
-    A lesson's video: its title card, the explanation, and a card naming the next
-    lesson, each with the lines said over it.
+    A lesson's video: its title card, the chapters that explain it, and a card naming
+    the next lesson.
     """
 
     heading: str
@@ -261,14 +348,9 @@ class LessonVideo:
     What is said over the title card.
     """
 
-    explanation: ManimScenePainting
+    chapters: tuple[Chapter, ...]
     """
-    What the explanation draws, one beat per line of *explaining*.
-    """
-
-    explaining: tuple[NarratedLine, ...]
-    """
-    What is said over the explanation.
+    The explanation, in order.
     """
 
     next_heading: str
@@ -291,9 +373,9 @@ class LessonVideo:
     The colours and fonts every scene draws in.
     """
 
-    pause: timedelta = timedelta(seconds=0.5)
+    pause: timedelta = timedelta(seconds=0.7)
     """
-    The silence after every line.
+    The silence after every line, so each step can be followed.
     """
 
     def written(self) -> Path:
@@ -303,46 +385,37 @@ class LessonVideo:
         :return: Where it was written.
         """
         voice = KokoroTextToSpeech()
-        closing = (
-            NarratedLine(written=f"Next on the path: {self.next_heading.lower()}."),
+        title = Chapter(
+            painting=ManimTitleCard(heading=self.heading, standfirst=self.question),
+            lines=self.opening,
         )
-
-        def scene_of(
-            *, painting: ManimScenePainting, lines: tuple[NarratedLine, ...]
-        ) -> NarratedScene:
-            """
-            :return: The animated scene drawing *painting* while *lines* are said.
-            """
-            return NarratedScene(
-                role_taker=AnimatedScene(
-                    renderer=ManimRenderer(painting=painting, theme=self.theme),
-                    lines=lines,
-                    voice=voice,
-                    pause=self.pause,
-                ),
-                lines=lines,
-                # an animated scene's last line runs into a dissolve; krrollywood-pm-scenes fixes it
-                transition=Transition.CUT,
-            )
-
+        closing = Chapter(
+            painting=ManimTitleCard(
+                heading=f"Next: {self.next_heading.lower()}",
+                standfirst=self.next_question,
+            ),
+            lines=(
+                NarratedLine(written=f"Next on the path: {self.next_heading.lower()}."),
+            ),
+        )
         path = BOOK_FOLDER / "_static" / "videos" / self.file_name
         VideoProduction(
             storyboard=Storyboard(
                 scenes=[
-                    scene_of(
-                        painting=ManimTitleCard(
-                            heading=self.heading, standfirst=self.question
+                    NarratedScene(
+                        role_taker=AnimatedScene(
+                            renderer=ManimRenderer(
+                                painting=chapter.painting, theme=self.theme
+                            ),
+                            lines=chapter.lines,
+                            voice=voice,
+                            pause=self.pause,
                         ),
-                        lines=self.opening,
-                    ),
-                    scene_of(painting=self.explanation, lines=self.explaining),
-                    scene_of(
-                        painting=ManimTitleCard(
-                            heading=f"Next: {self.next_heading.lower()}",
-                            standfirst=self.next_question,
-                        ),
-                        lines=closing,
-                    ),
+                        lines=chapter.lines,
+                        # an animated scene's last line runs into a dissolve; krrollywood-pm-scenes fixes it
+                        transition=Transition.CUT,
+                    )
+                    for chapter in (title, *self.chapters, closing)
                 ],
                 pause=self.pause,
             ),

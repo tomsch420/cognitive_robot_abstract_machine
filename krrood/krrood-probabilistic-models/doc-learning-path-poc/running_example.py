@@ -49,10 +49,14 @@ class CupSightings:
         :return: One row per sighting, one column: the cup's position, in metres.
         """
         generator = np.random.default_rng(self.seed)
-        near_sink = generator.random(self.count) < 0.6
-        positions = np.where(
-            near_sink,
-            generator.normal(0.55, 0.15, self.count),
-            generator.normal(1.55, 0.12, self.count),
-        )
-        return np.clip(positions, 0.0, self.counter_length).reshape(-1, 1)
+        positions: list[float] = []
+        while len(positions) < self.count:
+            near_sink = generator.random() < 0.6
+            position = (
+                generator.normal(0.55, 0.15)
+                if near_sink
+                else generator.normal(1.55, 0.12)
+            )
+            if 0.0 <= position <= self.counter_length:
+                positions.append(position)
+        return np.array(positions).reshape(-1, 1)
