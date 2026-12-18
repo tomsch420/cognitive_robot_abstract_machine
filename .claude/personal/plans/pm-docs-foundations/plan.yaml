@@ -165,6 +165,9 @@ items:
   difficulty: design
   title: Proof of concept of the learning-path docs for review
   track: proof-of-concept
+  branch: docs-learning-path-poc
+  pull_request_number: 94
+  session: local:0e7b8fc5-bb88-457c-a682-a888c8a909bc
   depends_on: []
   status: in progress
   kind: feature
