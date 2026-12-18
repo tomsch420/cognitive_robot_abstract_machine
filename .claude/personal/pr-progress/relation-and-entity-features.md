@@ -13,10 +13,10 @@ Done
 - 6ca0a09c2a: associations with delegation moved to cram2#1260 and merged back
 - fe550e11d4: main merged after #1260 merged; nearest_bound_class, FeatureDefinition.family_root, two aggregation tests on an open base; 1051 + 2718 passed
 - 0019cde93d: Conversion and shared access path values split to cram2#1264 and merged back with newer main; 1020 passed
+- dbcddf2f34: main merged after #1257 merged; the two gripper tests back with implies(...); 2042 passed
 
 Next
-- Once #1257 is merged: merge main and add a test that a drawn step chooses a gripper by its features through >> (it was test_a_step_of_a_plan_chooses_the_object_whose_features_fit in dbfec89628)
-- relational-structure-queries has to apply >> to drawn steps and replace EntityCandidates (plan note offered to the user, not answered)
+- relational-structure-queries has to apply implies to drawn steps and replace EntityCandidates (plan note offered to the user, not answered)
 - Once #1264 is merged: merge main
 - Possible later split: domain object choice (DomainObjectChoice and the truncation helpers) after #1241
 - User: discuss the api-break with the code owners before review is requested
