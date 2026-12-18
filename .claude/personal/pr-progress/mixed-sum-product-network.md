@@ -7,7 +7,8 @@ Done
 - a21af8f4dc..b84bfeeed1: linear densities, RDC, piecewise linear leaves, MSPN, benchmark method, review fixes
 - cram2#1266 opened as draft from the fork branch
 - 3369534079: learners take PairwiseDependenceTest, RowClustering, ContinuousLeafFitting; TrainingRows, RowSample; circuits identical bit for bit
-- Tests at 3369534079 in /root/cram-refactor (copy beside the benchmark): 2173 + 611 + 97 passed, 13 skipped; krrood check exit 0; ORM regenerated in the copy
+- 2cc5803d46: ContingencyCounts shared by GTest, PearsonChiSquareTest and the causal ExampleToPartCheck; inner function in LinearDensityDistribution.moment removed
+- Tests in /root/cram-refactor at 2cc5803d46: 776 + 257 passed (3369534079: 2173 + 611 + 97); krrood check exit 0; circuits identical bit for bit
 
 Next
-- When the benchmark ends: add the results table; then sync /opt/cram to 3369534079 and regenerate its ORM interfaces
+- When the benchmark ends: add the results table; then sync /opt/cram to 2cc5803d46 and regenerate its ORM interfaces
