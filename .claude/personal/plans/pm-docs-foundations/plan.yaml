@@ -15,6 +15,9 @@ waves:
   name: Concept pages
   description: The trunk of the learning path, one page and video each.
 tracks:
+- id: proof-of-concept
+  name: Proof of concept
+  wave: groundwork
 - id: docs-machinery
   name: Docs machinery
   wave: groundwork
@@ -38,28 +41,32 @@ items:
   difficulty: design
   title: Learning-path machinery for the probabilistic-model docs
   track: docs-machinery
-  depends_on: []
+  depends_on:
+  - docs-proof-of-concept
   status: not started
   kind: feature
-  notes: >
-    YouTube embedding in the Jupyter Book; a `prerequisites:` front-matter field and a
-    Read/watch-first box rendered from it; a check that fails the build when the ToC puts a
-    page before a prerequisite or names an unknown one; the prerequisite graph drawn on the
-    root page; a short-page template; the running-example dataset loader (choose the
-    dataset with the user); fix intro.md naming and the _config.yml repository URL.
+  notes: 'YouTube embedding in the Jupyter Book; a `prerequisites:` front-matter field and a Read/watch-first
+    box rendered from it; a check that fails the build when the ToC puts a page before a prerequisite
+    or names an unknown one; the prerequisite graph drawn on the root page; a short-page template;
+    the running-example dataset loader (choose the dataset with the user); fix intro.md naming and
+    the _config.yml repository URL.
+
+    '
 - id: krrollywood-pm-scenes
   difficulty: design
   title: krrollywood scenes for probabilistic-model explainers
   repository: cram2/krrollywood
   track: video-scenes
-  depends_on: []
+  depends_on:
+  - docs-proof-of-concept
   status: not started
   kind: feature
-  notes: >
-    Manim scenes drawn from real krrood probabilistic-model objects, not hand-drawn copies:
-    a density over an interval, events as shaded regions, sum and product units, conditioning
-    as shading plus renormalising. Each scene has a fixed length budget so videos stay
-    around two minutes. Grow it later as pages need more.
+  notes: 'Manim scenes drawn from real krrood probabilistic-model objects, not hand-drawn copies:
+    a density over an interval, events as shaded regions, sum and product units, conditioning as
+    shading plus renormalising. Each scene has a fixed length budget so videos stay around two minutes.
+    Grow it later as pages need more.
+
+    '
 - id: page-root
   difficulty: design
   title: 'Root page: what the library is for and how to follow the path'
@@ -153,3 +160,16 @@ items:
     Remove probability_theory, queries and circuits once their content lives in the concept
     pages; fold general_remarks into a FAQ and leftover terms into the glossary. Chapters
     about specific methods stay until the method-page plans replace them.
+
+- id: docs-proof-of-concept
+  difficulty: design
+  title: Proof of concept of the learning-path docs for review
+  track: proof-of-concept
+  depends_on: []
+  status: not started
+  kind: feature
+  notes: 'Before anything goes to cram2: a small standalone Jupyter Book (not a PR to cram2) with
+    the root page and two linked concept pages (e.g. distributions and likelihood) on the running
+    example, the Read/watch-first box, the prerequisite graph and one short krrollywood video embedded
+    from a local file in place of YouTube. The user reviews it; the format it settles binds every
+    later item.'
