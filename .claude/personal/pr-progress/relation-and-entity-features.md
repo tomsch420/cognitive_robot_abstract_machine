@@ -11,9 +11,9 @@ Done
 - 1ba7cd46e1: the keyword-only to_dao moved to cram2#1259, 55 files left
 - 13a32cdd42: main merged after #1259, own uses renamed, krrood tests pass
 - 6ca0a09c2a: associations with delegation moved to cram2#1260 and merged back
+- fe550e11d4: main merged after #1260 merged; nearest_bound_class, FeatureDefinition.family_root, two aggregation tests on an open base; 1051 + 2718 passed
 
 Next
-- Once #1260 is merged: merge main
 - Once #1257 is merged: merge main and add a test that a drawn step chooses a gripper by its features through >> (it was test_a_step_of_a_plan_chooses_the_object_whose_features_fit in dbfec89628)
 - relational-structure-queries has to apply >> to drawn steps and replace EntityCandidates (plan note offered to the user, not answered)
 - User: discuss the api-break with the code owners before review is requested
