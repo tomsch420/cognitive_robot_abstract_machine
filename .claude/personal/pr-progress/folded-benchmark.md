@@ -9,6 +9,6 @@ Done
 - Final measurement at 1756760f2b (jax, torch, cirkit; GPU and CPU; time and memory, short runs, each alone) in the PR description
 
 Next
-- Open: 4 GPU tests fail on main too (TorchGradientDescent.step without random_numbers); fixing them changes the tests, needs the user
-- Open: hepmass CPU training 30% slower since 9b8dae1d2c
-- User: discuss the API breaks in the PR (ProbabilityTable, nan, reverse mode, QueryCache, RecordedComputation) with code owners before review
+- Asked: fix the 4 GPU tests by passing random_numbers=None in the test helper (verified: 7 pass with it)
+- Asked: hepmass CPU regression is the cross product path's backward on CPU (hepmass 3 to 9%, miniboone 20 to 55% per training batch); path helps GPU training, CPU and GPU likelihood. Options: keep, or skip it for CPU gradient passes
+- User 2026-12-18: the API breaks are fine
