@@ -39,7 +39,7 @@ items:
   depends_on: []
   status: in progress
   blockers:
-  - 'Developer decision on cram2#1266 review: fit continuous leaves on the training-range stretch (now), the cluster''s own values only, or the cluster''s values plus a flat tail; diamonds measurements are on the review thread.'
+  - 'Developer decision on cram2#1266 review: whether continuous leaves default to the cluster''s own values (opt in since 0262ee3e2d) or gain a flat tail over the training range; diamonds measurements are on the review thread.'
   kind: feature
   notes: 'Molina et al. 2018 (MSPN): LearnSPN for mixed continuous and discrete data, splitting
     variables by the randomized dependence coefficient and fitting piecewise polynomial leaves.
