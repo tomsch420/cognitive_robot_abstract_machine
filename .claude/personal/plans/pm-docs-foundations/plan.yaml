@@ -166,7 +166,7 @@ items:
   title: Proof of concept of the learning-path docs for review
   track: proof-of-concept
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: 'Before anything goes to cram2: a small standalone Jupyter Book (not a PR to cram2) with
     the root page and two linked concept pages (e.g. distributions and likelihood) on the running
