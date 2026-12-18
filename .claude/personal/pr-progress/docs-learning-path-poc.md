@@ -1,11 +1,9 @@
 Plan:
-- Standalone Jupyter Book in krrood/krrood-probabilistic-models/doc-learning-path-poc: root, distributions and likelihood pages, all on one running example (cups on a counter).
-- A Sphinx extension that reads `prerequisites:` front matter, renders a Read/watch-first box, fails the build on a ToC order violation, and draws the graph on the root page. Tests first.
-- A krrollywood storyboard in videos/distributions.py, rendered to mp4 and embedded from a local file.
-- Build it, publish the HTML as a private artifact for review.
+- Standalone Jupyter Book in krrood/krrood-probabilistic-models/doc-learning-path-poc: root, distributions, likelihood on the cup-sightings example; learning_path Sphinx extension; one krrollywood video.
 
 Done:
-- Branch, draft PR tomsch420#94, item recorded in progress.
+- 9a509fcb73: book, extension (prerequisites box, order check that fails the build, graph), 5 tests pass, krrood check clean, build passes with -W; a misordered ToC fails the build. Video rendered (38 s) by videos/distributions.py.
+- Found: an animated scene's last line runs 0.1 s into a dissolve; the PoC cuts between scenes instead (for krrollywood-pm-scenes).
 
 Next:
-- Environment, extension with tests, pages, video, build, review artifact.
+- Code review (medium --fix) running; then the user reviews the local build.
