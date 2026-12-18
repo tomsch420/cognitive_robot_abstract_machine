@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from typing_extensions import ClassVar
+from pathlib import Path
 
 from docutils import nodes
 from docutils.parsers.rst import directives
@@ -17,6 +19,7 @@ from sphinx.environment import BuildEnvironment
 from sphinx.errors import ExtensionError
 from sphinx.ext.graphviz import graphviz
 from sphinx.util.docutils import SphinxDirective
+from sphinx.util.osutil import relative_uri
 
 # %% pages and the path
 
@@ -139,7 +142,7 @@ class LearningPath:
         position = {page.document_name: index for index, page in enumerate(self.pages)}
         for index, page in enumerate(self.pages):
             for prerequisite in self.prerequisite_pages(page=page):
-                if position[prerequisite.document_name] > index:
+                if position[prerequisite.document_name] >= index:
                     raise PrerequisiteAfterPageError(
                         page=page, prerequisite=prerequisite
                     )
@@ -159,14 +162,26 @@ class LearningPath:
         ]
         for page in self.pages:
             lines.append(
-                f'  "{page.document_name}" [label="{page.title}", '
-                f'URL="{page_addresses[page.document_name]}", target="_top"];'
+                f"  {quoted_for_dot(text=page.document_name)} "
+                f"[label={quoted_for_dot(text=page.title)}, "
+                f"URL={quoted_for_dot(text=page_addresses[page.document_name])}, "
+                f'target="_top"];'
             )
         for page in self.pages:
             for prerequisite in page.prerequisites:
-                lines.append(f'  "{prerequisite}" -> "{page.document_name}";')
+                lines.append(
+                    f"  {quoted_for_dot(text=prerequisite)} -> "
+                    f"{quoted_for_dot(text=page.document_name)};"
+                )
         lines.append("}")
         return "\n".join(lines)
+
+
+def quoted_for_dot(*, text: str) -> str:
+    """
+    :return: *text* as a quoted Graphviz string, its quotes and backslashes escaped.
+    """
+    return json.dumps(text, ensure_ascii=False)
 
 
 # %% reading the path from Sphinx
@@ -221,7 +236,11 @@ class SphinxLearningPath:
             there as JSON text.
         """
         written = self.environment.metadata[document_name].get("prerequisites", "[]")
-        return tuple(json.loads(written) if isinstance(written, str) else written)
+        if not isinstance(written, str):
+            return tuple(written)
+        if not written.lstrip().startswith("["):
+            return (written.strip(),)
+        return tuple(json.loads(written))
 
 
 class BrokenLearningPathError(ExtensionError):
@@ -269,6 +288,13 @@ class LearningPathGraphDirective(SphinxDirective):
         return [LearningPathGraphPlaceholder()]
 
 
+class LessonVideoFilePlaceholder(nodes.General, nodes.Element):
+    """
+    Where a video from ``_static/videos`` goes, once the builder says where the page
+    lands.
+    """
+
+
 class LessonVideoDirective(SphinxDirective):
     """
     ``{lesson-video}``: the page's video, from YouTube (``:youtube: <video id>``) or,
@@ -277,22 +303,32 @@ class LessonVideoDirective(SphinxDirective):
 
     option_spec = {"youtube": directives.unchanged, "file": directives.unchanged}
 
+    missing_source: ClassVar[str] = "lesson-video needs a :youtube: or a :file: option"
+    """
+    The error for a video given neither option.
+    """
+
     def run(self) -> list[nodes.Node]:
         """
         :return: The video player.
         """
+        if "youtube" not in self.options and "file" not in self.options:
+            raise self.error(self.missing_source)
         if "youtube" in self.options:
             player = (
                 '<iframe class="lesson-video" src="https://www.youtube-nocookie.com/'
                 f'embed/{self.options["youtube"]}" allowfullscreen></iframe>'
             )
-        else:
-            depth = "../" * self.env.docname.count("/")
-            player = (
-                f'<video class="lesson-video" controls preload="metadata" '
-                f'src="{depth}_static/videos/{self.options["file"]}"></video>'
-            )
-        return [nodes.raw("", player, format="html")]
+            return [nodes.raw("", player, format="html")]
+        file_name = self.options["file"]
+        placeholder = LessonVideoFilePlaceholder(file_name=file_name)
+        if (Path(self.env.srcdir) / "_static" / "videos" / file_name).is_file():
+            return [placeholder]
+        missing = self.reporter.warning(
+            f"lesson-video: _static/videos/{file_name} does not exist; render it first",
+            line=self.lineno,
+        )
+        return [placeholder, missing]
 
 
 def add_learning_path_parts(app: Sphinx, doctree: nodes.document, docname: str) -> None:
@@ -303,9 +339,12 @@ def add_learning_path_parts(app: Sphinx, doctree: nodes.document, docname: str) 
     path = SphinxLearningPath(environment=app.env).path
     page = path.page_named(document_name=docname)
     if page is not None and page.prerequisites:
-        doctree.next_node(nodes.section).insert(
-            1, prerequisite_box(app=app, path=path, page=page)
-        )
+        box = prerequisite_box(app=app, path=path, page=page)
+        section = doctree.next_node(nodes.section)
+        if section is None:
+            doctree.insert(0, box)
+        else:
+            section.insert(1, box)
     for placeholder in list(doctree.findall(LearningPathGraphPlaceholder)):
         drawn = graphviz()
         drawn["code"] = path.graphviz_source(
@@ -319,6 +358,19 @@ def add_learning_path_parts(app: Sphinx, doctree: nodes.document, docname: str) 
         drawn["options"] = {"docname": docname}
         drawn["classes"] = ["learning-path-graph"]
         placeholder.replace_self(drawn)
+    for video in list(doctree.findall(LessonVideoFilePlaceholder)):
+        address = relative_uri(
+            app.builder.get_target_uri(docname),
+            f"_static/videos/{video['file_name']}",
+        )
+        video.replace_self(
+            nodes.raw(
+                "",
+                f'<video class="lesson-video" controls preload="metadata" '
+                f'src="{address}"></video>',
+                format="html",
+            )
+        )
 
 
 def prerequisite_box(
@@ -342,6 +394,14 @@ def prerequisite_box(
     return box
 
 
+def pages_to_rewrite(app: Sphinx, env: BuildEnvironment) -> list[str]:
+    """
+    :return: Every page of the path, so that the graph and the boxes of prerequisites
+        follow a change to any page's title or prerequisites.
+    """
+    return SphinxLearningPath(environment=env).reading_order
+
+
 # %% registration
 
 
@@ -351,9 +411,11 @@ def setup(app: Sphinx) -> dict[str, object]:
     """
     app.setup_extension("sphinx.ext.graphviz")
     app.add_node(LearningPathGraphPlaceholder)
+    app.add_node(LessonVideoFilePlaceholder)
     app.add_directive("learning-path-graph", LearningPathGraphDirective)
     app.add_directive("lesson-video", LessonVideoDirective)
     app.connect("env-check-consistency", check_learning_path)
+    app.connect("env-get-updated", pages_to_rewrite)
     app.connect("doctree-resolved", add_learning_path_parts)
     app.add_css_file("learning_path.css")
     return {"parallel_read_safe": True, "parallel_write_safe": True}

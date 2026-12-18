@@ -67,6 +67,17 @@ def test_unknown_prerequisite_is_refused():
     assert raised.value.prerequisite_name == "random_variables"
 
 
+def test_page_naming_itself_is_refused():
+    """
+    A page that names itself as its prerequisite fails.
+    """
+    itself = LearningPage(
+        document_name="likelihood", title="Likelihood", prerequisites=("likelihood",)
+    )
+    with pytest.raises(PrerequisiteAfterPageError):
+        LearningPath(pages=(ROOT, itself)).check_order()
+
+
 def test_prerequisites_are_looked_up_as_pages():
     """
     A page's prerequisites are found as the pages they name.
@@ -93,3 +104,16 @@ def test_graph_has_one_edge_per_prerequisite_with_links():
     assert '"distributions" -> "likelihood"' in source
     assert source.count("->") == 2
     assert 'URL="likelihood.html"' in source
+
+
+def test_graph_escapes_quotes_in_titles():
+    """
+    A title with quotes and backslashes stays one Graphviz string.
+    """
+    quoted = LearningPage(
+        document_name="intro", title='The "cup" \\ example', prerequisites=()
+    )
+    source = LearningPath(pages=(quoted,)).graphviz_source(
+        page_addresses={"intro": "intro.html"}
+    )
+    assert 'label="The \\"cup\\" \\\\ example"' in source

@@ -67,7 +67,7 @@ figure.add_histogram(
 )
 for (name, candidate), color in zip(candidates.items(), ["#c0392b", "#2c6fbb"]):
     density, *_ = candidate.plot()
-    figure.add_trace(density.update(name=name, line_color=color))
+    figure.add_trace(density.update(name=name, legendgroup=name, line_color=color))
 figure.update_layout(xaxis_title="position (m)", height=340, margin=dict(t=20))
 ```
 
