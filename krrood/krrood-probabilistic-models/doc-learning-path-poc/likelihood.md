@@ -17,8 +17,8 @@ prerequisites: [distributions]
 The likelihood measures how well a distribution explains the data we saw.
 ```
 
-```{note}
-In the proof of concept, only *Probability distributions* has a video.
+```{lesson-video}
+:file: likelihood.mp4
 ```
 
 ## The idea
@@ -65,9 +65,12 @@ figure.add_histogram(
     opacity=0.4,
     name="sightings",
 )
-for (name, candidate), color in zip(candidates.items(), ["#c0392b", "#2c6fbb"]):
+colors = {"narrow, at the sink": "#B42318", "broad, centred": "#1D4ED8"}
+for name, candidate in candidates.items():
     density, *_ = candidate.plot()
-    figure.add_trace(density.update(name=name, legendgroup=name, line_color=color))
+    figure.add_trace(
+        density.update(name=name, legendgroup=name, line_color=colors[name])
+    )
 figure.update_layout(xaxis_title="position (m)", height=340, margin=dict(t=20))
 ```
 
