@@ -9,6 +9,7 @@ Done
 - 3369534079: learners take PairwiseDependenceTest, RowClustering, ContinuousLeafFitting; TrainingRows, RowSample; circuits identical bit for bit
 - 2cc5803d46: ContingencyCounts shared by GTest, PearsonChiSquareTest and the causal ExampleToPartCheck; inner function in LinearDensityDistribution.moment removed
 - Tests in /root/cram-refactor at 2cc5803d46: 776 + 257 passed (3369534079: 2173 + 611 + 97); krrood check exit 0; circuits identical bit for bit
+- 0e2c89cbaf: cram2 main (2dbb317a63) merged, references.bib conflict kept both; 2794 + 207 + 33 passed, krrood check exit 0
 
 Next
-- When the benchmark ends: add the results table; then sync /opt/cram to 2cc5803d46 and regenerate its ORM interfaces
+- When the benchmark ends: add the results table; then sync /opt/cram to 0e2c89cbaf and regenerate its ORM interfaces
