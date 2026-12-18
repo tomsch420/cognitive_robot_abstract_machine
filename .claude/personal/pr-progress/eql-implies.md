@@ -3,9 +3,10 @@ Plan
 
 Done
 - 502598b97c: Implies, >> and implies; HasType >> in_/contains on a literal collection gives generated parts their domain; docs and tests
-- e1321cf240: review applied (checked_variable/checked_types, any iterable, TypeCheck and AttributeMembership in recognized_conditions.py, Where.conjuncts/split_conjunctions, StatedValue.is_left_open, ImpliedDomain from any where conditions, an(InspectionStep)); 9 threads replied and resolved
-- At e1321cf240: test_eql + test_underspecified_knowledge + test_eql_rdr 1882 passed; pre-commit clean
+- e1321cf240: first review applied (renames, any iterable, recognized_conditions.py, Where.conjuncts, StatedValue.is_left_open, ImpliedDomain from any where conditions)
+- d95b2b5262: _values_stated_by_pattern_ on the expression classes replaces Match's isinstance chain (open/closed review); issue cram2#1263 opened for a general condition matcher; both threads replied and resolved
+- At d95b2b5262: test_eql + test_underspecified_knowledge + test_eql_rdr 1882 passed; pre-commit clean
 
 Next
-- Thread on Exists and general graph pattern detection left open: answered that Exists cannot carry a domain and a general matcher is a big separate change; user decides
+- Thread on >> versus implies (LucaKro): the user answered, nothing for Claude
 - Found on main, not fixed: the probabilistic backend cannot draw a number or enum field from a domain (element_indices AttributeError, KeyError)
