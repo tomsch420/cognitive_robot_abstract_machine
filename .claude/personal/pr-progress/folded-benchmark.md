@@ -6,6 +6,7 @@ Done
 - f62862d96b merges main (#1249 landed); 1756760f2b replays the torch likelihood from a CUDA graph (RecordedLogLikelihood, RecordedComputation shared with training). torch GPU likelihood nltcs 1.12 -> 2.28 M, plants 1.15 -> 1.71 M rows/s; at or above cirkit on all 7 measured
 - Fewer ops per sum layer: measured, not done; under replay msnbc is GPU bound (bmm + cross products half of 3.3 ms), the rest keeps -inf rows and EM gradients
 - Tests at 1756760f2b: 1720 + 9 ORM local, 96 circuit_learning in the container; checks clean; PR description updated
+- Final measurement at 1756760f2b (jax, torch, cirkit; GPU and CPU; time and memory, short runs, each alone) in the PR description
 
 Next
 - Open: 4 GPU tests fail on main too (TorchGradientDescent.step without random_numbers); fixing them changes the tests, needs the user
