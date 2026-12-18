@@ -207,7 +207,9 @@ class SightingsChart:
                 for position in self.positions
             )
         )
-        counts, edges = np.histogram(self.positions, bins=40, range=(0, 2), density=True)
+        counts, edges = np.histogram(
+            self.positions, bins=40, range=(0, 2), density=True
+        )
         self.bars = VGroup(
             *(
                 Rectangle(
@@ -266,7 +268,9 @@ class SightingsChart:
         return ManimAnimationStep(
             length=length,
             drawn=(
-                LaggedStart(*(GrowFromEdge(bar, DOWN) for bar in self.bars), lag_ratio=0.03),
+                LaggedStart(
+                    *(GrowFromEdge(bar, DOWN) for bar in self.bars), lag_ratio=0.03
+                ),
             ),
         )
 

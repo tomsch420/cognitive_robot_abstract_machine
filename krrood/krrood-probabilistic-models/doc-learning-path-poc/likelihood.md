@@ -162,14 +162,12 @@ each part:
 
 ```{code-cell} ipython3
 near_sink = positions[:, 0] < 1.0
-{
-    name: {
-        "near the sink": round(float(log_densities[near_sink].mean()), 2),
-        "near the coffee machine": round(float(log_densities[~near_sink].mean()), 2),
-    }
-    for name, candidate in candidates.items()
-    for log_densities in [candidate.log_likelihood(events=positions)]
-}
+for name, candidate in candidates.items():
+    log_densities = candidate.log_likelihood(events=positions)
+    print(
+        f"{name}: {log_densities[near_sink].mean():+.2f} near the sink, "
+        f"{log_densities[~near_sink].mean():+.2f} near the coffee machine"
+    )
 ```
 
 Near the sink, the narrow curve does better. Its log-densities there are even positive,
