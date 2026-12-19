@@ -5,7 +5,7 @@
 **Done**
 - Implemented bf3d712a84; review fixes 4b482a7fc2; profiling speed-up 7b5a7a63ab + 13961fd541 (incremental flows, clone subsets scored together; folded circuits measured and rejected)
 - At 7b5a7a63ab: learning suite 396 passed, circuit learning 100 passed, krrood check clean (tom-learn-psdd, /root/learn-psdd-review)
-- Benchmark run at 4b482a7fc2 going: /root/circuit-learning-results/learn-psdd-4b482a7fc2 (predates the speed-up)
+- Benchmark run at 4b482a7fc2 finished; results table in the PR description
 
 **Next**
-- Add the run's results table to the PR description when it finishes
+- Open: why kdd_cup_99 and zurich trainings were killed
