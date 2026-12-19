@@ -45,8 +45,11 @@ items:
   difficulty: intricate
   title: LearnPSDD
   track: structure-learning
+  branch: learn-psdd
+  pull_request_number: 95
+  session: local Claude Code session d4723acb-d70e-4157-900d-5ee4cf828c7a
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: 'Liang, Bekker and Van den Broeck 2017: deterministic, structured-decomposable circuits
     grown by split and clone operations over a vtree. Shares the vtree and Chow-Liu tree of
