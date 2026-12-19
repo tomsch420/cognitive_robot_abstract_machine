@@ -1,12 +1,12 @@
 **Plan**
-- Vtree by bottom-up max-weight matching on average pairwise MI
-- Initial fully factorized circuit from the vtree (StructuredDeterministicCircuit.from_vtree)
-- Clone operation; exact split/clone simulation (LL gain, size added); greedy search by gain per size
-- Benchmark method LearnPSDD; tests and runs in neem-4 container tom-learn-psdd
+- LearnPSDD in krrood (vtree, PSDD with partial copy, split/clone with exact simulation, greedy search) and benchmark method LearnPSDD
+- Benchmark run on neem-4 in tom-learn-psdd; results table in PR #95
 
 **Done**
-- Draft PR #95 with plan, defaults and deviations
+- Implemented and pushed bf3d712a84; 27 krrood + 3 benchmark tests, learning suite (390) and circuit learning suite (100) pass; krrood check clean
+- NLTCS probe: test LL -6.049 (paper -6.03)
+- Benchmark run started: /root/circuit-learning-results/learn-psdd-bf3d712a84 (LearnPSDD + Strudel)
 
 **Next**
-- Stand up tom-learn-psdd on neem-4
-- Write failing tests for vtree, initial circuit, simulation exactness
+- Kickoff code review (medium --fix) fixes, test them outside /opt/cram while the run goes
+- Add the run's results table to the PR description
