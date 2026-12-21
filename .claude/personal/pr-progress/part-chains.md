@@ -1,11 +1,11 @@
 Plan
-- chain the parts of ordered relations with hidden states (root components of each part class template); transitions per pair of consecutive part classes
-- measure on the furniture benchmark (front energy distance 0.17 -> towards 0.02, fit share ~96 %)
+- part chains through hidden states (draft #97, stacked on #76); developer review next
 
 Done
-- f400cd0942 (local): PartChain fit + HMM grounding of chained copies in rx circuits; layered circuits refuse; test_part_chains 6 passed (shelf mimic: neighbours of one finish 46 % -> 17 %)
-- fixed StructuralQuery positional call in LayeredProbabilisticCircuit.marginal_log_likelihood
+- f400cd0942 pushed: PartChain fit, HMM grounding in rx circuits, layered refusal; StructuralQuery keyword fix
+- furniture (JPT room sharing, 3 seeds x 5 folds): front energy distance 0.165 -> 0.027 (copies 0.02), fit 0.961 -> 0.971; learning 3.7 s -> 60.7 s
+- tests at f400cd0942: part chains 6 passed; krrood 4401 passed (4 env-only); models 2801 passed (18 GUI, also failing on #76)
 
 Next
-- read regression runs (krrood_probabilistic_models_test, krrood_test) and the chained furniture run, then push + PR description
-- states are fine (JPT leaves, 80 for boards): coarser states, e.g. leaves split on the part's own fields only
+- coarser states (split on the part's own fields only) instead of leaves split on owner statistics
+- faster state assignment (rows evaluated one at a time); RAT-SPN chains
