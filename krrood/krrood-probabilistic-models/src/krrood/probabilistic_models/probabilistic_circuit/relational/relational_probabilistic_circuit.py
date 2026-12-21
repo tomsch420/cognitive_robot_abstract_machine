@@ -28,11 +28,9 @@ from krrood.ormatic.data_access_objects.schema import (
     get_dao_schema,
 )
 from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
-from krrood.parametrization.feature_extraction.aggregations import (
-    compute_aggregation_statistics,
-    get_aggregation_class,
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
 )
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
@@ -288,11 +286,15 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
             declared and counted, keyed by their latent variable.
         """
         statistics = {}
-        if get_aggregation_class(query._type_) is not None:
-            statistics = compute_aggregation_statistics(
-                query.construct_instance(),
-                self.relation.wrapped_field.name,
-                self.latent_variables,
+        field_name = self.relation.wrapped_field.name
+        definition = FeatureDefinition.nearest_bound_class(domain_class=query._type_)
+        if definition is not None and definition.aggregation_features_of_field(
+            field_name=field_name
+        ):
+            statistics = definition.from_instance(
+                instance=query.construct_instance()
+            ).latent_variable_values(
+                field_name=field_name, latent_variables=self.latent_variables
             )
         latent_variable_by_name = {
             variable.name: variable for variable in self.latent_variables
@@ -428,12 +430,6 @@ class RelationalProbabilisticCircuit:
     fitted with, keyed by attribute accesses on a variable of :attr:`class_`.
 
     Its default must fit the same circuit type as :attr:`learning_method`.
-    """
-
-    entity_features: tuple[type[EntityFeatures], ...] = ()
-    """
-    The entities the circuit learns by their declared features alone, in place of the
-    objects they lead to, in its parts too.
     """
 
     schema_information: DataAccessObjectSchema | None = field(init=False, default=None)
@@ -650,7 +646,6 @@ class RelationalProbabilisticCircuit:
         child_relations = CollectionAssociation.relations_holding_parts(
             owner_class=part_class,
             instances=part_instances,
-            entity_features=self.entity_features,
         )
         rows = self._build_child_joint_dataframe(
             instances=instances,
@@ -660,7 +655,6 @@ class RelationalProbabilisticCircuit:
             aggregation_names=aggregation_names,
             child_feature_extractor=FeatureExtractor.from_instances(
                 instances=part_instances,
-                entity_features=self.entity_features,
                 relation_field_names=CollectionAssociation.names_of_one_part_relations(
                     relations=child_relations
                 ),
@@ -749,7 +743,6 @@ class RelationalProbabilisticCircuit:
                 part_learning_methods=self.part_learning_methods.nested_methods(
                     part=relation_name
                 ),
-                entity_features=self.entity_features,
             )
             part_class_template.fit(
                 instances=part_table.part_instances,
@@ -820,11 +813,9 @@ class RelationalProbabilisticCircuit:
         relations = CollectionAssociation.relations_holding_parts(
             owner_class=self.class_,
             instances=instances,
-            entity_features=self.entity_features,
         )
         self.feature_extractor = FeatureExtractor.from_instances(
             instances=instances,
-            entity_features=self.entity_features,
             relation_field_names=CollectionAssociation.names_of_one_part_relations(
                 relations=relations
             ),

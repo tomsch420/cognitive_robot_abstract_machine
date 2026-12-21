@@ -40,6 +40,7 @@ from krrood.random_events.set import Set as EventSet
 from krrood.random_events.variable import Symbolic
 
 from semantic_digital_twin.specifications.connections import (
+    Connection6DoFSpecification,
     ScrewAxisConnectionSpecification,
     ConnectionSpecification,
 )
@@ -358,6 +359,28 @@ class HasRootKinematicStructureEntity(
             enable_unsafe_inside_world_block=True,
         )
 
+    def _unmount_strategy(
+        self,
+        *,
+        main_has_root_body_annotation: HasRootBody,
+        relationship: IsPartWholeRelationship,
+    ) -> None:
+        """
+        Undo :meth:`_mount_strategy` in the kinematic structure. The part then hangs
+        from the world root on a free joint and keeps its pose in the world.
+
+        :param main_has_root_body_annotation: The whole this part is removed from.
+        :param relationship: The metadata of the part-whole relationship field the part
+            is removed from. It says how the mount changed the whole.
+        """
+        world = main_has_root_body_annotation._world
+        world.move_branch(
+            branch_root=self.root,
+            new_parent=world.root,
+            enable_unsafe_inside_world_block=True,
+        )
+        Connection6DoFSpecification().reconnect(world=world, child=self.root)
+
     @property
     def global_transform(self) -> HomogeneousTransformationMatrix3Dimensional:
         """
@@ -433,7 +456,7 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
         """
         :param body: A body.
         :return: An annotation rooted at it that states the density of its material;
-            ``None`` if none does or it has no collision shapes to fill.
+            ``None`` if none does or its collision shapes enclose no volume to fill.
         :raises ConflictingMassDensities: If those annotations state different densities.
         """
         materials = [
@@ -443,7 +466,11 @@ class HasRootBody(HasRootKinematicStructureEntity[Body], HasMaterialElasticity, 
             )
             if annotation.mass_density is not None and annotation.root == body
         ]
-        if not materials or not body.has_collision():
+        if (
+            not materials
+            or not body.has_collision()
+            or body.collision.combined_mesh.volume <= 0
+        ):
             return None
         densities = sorted(
             {material.mass_density.value.center() for material in materials}

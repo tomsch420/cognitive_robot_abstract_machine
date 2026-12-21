@@ -16,10 +16,10 @@ from sortedcontainers import SortedSet
 from sqlalchemy import select
 from typing_extensions import Any, get_args
 
-from krrood.parametrization.parameterizer import RandomVariableDrawing
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a, an, variable
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.parametrization.parameterizer import RandomVariableGeneration
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.probabilistic_models.distributions.distributions import IntegerDistribution
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
@@ -121,9 +121,9 @@ def layered_relational_probabilistic_circuit(scenario):
 @pytest.fixture
 def room_query_4():
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(),
-        orientation=a(KRROODOrientation)(),
-        objects=[a(SceneObject)() for _ in range(4)],
+        position=a(KRROODPosition)(x=..., y=..., z=...),
+        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        objects=[a(SceneObject)(type=...) for _ in range(4)],
     )
     query.resolve()
     return query
@@ -493,13 +493,13 @@ def relational_probabilistic_circuit_from_database(
         RelationalProbabilisticCircuitDAO,
     )
 
-    session.add(to_dao(stored_circuit))
+    session.add(to_data_access_object(source_object=stored_circuit))
     session.commit()
     session.expunge_all()
     query = select(RelationalProbabilisticCircuitDAO).where(
         RelationalProbabilisticCircuitDAO.class_ == stored_circuit.class_
     )
-    return session.scalars(query).one().from_dao()
+    return session.scalars(query).one().from_data_access_object()
 
 
 def test_a_circuit_from_the_database_has_the_same_templates(
@@ -542,15 +542,15 @@ def test_a_circuit_from_the_database_grounds_to_the_same_variables(
 
 def test_ground_variable_count_scales_with_query_size(relational_probabilistic_circuit):
     query_2 = a(SceneRoom)(
-        position=a(KRROODPosition)(),
-        orientation=a(KRROODOrientation)(),
-        objects=[a(SceneObject)() for _ in range(2)],
+        position=a(KRROODPosition)(x=..., y=..., z=...),
+        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        objects=[a(SceneObject)(type=...) for _ in range(2)],
     )
     query_2.resolve()
     query_4 = a(SceneRoom)(
-        position=a(KRROODPosition)(),
-        orientation=a(KRROODOrientation)(),
-        objects=[a(SceneObject)() for _ in range(4)],
+        position=a(KRROODPosition)(x=..., y=..., z=...),
+        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        objects=[a(SceneObject)(type=...) for _ in range(4)],
     )
     query_4.resolve()
     assert len(relational_probabilistic_circuit.ground(query=query_4).variables) > len(
@@ -810,9 +810,9 @@ def layered_correlated_relational_probabilistic_circuit() -> (
 @pytest.fixture
 def correlated_room_query():
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(),
-        orientation=a(KRROODOrientation)(),
-        objects=[a(SceneObject)() for _ in range(3)],
+        position=a(KRROODPosition)(x=..., y=..., z=...),
+        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        objects=[a(SceneObject)(type=...) for _ in range(3)],
     )
     query.resolve()
     return query
@@ -1114,21 +1114,11 @@ def layered_nested_relational_probabilistic_circuit() -> RelationalProbabilistic
     ).fit(instances=_nested_scenes())
 
 
-def _room_query(object_types: list[SceneObjectType | None]) -> Any:
-    """
-    :param object_types: The type of every object of the room; ``None`` leaves an
-        object's type unstated.
-    :return: The query of a room with these objects.
-    """
+def _room_query(object_types: list) -> Any:
     return a(SceneRoom)(
-        position=a(KRROODPosition)(),
-        orientation=a(KRROODOrientation)(),
-        objects=[
-            a(SceneObject)()
-            if object_type is None
-            else a(SceneObject)(type=object_type)
-            for object_type in object_types
-        ],
+        position=a(KRROODPosition)(x=..., y=..., z=...),
+        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        objects=[a(SceneObject)(type=object_type) for object_type in object_types],
     )
 
 
@@ -1155,7 +1145,7 @@ def nested_query_with_undetermined_room_statistics():
     """
     query = a(SceneWithExchangeableParts)(
         objects=[a(SceneObject)(type=SceneObjectType.TABLE)],
-        rooms=[_room_query([SceneObjectType.CHAIR]), _room_query([None, None])],
+        rooms=[_room_query([SceneObjectType.CHAIR]), _room_query([..., ...])],
     )
     query.resolve()
     return query
@@ -1176,7 +1166,7 @@ def nested_query_with_rooms_of_one_shape():
             _room_query([chair, chair, table]),
         ],
     )
-    RandomVariableDrawing().draw_unstated_fields(pattern=query)
+    RandomVariableGeneration().state_fields_to_generate(expression=query)
     query.resolve()
     return query
 
@@ -1188,7 +1178,7 @@ def nested_query_with_undetermined_rooms_of_one_shape():
     """
     query = a(SceneWithExchangeableParts)(
         objects=[a(SceneObject)(type=SceneObjectType.TABLE)],
-        rooms=[_room_query([None, None]), _room_query([None, None])],
+        rooms=[_room_query([..., ...]), _room_query([..., ...])],
     )
     query.resolve()
     return query
@@ -1363,7 +1353,7 @@ def ground_with_the_same_samples(
     drawn = []
     sample = ExchangeablePartGrounder._sample_undetermined_latents
 
-    def recording_sample(grounder, *, node=None):
+    def recording_sample(grounder, node=None):
         drawn.append(sample(grounder, node=node))
         return drawn[-1]
 
@@ -1375,7 +1365,7 @@ def ground_with_the_same_samples(
     with patch.object(
         ExchangeablePartGrounder,
         "_sample_undetermined_latents",
-        lambda grounder, *, node=None: next(replayed),
+        lambda grounder, node=None: next(replayed),
     ):
         layered = layered_model.ground(query=query, grounding_mode=grounding_mode)
     assert next(replayed, None) is None
@@ -1414,8 +1404,8 @@ def test_layered_grounding_of_a_query_that_determines_every_statistic_is_the_gro
     relational_probabilistic_circuit, layered_relational_probabilistic_circuit
 ):
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(),
-        orientation=a(KRROODOrientation)(),
+        position=a(KRROODPosition)(x=..., y=..., z=...),
+        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
         objects=[
             a(SceneObject)(type=SceneObjectType.TABLE),
             a(SceneObject)(type=SceneObjectType.CHAIR),
@@ -1652,7 +1642,7 @@ def test_nested_relations_are_grounded_in_the_grounding_mode_of_the_parent(
     grounding_modes = []
     ground_part = ExchangeablePartGrounder.ground
 
-    def recording_ground(grounder, *, grounding_mode):
+    def recording_ground(grounder, grounding_mode):
         grounding_modes.append(grounding_mode)
         return ground_part(grounder, grounding_mode=grounding_mode)
 
@@ -1692,7 +1682,7 @@ def _building_query(objects_per_room_per_floor: list[list[int]]) -> Any:
     query = a(SceneBuilding)(
         floors=[
             a(SceneFloor)(
-                rooms=[_room_query([None] * objects) for objects in objects_per_room]
+                rooms=[_room_query([...] * objects) for objects in objects_per_room]
             )
             for objects_per_room in objects_per_room_per_floor
         ]

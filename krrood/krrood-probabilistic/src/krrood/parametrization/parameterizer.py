@@ -54,20 +54,20 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match, AttributeMatch
-from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
-from krrood.entity_query_language.query.unstated_field_drawing import (
-    UnstatedFieldDrawing,
+from krrood.entity_query_language.query.unstated_field_generation import (
+    UnstatedFieldGeneration,
 )
-from krrood.entity_query_language.query.unstated_fields import UnstatedField
+from krrood.class_diagrams.factory_parameter import FactoryParameter
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
-from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.entity_query_language.class_diagram_lookup import get_method_return_type
 from krrood.random_events.interval import singleton
-from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
 from krrood.random_events.set import Set
 from krrood.random_events.variable import (
     compatible_types,
@@ -293,7 +293,7 @@ class DomainObjectPoints:
     its features that a model is truncated to.
     """
 
-    points: list[dict[krrood.random_events.variable.Variable, Any]]
+    points: list[VariableMap]
     """
     The value of the identifier and of every feature, one point per object.
     """
@@ -422,48 +422,39 @@ class SampleColumn:
 
 
 @dataclass(kw_only=True)
-class RandomVariableDrawing(UnstatedFieldDrawing):
+class RandomVariableGeneration(UnstatedFieldGeneration):
     """
-    Drawing the unstated fields of a pattern as random variables of a model.
+    Generating the unstated fields of a pattern as random variables of a model.
     """
 
-    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         """
-        A field of a type a random variable takes can be drawn.
+        A field of a type a random variable takes can be generated.
         """
         value_type = UnderspecifiedParameters._process_attribute_match_type(
-            type_=unstated_field.value_type
+            type_=unstated_field.type_endpoint
         )
         return not unstated_field.holds_collection and is_variable_type(value_type)
 
-    def value_to_draw(self, *, unstated_field: UnstatedField) -> Any:
+    def value_to_generate(self, *, unstated_field: FactoryParameter) -> Any:
         """
-        Unlike :meth:`~UnstatedFieldDrawing.value_to_draw`, a field holding a dataclass
-        stored through an alternative mapping is drawn as a pattern of the mapping,
-        whose fields are the ones a model learns, converted to the dataclass when it is
-        constructed.
+        Unlike :meth:`~UnstatedFieldGeneration.value_to_generate`, a field whose class
+        :meth:`leaves_class_open` is left as ``...``.
         """
         if self.leaves_class_open(unstated_field=unstated_field):
             return ...
-        mapping = (
-            None
-            if unstated_field.dataclass_type is None
-            else get_alternative_mapping(unstated_field.dataclass_type)
-        )
-        if mapping is None:
-            return super().value_to_draw(unstated_field=unstated_field)
-        return Match(_factory_=mapping, _value_conversion_=mapping.to_domain_object)()
+        return super().value_to_generate(unstated_field=unstated_field)
 
-    def leaves_class_open(self, *, unstated_field: UnstatedField) -> bool:
+    def leaves_class_open(self, *, unstated_field: FactoryParameter) -> bool:
         """
         :param unstated_field: A field a pattern does not state.
-        :return: Whether the field is left as ``...`` for a model of structures to draw
-            the class of its object, which it does for none here.
+        :return: Whether the field is left as ``...`` for a model of structures to
+            generate the class of its object, which it does for none here.
         """
         return False
 
     @staticmethod
-    def declares_itself_abstract(*, unstated_field: UnstatedField) -> bool:
+    def declares_itself_abstract(*, unstated_field: FactoryParameter) -> bool:
         """
         :param unstated_field: A field a pattern does not state.
         :return: Whether the field holds a dataclass that derives from :class:`ABC`
@@ -474,41 +465,35 @@ class RandomVariableDrawing(UnstatedFieldDrawing):
             and ABC in unstated_field.dataclass_type.__bases__
         )
 
-    def value_of_drawn_part(self, *, part: Match) -> Any:
+    def value_of_generated_part(self, *, part: Match) -> Any:
         """
-        Unlike :meth:`~UnstatedFieldDrawing.value_of_drawn_part`, a part of a class
-        stored through an alternative mapping is a pattern of the mapping, as in
-        :meth:`value_to_draw`, that matches the part's class.
+        :param part: The pattern of a part of a relation whose structure was generated,
+            which states none of its fields.
+        :return: What the relation holds for the part: the pattern itself.
         """
-        mapping = get_alternative_mapping(part._type_)
-        if mapping is None:
-            return super().value_of_drawn_part(part=part)
-        return Match(
-            _factory_=mapping,
-            _declared_type_=part._type_,
-            _value_conversion_=mapping.to_domain_object,
-        )()
+        return part
 
 
 @dataclass(kw_only=True)
-class RelationDrawing(RandomVariableDrawing):
+class RelationGeneration(RandomVariableGeneration):
     """
-    Drawing the unstated fields of a pattern for a model that also gives the structures
-    of relations, so an unstated relation is drawn as well.
+    Generating the unstated fields of a pattern for a model that also gives the
+    structures of relations, so an unstated relation is generated as well.
     """
 
-    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         """
-        Unlike :meth:`RandomVariableDrawing.can_draw`, a relation can be drawn as well.
+        Unlike :meth:`RandomVariableGeneration.can_generate`, a relation can be
+        generated as well.
         """
-        return unstated_field.holds_collection or super().can_draw(
+        return unstated_field.holds_collection or super().can_generate(
             unstated_field=unstated_field
         )
 
-    def leaves_class_open(self, *, unstated_field: UnstatedField) -> bool:
+    def leaves_class_open(self, *, unstated_field: FactoryParameter) -> bool:
         """
-        Unlike :meth:`RandomVariableDrawing.leaves_class_open`, a field of a dataclass
-        that :meth:`declares_itself_abstract` is left open.
+        Unlike :meth:`RandomVariableGeneration.leaves_class_open`, a field of a
+        dataclass that :meth:`declares_itself_abstract` is left open.
         """
         return self.declares_itself_abstract(unstated_field=unstated_field)
 
@@ -529,21 +514,17 @@ class UnderspecifiedParameters(ModelQueryParameters):
     The match to extract information from.
     """
 
+    field_generation: UnstatedFieldGeneration = field(
+        default_factory=RandomVariableGeneration
+    )
+    """
+    What generates the fields the statement does not state.
+    """
+
     parameter_condition: Event | None = None
     """
     A condition on the parameters that the statement does not state itself, which the
     model is truncated on together with the where conditions.
-    """
-
-    field_drawing: UnstatedFieldDrawing = field(default_factory=RandomVariableDrawing)
-    """
-    What draws the fields the statement does not state.
-    """
-
-    entity_features: tuple[type[EntityFeatures], ...] = ()
-    """
-    The entities the model learned by their declared features alone, which the objects a
-    statement gives or ranges over are then extracted by too.
     """
 
     _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
@@ -654,16 +635,17 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
     def __post_init__(self) -> None:
         """
-        Leaves the fields the statement does not state to :attr:`field_drawing`, builds
-        the statement and translates its conditions, restricted by
-        :attr:`parameter_condition`, into the truncation of the model.
+        Leaves the fields the statement does not state to :attr:`field_generation`,
+        builds the statement and translates its conditions into the truncation of the
+        model.
         """
-        self.field_drawing.draw_unstated_fields(pattern=self.statement)
+        self.field_generation.state_fields_to_generate(expression=self.statement)
         self.statement._get_expression_().build()
+        conditions = self.statement._where_conditions_beyond_stated_values_
         self._random_event_compiler = WhereExpressionToRandomEventTranslator(
-            conditions_root=and_(*self.statement._where_conditions_)
+            conditions_root=and_(*conditions)
         )
-        if self.statement._where_conditions_:
+        if conditions:
             self.truncation_assignments_from_where_conditions = (
                 self._random_event_compiler.translate()
             )
@@ -995,11 +977,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
         gives the right qualified name and whose type
         :meth:`AttributeMatch.assigned_variable` already carries. One that instead
         names an aggregation statistic (e.g. ``chlorine_count`` on a class whose
-        :class:`~krrood.parametrization.feature_extraction.aggregations.AggregationStatistic`
-        subclass declares it) has no field of its own on the owner class: its type
+        :class:`~krrood.parametrization.feature_extraction.feature_definition.FeatureDefinition`
+        declares it) has no field of its own on the owner class: its type
         falls back to that statistic's own return annotation, and its name is built
-        the same way EQL's own ``variable(AggregationClass).method()`` attribute
-        access names it (``"{AggregationClass}.{method}()"``), matching how grounding
+        the same way EQL's own ``variable(Definition).method()`` attribute
+        access names it (``"{Definition}.{method}()"``), matching how grounding
         actually names that variable on the circuit -- the owner class's own dotted
         access path does not.
 
@@ -1016,13 +998,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
         owner_class = attribute_match.attribute._owner_class_
         if owner_class is None:
             return attribute_match.name_from_variable_access_path, None
-        aggregation_class = get_aggregation_class(owner_class)
-        if aggregation_class is None:
+        definition = FeatureDefinition.nearest_bound_class(domain_class=owner_class)
+        if definition is None:
             return attribute_match.name_from_variable_access_path, None
-        name = f"{aggregation_class.__name__}.{attribute_match.attribute_name}()"
-        type_ = get_method_return_type(
-            aggregation_class, attribute_match.attribute_name
-        )
+        name = f"{definition.__name__}.{attribute_match.attribute_name}()"
+        type_ = get_method_return_type(definition, attribute_match.attribute_name)
         return name, type_
 
     def _handle_literal_attribute_match(
@@ -1156,9 +1136,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return: A dictionary mapping prefixed feature names to their variables.
         """
         result = {}
-        extractor = FeatureExtractor.from_instances(
-            instances=[value], entity_features=self.entity_features
-        )
+        extractor = FeatureExtractor.from_instances(instances=[value])
         for feature in extractor.features:
             feature_name = (
                 f"{name_prefix}.{feature.get_clean_name_from_mapped_variable()}"
@@ -1251,9 +1229,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         key = tuple(id(domain_object) for domain_object in domain_objects)
         if key not in self.feature_values_of_objects:
-            extractor = FeatureExtractor.from_instances(
-                instances=domain_objects, entity_features=self.entity_features
-            )
+            extractor = FeatureExtractor.from_instances(instances=domain_objects)
             self.feature_values_of_objects[key] = FeatureValuesOfObjects(
                 extractor=extractor,
                 values=[
@@ -1296,7 +1272,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
         points = []
         for hash_, current_feature_values in zip(hashes, feature_values.values):
-            data = {identifier_variable: hash_}
+            data = VariableMap({identifier_variable: hash_})
             for re_variable, value in zip(feature_variables, current_feature_values):
                 data[re_variable] = value
                 self._domain_object_features[re_variable.name].values_by_object_hash[
@@ -1642,19 +1618,22 @@ class UnderspecifiedParameters(ModelQueryParameters):
         return None
 
     @staticmethod
-    def _process_attribute_match_type(*, type_):
+    def _process_attribute_match_type(*, type_: Any) -> Any:
         """
         Process the type of an attribute matches assigned variable such that there are
-        no unions.
+        no unions: a union holding one ``type[X]``, such as ``type[X] | None``, is
+        ``type[X]``.
 
         :param type_: The type to process
         :return: The processed type.
         """
-        if isinstance(type_, UnionType):
-            types = get_args(type_)
-            return most_appropriate_variable_type(types)
-        else:
+        if not isinstance(type_, UnionType):
             return type_
+        types = get_args(type_)
+        class_types = [member for member in types if get_origin(member) is type]
+        if len(class_types) == 1:
+            return class_types[0]
+        return most_appropriate_variable_type(types)
 
 
 @dataclass(kw_only=True)

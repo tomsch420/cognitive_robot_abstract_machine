@@ -1,79 +1,55 @@
 """
-The fields a pattern does not state, and the treatments of them when instances of the
-pattern are generated.
+The treatments of the fields a pattern does not state when instances of the pattern are
+generated.
 """
 
 from __future__ import annotations
 
 import enum
-from dataclasses import dataclass
 
-# %% unstated fields
+from typing_extensions import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from krrood.class_diagrams.factory_parameter import FactoryParameter
+
+# %% treatments of unstated parameters
 
 
 class UnstatedFieldTreatment(enum.Enum):
     """
-    What generating instances of a pattern does with a field the pattern does not state
-    and that has a default.
-    """
-
-    DRAW_EVERY_FIELD = enum.auto()
-    """
-    The field is drawn like a field without a default.
+    Which of the fields a pattern does not state generating its instances fills, and
+    which it leaves at their default, or ``None`` without one.
     """
 
     KEEP_DEFAULTS = enum.auto()
     """
-    The field keeps its default.
+    Only fields without a default are filled; an optional field holding a dataclass is
+    left unset.
     """
 
-
-@dataclass(kw_only=True, frozen=True)
-class UnstatedField:
+    OVERWRITE_DEFAULTS = enum.auto()
     """
-    A field that the factory of a pattern takes and the pattern does not state.
-    """
-
-    owner_type: type
-    """
-    The class the pattern builds.
+    Fields with a default are filled too, overwriting the default; an optional field
+    holding a dataclass is left unset.
     """
 
-    name: str
+    FILL_EVERY_FIELD_AND_PART = enum.auto()
     """
-    The name of the field.
-    """
-
-    value_type: type | None
-    """
-    The type of the field's value, of its elements for a collection; ``None`` if it is
-    not known.
+    Every field is filled, an optional field holding a dataclass as a nested pattern of
+    it, unless a pattern enclosing it builds that dataclass.
     """
 
-    holds_collection: bool
-    """
-    Whether the field holds a collection of values.
-    """
-
-    has_default: bool
-    """
-    Whether the factory has a default for the field.
-    """
-
-    dataclass_type: type | None
-    """
-    The dataclass whose instance the field holds, which is drawn as a nested pattern of
-    it; ``None`` if the field holds no instance of a dataclass.
-    """
-
-    admits_none: bool
-    """
-    Whether the field's type hint admits ``None``.
-    """
-
-    @property
-    def is_optional(self) -> bool:
+    def leaves_unset(self, *, unstated_field: FactoryParameter) -> bool:
         """
-        Whether the factory can be called with the field left out or ``None``.
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether this treatment leaves the field at its default, or ``None``
+            without one, whatever can fill it.
         """
-        return self.has_default or self.admits_none
+        holds_optional_part = (
+            unstated_field.dataclass_type is not None and unstated_field.can_be_omitted
+        )
+        if self is UnstatedFieldTreatment.KEEP_DEFAULTS:
+            return not unstated_field.is_required or holds_optional_part
+        if self is UnstatedFieldTreatment.OVERWRITE_DEFAULTS:
+            return holds_optional_part
+        return False

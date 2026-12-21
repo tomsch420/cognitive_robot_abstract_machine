@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.parametrization.feature_extraction.collection_association import (
     EmptyPosition,
 )
@@ -279,7 +279,7 @@ def test_a_stored_circuit_loads_back_with_the_positions(
         RelationalProbabilisticCircuitDAO,
     )
 
-    session.add(to_dao(menu_circuit))
+    session.add(to_data_access_object(source_object=menu_circuit))
     session.commit()
     session.expire_all()
     loaded = (
@@ -289,7 +289,7 @@ def test_a_stored_circuit_loads_back_with_the_positions(
             )
         )
         .one()
-        .from_dao()
+        .from_data_access_object()
     )
     assert (
         loaded.collection_distribution_templates["courses"].positions

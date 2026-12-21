@@ -26,16 +26,16 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     OR,
     flatten_operands,
 )
-from krrood.entity_query_language.query.match import (
-    Match,
+from krrood.entity_query_language.query.match import Match
+from krrood.entity_query_language.query.stated_values import (
     PositionedElements,
     SequencePattern,
 )
 from krrood.entity_query_language.query.query import MatchedEntity
-from krrood.entity_query_language.query.unstated_field_drawing import (
-    UnstatedFieldDrawing,
+from krrood.entity_query_language.query.unstated_field_generation import (
+    UnstatedFieldGeneration,
 )
-from krrood.parametrization.parameterizer import RelationDrawing
+from krrood.parametrization.parameterizer import RelationGeneration
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
     EmptyPosition,
@@ -159,7 +159,7 @@ class StatedParts(ABC):
     The fitted template of the relation, with the variables of its positions.
     """
 
-    field_drawing: UnstatedFieldDrawing
+    field_generation: UnstatedFieldGeneration
     """
     What gives the value of a part no query states, from the pattern of its class.
     """
@@ -170,13 +170,13 @@ class StatedParts(ABC):
         *,
         value: Any,
         template: CollectionDistributionTemplate,
-        field_drawing: UnstatedFieldDrawing,
+        field_generation: UnstatedFieldGeneration,
     ) -> StatedParts:
         """
         :param value: What a query assigns a relation: its parts, the one part of a
             relation of one part, or ``...``.
         :param template: The fitted template of the relation.
-        :param field_drawing: What gives the value of a part no query states.
+        :param field_generation: What gives the value of a part no query states.
         :return: The parts the value states.
         """
         if value is ...:
@@ -187,10 +187,10 @@ class StatedParts(ABC):
             parts = list(value)
         if template.relation.is_ordered:
             return StatedSequence(
-                parts=parts, template=template, field_drawing=field_drawing
+                parts=parts, template=template, field_generation=field_generation
             )
         return StatedCollection(
-            parts=parts, template=template, field_drawing=field_drawing
+            parts=parts, template=template, field_generation=field_generation
         )
 
     @property
@@ -244,10 +244,10 @@ class StatedParts(ABC):
     def drawn_part(self, *, part_class: type) -> Any:
         """
         :param part_class: The class of a part no query states.
-        :return: The value of the part :attr:`field_drawing` gives for the pattern of
+        :return: The value of the part :attr:`field_generation` gives for the pattern of
             its class, which states none of its fields.
         """
-        return self.field_drawing.value_of_drawn_part(
+        return self.field_generation.value_of_generated_part(
             part=Match(_factory_=part_class)()
         )
 
@@ -339,7 +339,7 @@ class StatedSequence(StatedParts):
         :param index: A position of a structure of the relation.
         :param number_of_parts: How many parts the structure has.
         :param stated: The stated parts, keyed as
-            :attr:`~krrood.entity_query_language.query.match.SequencePattern.stated_elements_by_position`
+            :attr:`~krrood.entity_query_language.query.stated_values.SequencePattern.stated_elements_by_position`
             gives them.
         :return: The class of the part stated at the position, or every class of the
             relation if none is.
@@ -789,7 +789,7 @@ class StructureGrounding:
     parameters the class circuit does not model.
     """
 
-    field_drawing: UnstatedFieldDrawing = field(default_factory=RelationDrawing)
+    field_generation: UnstatedFieldGeneration = field(default_factory=RelationGeneration)
     """
     What draws the fields and relations a query does not state.
     """
@@ -814,7 +814,7 @@ class StructureGrounding:
         :return: Whether the query allows more than the one structure it states; a
             query of another class states no structure of the circuit.
         """
-        self.field_drawing.draw_unstated_fields(pattern=query)
+        self.field_generation.state_fields_to_generate(expression=query)
         if isinstance(query, OR):
             return True
         if query._type_ is not self.relational_circuit.class_:
@@ -824,7 +824,7 @@ class StructureGrounding:
             and StatedParts.from_value(
                 value=query._kwargs_[name],
                 template=template,
-                field_drawing=self.field_drawing,
+                field_generation=self.field_generation,
             ).is_open
             for name, template in self.templates.items()
         )
@@ -867,19 +867,19 @@ class StructureGrounding:
         :param template: The fitted template of the relation.
         :return: The part, given the structures :meth:`draw_structures_of_parts`
             draws if it is a pattern; the
-            :meth:`~UnstatedFieldDrawing.value_of_drawn_part` of a pattern that states
+            :meth:`~UnstatedFieldGeneration.value_of_generated_part` of a pattern that states
             nothing.
         """
         if not isinstance(part, Match):
             return part
         if not part._kwargs_:
-            value = self.field_drawing.value_of_drawn_part(part=part)
+            value = self.field_generation.value_of_generated_part(part=part)
             if value is not part:
                 return value
         part_grounding = StructureGrounding(
             relational_circuit=template.template_of_part_class(part_class=part._type_),
             open_structure_limits=self.open_structure_limits,
-            field_drawing=self.field_drawing,
+            field_generation=self.field_generation,
         )
         if part_grounding.leaves_structure_open(query=part):
             [drawn] = part_grounding.ground(query=part).sample_structures(
@@ -915,7 +915,7 @@ class StructureGrounding:
             parameter the class circuit does not model and there are no
             :attr:`parameter_models`.
         """
-        self.field_drawing.draw_unstated_fields(pattern=query)
+        self.field_generation.state_fields_to_generate(expression=query)
         alternatives = [
             self.structure_alternative(alternative=alternative)
             for alternative in self.alternatives(query=query)
@@ -969,7 +969,7 @@ class StructureGrounding:
                 name: StatedParts.from_value(
                     value=alternative._kwargs_.get(name, ...),
                     template=template,
-                    field_drawing=self.field_drawing,
+                    field_generation=self.field_generation,
                 )
                 for name, template in self.templates.items()
             },
@@ -1100,14 +1100,18 @@ class StructureGrounding:
         """
         if isinstance(query, Match):
             return [query]
-        alternatives = flatten_operands(query, OR)
-        for alternative in alternatives:
+        patterns = []
+        for alternative in flatten_operands(query, OR):
+            if isinstance(alternative, Match):
+                patterns.append(alternative)
+                continue
             if (
                 not isinstance(alternative, MatchedEntity)
                 or alternative._match_ is None
             ):
                 raise AlternativeIsNotAPatternError(alternative=alternative)
-        return [alternative._match_ for alternative in alternatives]
+            patterns.append(alternative._match_)
+        return patterns
 
     def parameter_condition_log_probability(
         self, *, structure: WeighedStructure

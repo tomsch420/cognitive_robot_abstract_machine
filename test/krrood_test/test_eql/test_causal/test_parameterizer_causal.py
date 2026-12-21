@@ -2,8 +2,8 @@ from dataclasses import dataclass
 from enum import Enum, auto
 
 from krrood.entity_query_language.factories import a, an, cause, confounder, variable
-from krrood.parametrization.feature_extraction.aggregations import (
-    AggregationStatistic,
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
     aggregation_statistic,
 )
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
@@ -37,7 +37,7 @@ class Assembly:
 
 
 @dataclass(kw_only=True, eq=False)
-class AssemblyAggregations(AggregationStatistic[Assembly]):
+class AssemblyAggregations(FeatureDefinition[Assembly]):
     @aggregation_statistic(variable(Assembly).components)
     def component_count(self) -> int:
         """
@@ -100,7 +100,7 @@ def test_cause_on_an_aggregation_statistic_resolves_its_return_type():
     """
     match = an(Assembly)(
         component_count=cause,
-        components=[a(Component)()],
+        components=[a(Component)],
     )
     parameters = UnderspecifiedParameters(statement=match)
     assert len(parameters.search_cause_variables) == 1
@@ -113,7 +113,7 @@ def test_cause_on_an_aggregation_statistic_resolves_its_return_type():
 def test_confounder_on_an_aggregation_statistic_resolves_its_return_type():
     match = an(Assembly)(
         component_count=confounder,
-        components=[a(Component)()],
+        components=[a(Component)],
     )
     parameters = UnderspecifiedParameters(statement=match)
     assert len(parameters.search_confounder_variables) == 1

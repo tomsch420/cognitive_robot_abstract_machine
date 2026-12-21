@@ -33,10 +33,10 @@ from krrood.entity_query_language.core.mapped_variable import (
 from krrood.entity_query_language.operators.arithmetic import ArithmeticOperation
 from krrood.entity_query_language.operators.comparator import Comparator
 from krrood.entity_query_language.query.match import Match
-from krrood.entity_query_language.query.unstated_field_drawing import (
-    UnstatedFieldDrawing,
+from krrood.entity_query_language.query.unstated_field_generation import (
+    UnstatedFieldGeneration,
 )
-from krrood.entity_query_language.query.unstated_fields import UnstatedField
+from krrood.class_diagrams.factory_parameter import FactoryParameter
 from krrood.entity_query_language.query.query_modifiers import HasQueryModifiers
 from krrood.entity_query_language.core.base_expressions import UnificationDict
 from ..dataset.example_classes import KRROODPositions, KRROODPosition
@@ -273,7 +273,7 @@ def test_from_after_where_still_restricts_the_search():
         battery: int
 
     subset = [Robot(name="R2D2", battery=100), Robot(name="C3PO", battery=0)]
-    query = a(Robot)()
+    query = a(Robot)
     query.where(query.battery >= 0)
     query.from_(domain=subset)
     selected = query.tolist()
@@ -382,19 +382,19 @@ def test_a_uses_explicit_target_type_for_unannotated_callable():
 
 
 @dataclass(kw_only=True)
-class EveryFieldDrawing(UnstatedFieldDrawing):
+class EveryFieldGeneration(UnstatedFieldGeneration):
     """
-    Drawing that can draw every unstated field.
+    A generation that can generate every unstated field.
     """
 
-    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         return True
 
 
-def test_is_assigned_to_ellipsis_only_for_the_drawn_attribute():
+def test_is_assigned_to_ellipsis_only_for_the_generated_attribute():
     match = a(KRROODPosition)(y=2, z=3)
     match.resolve()
-    EveryFieldDrawing().draw_unstated_fields(pattern=match)
+    EveryFieldGeneration().state_fields_to_generate(expression=match)
 
     unspecified_attribute_names = [
         attribute_match.attribute_name

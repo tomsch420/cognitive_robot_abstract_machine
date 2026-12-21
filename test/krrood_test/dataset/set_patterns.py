@@ -5,8 +5,11 @@ lights in a row as a list.
 
 from __future__ import annotations
 
+import collections.abc
 import enum
 from dataclasses import dataclass, field
+
+from sortedcontainers import SortedSet
 
 # %% lights in a collection without order
 
@@ -41,6 +44,43 @@ class LightRack:
     lights: set[Light] = field(default_factory=set)
     """
     The lights hung on the rack.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class FrozenLightRack:
+    """
+    A rack whose lights have no order and are fixed once it is built.
+    """
+
+    lights: frozenset[Light] = field(default_factory=frozenset)
+    """
+    The lights hung on the rack.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class SortedLightRack:
+    """
+    A rack whose lights are kept as a sorted set, which is still a set without the order
+    of a sequence.
+    """
+
+    lights: SortedSet[Light] = field(default_factory=SortedSet)
+    """
+    The lights hung on the rack.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class LightShelf:
+    """
+    A shelf whose lights are declared as any set, without naming its class.
+    """
+
+    lights: collections.abc.Set[Light] = field(default_factory=frozenset)
+    """
+    The lights standing on the shelf.
     """
 
 

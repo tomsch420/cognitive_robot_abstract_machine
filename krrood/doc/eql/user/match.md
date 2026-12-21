@@ -34,24 +34,30 @@ robot_pattern = an(ExampleRobot)(name="R2D2")
 ## Fields a pattern does not state
 
 A field the pattern does not state takes any value: a selective backend finds every
-instance with any value there, and a generative backend draws one, as its
+instance with any value there, and a generative backend generates one, as its
 `unstated_field_treatment` says (see [Underspecified Queries](underspecified.md)).
 
 ## Any number of elements with `...`
 
-`...` stands only for elements of a list, tuple or set, never for a field: `an(Type)(x=...)`
-and `an(Type)(...)` raise `EllipsisOutsideOfCollection`. In a list, every `...` stands for
-any number of elements, none included, at its place:
+`...` stands for elements of a list, tuple or set, or for the value of a field that holds
+no collection: there a selective backend reads it as any value, and a generative backend
+generates it even where it would leave the field unset. `an(Type)(x=...)` on a field holding
+a collection, and `an(Type)(...)`, raise `MisplacedEllipsis`.
+
+In a list, every `...` stands for any number of elements at its place, none included:
+`[an(ExampleGripper), ...]` matches a list of one gripper too. The elements stated around
+`...` each need a place of their own, so `[an(ExampleGripper), ..., an(ExampleGripper)]`
+matches only lists of at least two elements:
 
 ```{code-cell} ipython3
 from dataclasses import dataclass, field
 from krrood.entity_query_language.factories import an
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class ExamplePart:
     name: str
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class ExampleGripper(ExamplePart):
     pass
 
@@ -63,8 +69,8 @@ gripper_last = ExampleArm(parts=[ExamplePart(name="link"), ExampleGripper(name="
 gripper_first = ExampleArm(parts=[ExampleGripper(name="hand"), ExamplePart(name="link")])
 arms = [gripper_last, gripper_first]
 
-first_part_a_gripper = an(ExampleArm)(parts=[an(ExampleGripper)(), ...]).from_(domain=arms)
-last_part_a_gripper = an(ExampleArm)(parts=[..., an(ExampleGripper)()]).from_(domain=arms)
+first_part_a_gripper = an(ExampleArm)(parts=[an(ExampleGripper), ...]).from_(domain=arms)
+last_part_a_gripper = an(ExampleArm)(parts=[..., an(ExampleGripper)]).from_(domain=arms)
 print(list(first_part_a_gripper.evaluate()) == [gripper_first])
 print(list(last_part_a_gripper.evaluate()) == [gripper_last])
 ```
@@ -82,8 +88,8 @@ only_a_gripper = ExampleToolRack(tools={ExampleGripper(name="hand")})
 gripper_and_link = ExampleToolRack(tools={ExampleGripper(name="hand"), ExamplePart(name="link")})
 racks = [only_a_gripper, gripper_and_link]
 
-holds_a_gripper = an(ExampleToolRack)(tools={an(ExampleGripper)(), ...}).from_(domain=racks)
-holds_only_a_gripper = an(ExampleToolRack)(tools={an(ExampleGripper)()}).from_(domain=racks)
+holds_a_gripper = an(ExampleToolRack)(tools={an(ExampleGripper), ...}).from_(domain=racks)
+holds_only_a_gripper = an(ExampleToolRack)(tools={an(ExampleGripper)}).from_(domain=racks)
 print(list(holds_a_gripper.evaluate()) == racks)
 print(list(holds_only_a_gripper.evaluate()) == [only_a_gripper])
 ```
@@ -112,7 +118,7 @@ still takes its own:
 adder = an(ExampleAdder)(offset=1)   # the pattern
 adder.where(adder(10) == 11)         # calling the matched instance
 
-an(ExampleAdder)()(10)               # no pattern, still called through the second pair
+an(ExampleAdder)(10)               # no pattern, still called through the second pair
 ```
 
 A second pattern is a mistake the language still catches: a matched class whose instances

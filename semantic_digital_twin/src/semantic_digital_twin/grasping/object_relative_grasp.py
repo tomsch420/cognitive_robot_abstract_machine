@@ -82,8 +82,8 @@ def _any_displacement() -> Match[Displacement]:
     :return: A pattern of a displacement with every component left free.
     """
     return a(Displacement)(
-        translation=a(Vector3Dimensional)(),
-        rotation_vector=a(Vector3Dimensional)(),
+        translation=a(Vector3Dimensional),
+        rotation_vector=a(Vector3Dimensional),
     )
 
 
@@ -108,7 +108,7 @@ class ObjectRelativeGrasp(ABC):
         :param result: The result the grasp is asked to have had; any result when
             ``None``.
         :return: A pattern of this kind of grasp that states none of its parameters, so
-            a generative backend draws them, for a statement to narrow down with
+            a generative backend generates them, for a statement to narrow down with
             ``where``.
         """
         return a(cls)(result=result)

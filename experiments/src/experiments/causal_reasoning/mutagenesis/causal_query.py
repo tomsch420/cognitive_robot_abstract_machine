@@ -334,7 +334,9 @@ class BranchingAtomCountCausalQuery:
             :meth:`classify_by_branching_atom_count_and_indicator_1` groups by.
         """
         return (
-            MutagenesisMoleculeAggregations(role_taker=molecule).branching_atom_count(),
+            MutagenesisMoleculeAggregations(
+                described_object=molecule
+            ).branching_atom_count(),
             molecule.indicator_1,
         )
 
@@ -354,8 +356,8 @@ class BranchingAtomCountCausalQuery:
         query = a(MutagenesisMolecule)(
             indicator_1=confounder,
             branching_atom_count=cause,
-            atoms=[a(MutagenesisAtom)() for _ in range(atom_count)],
-            bonds=[a(MutagenesisBond)() for _ in range(bond_count)],
+            atoms=[a(MutagenesisAtom) for _ in range(atom_count)],
+            bonds=[a(MutagenesisBond) for _ in range(bond_count)],
         )
         query.causes_effect(query.mutagenic == True)
         return query

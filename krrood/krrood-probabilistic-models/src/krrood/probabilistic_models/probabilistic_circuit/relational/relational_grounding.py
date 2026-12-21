@@ -10,10 +10,10 @@ import itertools
 from dataclasses import dataclass, field, replace
 
 import numpy as np
-from krrood.entity_query_language.query.unstated_field_drawing import (
-    UnstatedFieldDrawing,
+from krrood.entity_query_language.query.unstated_field_generation import (
+    UnstatedFieldGeneration,
 )
-from krrood.parametrization.parameterizer import RelationDrawing
+from krrood.parametrization.parameterizer import RelationGeneration
 from krrood.random_events.product_algebra import Event
 from sortedcontainers import SortedSet
 from typing_extensions import TYPE_CHECKING, Any, Generic, TypeVar
@@ -604,7 +604,7 @@ class RelationalGrounding:
     relations of the circuit and of every nested template.
     """
 
-    field_drawing: UnstatedFieldDrawing = field(default_factory=RelationDrawing)
+    field_generation: UnstatedFieldGeneration = field(default_factory=RelationGeneration)
     """
     What draws the fields and relations a query does not state.
     """
@@ -613,7 +613,7 @@ class RelationalGrounding:
         """
         :param query: An underspecified query whose structure determines which parts
             are grounded and how many child objects every collection relation contains;
-            its unstated fields are left to :attr:`field_drawing`.
+            its unstated fields are left to :attr:`field_generation`.
         :return: The grounded circuit over all variables implied by the query, given
             its structure.
         :raises CircuitNotFittedError: If the relational circuit is not fitted.
@@ -622,7 +622,7 @@ class RelationalGrounding:
         relational_circuit = self.relational_circuit
         if relational_circuit.class_probabilistic_circuit is None:
             raise CircuitNotFittedError()
-        self.field_drawing.draw_unstated_fields(pattern=query)
+        self.field_generation.state_fields_to_generate(expression=query)
         circuit = copy.deepcopy(relational_circuit.class_probabilistic_circuit)
         if not relational_circuit.collection_distribution_templates:
             return circuit

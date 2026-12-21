@@ -28,8 +28,9 @@ from krrood.ormatic.data_access_objects.helper import (
     get_alternative_mapping,
     get_data_access_object_class,
 )
-from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Symbolic
 
@@ -109,11 +110,13 @@ class CollectionAssociation(Association):
         are of one class and the owner declares aggregation statistics of the relation,
         which then describe it.
         """
-        aggregation_class = get_aggregation_class(self.source.clazz)
+        definition = FeatureDefinition.nearest_bound_class(
+            domain_class=self.source.clazz
+        )
         if (
             len(self.part_classes) == 1
-            and aggregation_class is not None
-            and aggregation_class.aggregation_features_of_field(
+            and definition is not None
+            and definition.aggregation_features_of_field(
                 field_name=self.wrapped_field.name
             )
         ):
@@ -343,10 +346,12 @@ class CollectionAssociation(Association):
         """
         :param query: A query of the owner class that states the relation.
         :return: What the query states for the relation: its collection of parts, or,
-            for a relation of one part, a list of that part.
+            for a relation of one part, a list of that part; none if it states ``None``.
         """
         stated = query._kwargs_[self.wrapped_field.name]
-        return [stated] if self.holds_one_part else stated
+        if not self.holds_one_part:
+            return stated
+        return [] if stated is None else [stated]
 
     def part_classes_stated_in(self, *, query: Match) -> list[type]:
         """
@@ -384,48 +389,43 @@ class CollectionAssociation(Association):
         *,
         owner_class: type,
         instances: list[Any],
-        entity_features: tuple[type[EntityFeatures], ...] = (),
         classes_being_checked: frozenset[type] = frozenset(),
     ) -> list[CollectionAssociation]:
         """
         :param owner_class: The class of the instances.
         :param instances: Objects of the class.
-        :param entity_features: The entities learned by their declared features alone,
-            whose fields hold no relation.
         :param classes_being_checked: The classes whose relations are being looked for
             already, which a cycle reaches again and whose single fields are not
             followed into them.
         :return: Every collection association of the class in its class diagram in
             which any of the instances holds a part, in the order the class declares
             them, and every single field whose objects hold parts of relations of their
-            own, as a relation of one part; none for an entity class, which is learned
-            by its features alone. A relation that is ``None`` holds none.
+            own, as a relation of one part; none of a field the class's
+            :class:`~krrood.parametrization.feature_extraction.feature_definition.FeatureDefinition`
+            excludes. A relation that is ``None`` holds none.
         """
-        if (
-            EntityFeatures.find_declaration(
-                entity_class=owner_class, declarations=entity_features
-            )
-            is not None
-        ):
-            return []
+        excluded_field_names = FeatureDefinition.field_names_excluded_of(
+            described_class=owner_class
+        )
         described_class = get_alternative_mapping(owner_class) or owner_class
         class_diagram = cls.class_diagram_of_collections(described_class)
         relations = []
         for association in class_diagram.get_outgoing_relations(clazz=described_class):
-            if not isinstance(association, Association):
+            if (
+                not isinstance(association, Association)
+                or association.wrapped_field.name in excluded_field_names
+            ):
                 continue
             if not (
                 association.wrapped_field.holds_collection
                 or cls.holds_objects_with_relations(
                     field_name=association.wrapped_field.name,
                     instances=instances,
-                    entity_features=entity_features,
                     classes_being_checked=classes_being_checked | {owner_class},
                 )
                 or cls.holds_objects_more_specific_than_declared(
                     wrapped_field=association.wrapped_field,
                     instances=instances,
-                    entity_features=entity_features,
                 )
             ):
                 continue
@@ -466,15 +466,13 @@ class CollectionAssociation(Association):
         *,
         wrapped_field: WrappedField,
         instances: list[Any],
-        entity_features: tuple[type[EntityFeatures], ...],
     ) -> bool:
         """
         :param wrapped_field: A single field of the instances.
         :param instances: Objects of a class.
-        :param entity_features: The entities learned by their declared features alone.
         :return: Whether the field holds, in any of the instances, an object of a strict
-            subclass of the dataclass it declares, stored through an alternative mapping
-            and no entity, whose class is then drawn as the class of a part.
+            subclass of the dataclass it declares, stored through an alternative
+            mapping, whose class is then drawn as the class of a part.
         """
         declared_class = wrapped_field.type_endpoint
         if not is_dataclass(declared_class):
@@ -486,10 +484,6 @@ class CollectionAssociation(Association):
                 and type(value) is not declared_class
                 and isinstance(value, declared_class)
                 and get_alternative_mapping(type(value)) is not None
-                and EntityFeatures.find_declaration(
-                    entity_class=type(value), declarations=entity_features
-                )
-                is None
             ):
                 return True
         return False
@@ -500,13 +494,11 @@ class CollectionAssociation(Association):
         *,
         field_name: str,
         instances: list[Any],
-        entity_features: tuple[type[EntityFeatures], ...],
         classes_being_checked: frozenset[type],
     ) -> bool:
         """
         :param field_name: A single field of the instances.
         :param instances: Objects of a class.
-        :param entity_features: The entities learned by their declared features alone.
         :param classes_being_checked: The classes whose relations are being looked for
             already.
         :return: Whether an object the field holds in any of the instances, which is a
@@ -526,7 +518,6 @@ class CollectionAssociation(Association):
             and cls.relations_holding_parts(
                 owner_class=value_class,
                 instances=class_values,
-                entity_features=entity_features,
                 classes_being_checked=classes_being_checked,
             )
             for value_class, class_values in values_by_class.items()

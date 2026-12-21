@@ -1,39 +1,18 @@
 """
-What a model learns of the grippers plan steps grasp with, and the grippers of the
-current world a drawn grasp chooses among.
+The grippers of the current world a drawn grasp chooses among.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from typing_extensions import Any
-
-from krrood.parametrization.entity_candidates import EntityCandidates
-from krrood.parametrization.feature_extraction.entity_features import (
-    EntityFeature,
-    EntityFeatures,
-)
-from krrood.patterns.classproperty import classproperty
-
 from .plan_steps import Gripper
 
-# %% grippers as entities
+# %% grippers of the current world
 
 
 @dataclass(kw_only=True)
-class GripperFeatures(EntityFeatures[Gripper]):
-    """
-    A gripper is told apart by how high it is mounted.
-    """
-
-    @classproperty
-    def features(cls) -> tuple[EntityFeature, ...]:
-        return (EntityFeature(attribute_names=("mount_height",), value_type=float),)
-
-
-@dataclass(kw_only=True)
-class GripperRack(EntityCandidates):
+class GripperRack:
     """
     The grippers of the current world: one mounted low and one mounted high.
     """
@@ -52,12 +31,16 @@ class GripperRack(EntityCandidates):
     The gripper mounted as high as the grippers of the training plans.
     """
 
-    def candidates_of(self, *, entity_class: type) -> list[Any]:
+    @property
+    def grippers(self) -> list[Gripper]:
+        """
+        Every gripper of the rack.
+        """
         return [self.low_gripper, self.high_gripper]
 
 
 @dataclass(kw_only=True)
-class TwinGripperRack(EntityCandidates):
+class TwinGripperRack:
     """
     Two grippers of the current world mounted at the same height, which their features
     cannot tell apart.
@@ -77,5 +60,9 @@ class TwinGripperRack(EntityCandidates):
     The other gripper.
     """
 
-    def candidates_of(self, *, entity_class: type) -> list[Any]:
+    @property
+    def grippers(self) -> list[Gripper]:
+        """
+        Every gripper of the rack.
+        """
         return [self.first_gripper, self.second_gripper]

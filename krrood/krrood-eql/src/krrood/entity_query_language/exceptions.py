@@ -9,7 +9,7 @@ import uuid
 from abc import ABC
 from dataclasses import dataclass, field
 
-from typing_extensions import TYPE_CHECKING, Any, Callable, Sequence
+from typing_extensions import TYPE_CHECKING, Any, Callable
 
 from krrood.exceptions import DataclassException
 
@@ -964,7 +964,7 @@ class StatedElementsBetweenEllipsesInPattern(DataclassException):
     stand for any number of elements each, so no position of those elements is known.
     """
 
-    elements: Sequence
+    elements: list | tuple
     """
     The list or tuple the pattern states.
     """
@@ -983,11 +983,11 @@ class StatedElementsBetweenEllipsesInPattern(DataclassException):
 
 
 @dataclass(kw_only=True)
-class EllipsisOutsideOfCollection(DataclassException, TypeError):
+class MisplacedEllipsis(DataclassException, TypeError):
     """
-    Raised when a pattern states ``...`` for a required field or one holding a
-    collection, or as its only positional argument, where ``...`` stands only for
-    elements of a list, tuple or set or for the value of an optional field.
+    Raised when a pattern states ``...`` for a field holding a collection or one the
+    factory does not take, or as its only positional argument, where ``...`` stands only
+    for elements of a list, tuple or set or for the value of a field.
     """
 
     match: AbstractMatchExpression
@@ -1008,21 +1008,23 @@ class EllipsisOutsideOfCollection(DataclassException, TypeError):
         )
         return (
             f"The pattern of '{self.match}' states '...' {place}, and '...' stands only "
-            f"for elements of a list, tuple or set or for the value of an optional field."
+            f"for elements of a list, tuple or set or for the value of a field the "
+            f"factory takes that holds no collection."
         )
 
     def suggest_correction(self) -> str:
         return (
-            "Leave the field out: a selective backend reads it as any value, and a "
-            "generative backend draws it as its unstated_field_treatment says."
+            "State the elements of a collection, each '...' standing for any number "
+            "of them, or leave the field out: a selective backend reads it as any value, "
+            "and a generative backend generates it as its unstated_field_treatment says."
         )
 
 
 @dataclass(kw_only=True)
-class UnstatedFieldCannotBeDrawn(DataclassException):
+class UnstatedFieldCannotBeGenerated(DataclassException):
     """
     Raised when generating instances of a pattern meets a field the pattern does not
-    state, that cannot be drawn and that has no default.
+    state, that cannot be generated and that has no default.
     """
 
     owner_type: type
@@ -1038,13 +1040,13 @@ class UnstatedFieldCannotBeDrawn(DataclassException):
     def error_message(self) -> str:
         return (
             f"The field '{self.field_name}' of {self.owner_type.__name__} is not "
-            f"stated, has no default and cannot be drawn."
+            f"stated, has no default and cannot be generated."
         )
 
     def suggest_correction(self) -> str:
         return (
             "State a value for the field in the pattern, or evaluate with a backend "
-            "that can draw values of its type."
+            "that can generate values of its type."
         )
 
 
@@ -1073,29 +1075,29 @@ class SequencePatternForUnorderedCollection(DataclassException, TypeError):
         )
 
     def suggest_correction(self) -> str:
-        return "State the elements as a set, such as {a(Part)(), ...}."
+        return "State the elements as a set, such as {a(Part), ...}."
 
 
 @dataclass(kw_only=True)
-class RequiredFieldsFormACycle(UnstatedFieldCannotBeDrawn):
+class RequiredFieldsFormACycle(UnstatedFieldCannotBeGenerated):
     """
     Raised when an unstated field without a default holds an instance of a class that
-    a pattern enclosing it already builds, so drawing it as a nested pattern never ends.
+    a pattern enclosing it already builds, so generation it as a nested pattern never ends.
     """
 
     def error_message(self) -> str:
         """
-        Unlike :meth:`UnstatedFieldCannotBeDrawn.error_message`, names the cycle.
+        Unlike :meth:`UnstatedFieldCannotBeGenerated.error_message`, names the cycle.
         """
         return (
             f"The field '{self.field_name}' of {self.owner_type.__name__} is not "
             f"stated, has no default and holds an instance of a class an enclosing "
-            f"pattern builds, so drawing it would never end."
+            f"pattern builds, so generation it would never end."
         )
 
     def suggest_correction(self) -> str:
         """
-        Unlike :meth:`UnstatedFieldCannotBeDrawn.suggest_correction`, only stating the
+        Unlike :meth:`UnstatedFieldCannotBeGenerated.suggest_correction`, only stating the
         field helps.
         """
         return "State a value for the field in the pattern."
@@ -1283,10 +1285,10 @@ class PositionalArgumentsInMatchPattern(DataclassException, TypeError):
 
     def suggest_correction(self) -> str:
         return (
-            "Name the fields to match, as in `a(Drawer)(handle=a(Handle)())`. To call a "
+            "Name the fields to match, as in `a(Drawer)(handle=a(Handle))`. To call a "
             "matched "
             "instance that is itself callable, state the pattern first and call the "
-            "result: `an(Adder)(offset=1)(2)`, or `an(Adder)()(2)` for an empty pattern."
+            "result: `an(Adder)(offset=1)(2)`, or `an(Adder)(2)` for an empty pattern."
         )
 
 
@@ -1321,7 +1323,7 @@ class UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration(
     DataclassException
 ):
     """
-    Raised when deterministic generation meets a field to draw whose values it cannot
+    Raised when deterministic generation meets a field to generate whose values it cannot
     enumerate.
     """
 
@@ -1334,7 +1336,7 @@ class UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration(
         return (
             "If you want to use EQL to generate answers, "
             f"assignments in underspecified queries must be concrete objects or a symbolic expression. "
-            f"A field left to be drawn must hold an Enum, otherwise EQL can't "
+            f"A field left to be generated must hold an Enum, otherwise EQL can't "
             f"generate it. "
             f"Got {self.attribute_match.name_from_variable_access_path} = {self.attribute_match.assigned_variable._type_}."
         )
@@ -1396,7 +1398,7 @@ class NoAttributeWithAccessPathName(UsageError):
     def suggest_correction(self) -> str:
         return (
             "Name the access path from the matched class, e.g. 'Rectangle.width', and "
-            "leave the attribute unstated so that it is drawn, or give it a value in the "
+            "leave the attribute unstated so that it is generated, or give it a value in the "
             "pattern."
         )
 
@@ -1737,7 +1739,7 @@ class PatternWithConditionsCopied(DataclassException, TypeError):
     own, which refer to its variables and are not part of the copy.
     """
 
-    match: AbstractMatchExpression
+    match: Any
     """
     The match whose pattern was copied.
     """

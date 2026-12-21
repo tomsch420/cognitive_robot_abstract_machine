@@ -162,7 +162,7 @@ class SummerStatistics:
 backend = ProbabilisticBackend(
     model_registry=DictRegistry({SummerStatistics: circuit}), number_of_samples=1000
 )
-high_ice_cream = a(SummerStatistics)()
+high_ice_cream = a(SummerStatistics)
 high_ice_cream.where(high_ice_cream.ice_cream_sales >= 9.0)
 results = high_ice_cream.tolist(backend=backend)
 sum(r.drowning_incidents == DrowningLevel.HIGH for r in results) / len(results)
@@ -276,8 +276,8 @@ backend = ProbabilisticBackend(
 # the learned graph chooses what to adjust for, here among rooms of four objects.
 query = a(SceneRoom)(
     position=a(KRROODPosition)(x=cause),
-    orientation=a(KRROODOrientation)(),
-    objects=[a(SceneObject)() for _ in range(4)],
+    orientation=a(KRROODOrientation),
+    objects=[a(SceneObject) for _ in range(4)],
 )
 query.causes_effect(query.objects[0].type == SceneObjectType.CHAIR)
 backend.rank_causes(query)
@@ -458,7 +458,7 @@ intervening on several of them together would.
 Neither has a notion of a causal graph. Rather than failing the whole query, they
 **warn** (via the `krrood` logger). A selective backend selects nothing (nothing
 equals `cause`'s wrapped `Ellipsis`), unlike a field the pattern does not state, which
-takes any value. The generative backend draws `cause` like an unstated field: it enumerates
+takes any value. The generative backend generates `cause` like an unstated field: it enumerates
 it if the field is an enum, and otherwise raises
 {py:class}`~krrood.entity_query_language.exceptions.UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration`. Pass
 `raise_on_unresolvable_cause=True` to a backend's constructor to fail loudly instead --

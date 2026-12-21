@@ -11,10 +11,9 @@ from krrood.parametrization.exceptions import (
     RelationalCircuitRegistryRequiresMatch,
     UnboundedParameterError,
 )
-from krrood.entity_query_language.query.unstated_field_drawing import (
-    UnstatedFieldDrawing,
+from krrood.entity_query_language.query.unstated_field_generation import (
+    UnstatedFieldGeneration,
 )
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.parameterizer import (
     ModelQueryParameters,
     UnderspecifiedParameters,
@@ -73,14 +72,6 @@ class ModelRegistry(ABC):
         :param parameters: The parameters to get a model for.
         :return: A probabilistic model that can be used to generate answers for the given expression.
         """
-
-    @property
-    def entity_features(self) -> tuple[type[EntityFeatures], ...]:
-        """
-        The entities the models of the registry learned by their declared features
-        alone; none, unless a registry says otherwise.
-        """
-        return ()
 
 
 @dataclass(kw_only=True)
@@ -165,11 +156,11 @@ class StructureRegistry(ABC):
 
     @abstractmethod
     def draw_structures_of_parts(
-        self, *, statement: Match, field_drawing: UnstatedFieldDrawing
+        self, *, statement: Match, field_generation: UnstatedFieldGeneration
     ) -> Match:
         """
         :param statement: A statement that states every part of its relations.
-        :param field_drawing: What draws the fields the parts do not state.
+        :param field_generation: What draws the fields the parts do not state.
         :return: The statement, every part that leaves a relation of its own open
             given a structure drawn for it, in nested parts too.
         """
@@ -223,27 +214,17 @@ class RelationalCircuitRegistry(
         return grounding.ground(query=statement)
 
     def draw_structures_of_parts(
-        self, *, statement: Match, field_drawing: UnstatedFieldDrawing
+        self, *, statement: Match, field_generation: UnstatedFieldGeneration
     ) -> Match:
         return StructureGrounding(
             relational_circuit=self.relational_probabilistic_circuit,
             open_structure_limits=self.open_structure_limits,
-            field_drawing=field_drawing,
+            field_generation=field_generation,
         ).draw_structures_of_parts(query=statement)
-
-    @property
-    def entity_features(self) -> tuple[type[EntityFeatures], ...]:
-        """
-        The :attr:`~RelationalProbabilisticCircuit.entity_features` the circuit was
-        fitted with; see :meth:`ModelRegistry.entity_features`.
-        """
-        return self.relational_probabilistic_circuit.entity_features
 
     def parameter_model(self, *, structure_query: Match) -> GroundableCircuit:
         return self._ground_and_rename(
-            parameters=UnderspecifiedParameters(
-                statement=structure_query, entity_features=self.entity_features
-            )
+            parameters=UnderspecifiedParameters(statement=structure_query)
         )
 
     def get_model(self, *, parameters: ModelQueryParameters) -> ProbabilisticModel:
@@ -267,7 +248,7 @@ class RelationalCircuitRegistry(
         grounded = RelationalGrounding(
             relational_circuit=self.relational_probabilistic_circuit,
             grounding_mode=self.grounding_mode,
-            field_drawing=parameters.field_drawing,
+            field_generation=parameters.field_generation,
         ).ground(query=parameters.statement)
         class_prefix = self.relational_probabilistic_circuit.class_.__name__
         rename_map = {}

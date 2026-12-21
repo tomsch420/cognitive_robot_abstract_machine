@@ -15,7 +15,11 @@ import numpy as np
 
 from typing_extensions import Self
 
+from krrood.entity_query_language.core.mapped_variable import Attribute
 from krrood.ormatic.data_access_objects.alternative_mappings import AlternativeMapping
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.patterns.mixin import ParameterMixin
 
 # %% what an inspection looks for
@@ -210,6 +214,26 @@ class Gripper(Mounted):
     """
 
 
+@dataclass(kw_only=True, eq=False)
+class GripperFeatures(FeatureDefinition[Gripper]):
+    """
+    A gripper is told apart by how it is mounted, not by what only identifies it.
+    """
+
+    is_mounted_high: bool
+    """
+    Whether the gripper is mounted above the height of a table.
+    """
+
+    @classmethod
+    def from_instance(cls, *, instance: Gripper) -> Self:
+        return cls(described_object=instance, is_mounted_high=instance.mount_height > 1)
+
+    @classmethod
+    def excluded_features(cls) -> list[Attribute]:
+        return [cls.symbolic_object.serial_number, cls.symbolic_object.fingers]
+
+
 # %% the parameters steps share
 
 
@@ -303,6 +327,18 @@ class InspectStep(PlanStep):
     looked_for: type[InspectedItem]
     """
     The class of the item looked for.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class RecheckStep(PlanStep):
+    """
+    Looks again, for an item of a class or for anything.
+    """
+
+    looked_for: type[InspectedItem] | None = None
+    """
+    The class of the item looked for; ``None`` to look for anything.
     """
 
 
@@ -529,6 +565,44 @@ class PresetGripMapping(AlternativeMapping[PresetGrip]):
 
     def to_domain_object(self) -> PresetGrip:
         return PresetGrip.from_preset(gripper=self.gripper, preset=self.preset)
+
+
+@dataclass(kw_only=True, eq=False)
+class Search:
+    """
+    A search for an item, which holds a made up item of the class searched for.
+    """
+
+    target: InspectedItem
+    """
+    An item of the class searched for.
+    """
+
+    @property
+    def target_class(self) -> type[InspectedItem]:
+        """
+        The class of the item searched for.
+        """
+        return type(self.target)
+
+
+@dataclass(kw_only=True, eq=False)
+class SearchMapping(AlternativeMapping[Search]):
+    """
+    A stored search, by the class of its target alone.
+    """
+
+    target_class: type[InspectedItem]
+    """
+    The class of the item searched for.
+    """
+
+    @classmethod
+    def from_domain_object(cls, *, obj: Search) -> Self:
+        return cls(target_class=type(obj.target))
+
+    def to_domain_object(self) -> Search:
+        return Search(target=self.target_class())
 
 
 @dataclass(kw_only=True, eq=False)

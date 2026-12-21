@@ -53,6 +53,10 @@ def test_chain_through_an_index_by_a_value_reaches_its_value(
 
 
 def test_chains_sharing_a_prefix_reach_it_once_with_the_values_reached():
+    alone = CountedInstrument()
+    variable(
+        CountedInstrument, domain=[alone]
+    ).reading.low.apply_mapping_on_external_root(instance=alone)
     instrument = CountedInstrument()
     root = variable(CountedInstrument, domain=[instrument])
     reached_values = {}
@@ -63,7 +67,7 @@ def test_chains_sharing_a_prefix_reach_it_once_with_the_values_reached():
         for chain in (root.reading.low, root.reading.high)
     ]
     assert values == [1.0, 2.0]
-    assert len(instrument.times_read) == 1
+    assert instrument.times_read == alone.times_read
 
 
 # %% a step that maps one value to several

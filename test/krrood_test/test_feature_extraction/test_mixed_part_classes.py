@@ -14,7 +14,7 @@ from sqlalchemy import select
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import Match
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     SeveralPartClassesError,
     UnknownPartClassError,
@@ -68,10 +68,10 @@ def tools_relation(toolbox_circuit) -> CollectionAssociation:
 def two_hammers_and_a_screwdriver() -> Match:
     query = a(Toolbox)(
         tools=[
-            a(Hammer)(),
-            a(Hammer)(),
-            a(Screwdriver)(),
-        ]
+            a(Hammer),
+            a(Hammer),
+            a(Screwdriver),
+        ],
     )
     query.resolve()
     return query
@@ -206,7 +206,7 @@ def test_grounding_conditions_the_owner_on_the_counts_of_the_query(
 
 
 def test_grounding_a_part_of_a_class_never_fitted_raises(toolbox_circuit):
-    query = a(Toolbox)(tools=[a(Wrench)()])
+    query = a(Toolbox)(tools=[a(Wrench)])
     query.resolve()
     with pytest.raises(UnknownPartClassError):
         toolbox_circuit.ground(query=query)
@@ -241,7 +241,7 @@ def test_a_stored_circuit_loads_back_with_the_template_of_every_part_class(
         RelationalProbabilisticCircuitDAO,
     )
 
-    session.add(to_dao(toolbox_circuit))
+    session.add(to_data_access_object(source_object=toolbox_circuit))
     session.commit()
     session.expire_all()
     loaded = (
@@ -251,7 +251,7 @@ def test_a_stored_circuit_loads_back_with_the_template_of_every_part_class(
             )
         )
         .one()
-        .from_dao()
+        .from_data_access_object()
     )
 
     template = loaded.collection_distribution_templates["tools"]
