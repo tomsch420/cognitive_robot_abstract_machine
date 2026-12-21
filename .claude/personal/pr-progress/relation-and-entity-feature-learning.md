@@ -1,11 +1,11 @@
 ## Plan
-- Address Narenvasant's review on cram2#1278 (fork #96): try-except in `FeatureDefinition.latent_variable_values`, one-caller `part_classes_in`/`class_of`, `df` abbreviation.
-- Test on neem-4 (tom-structural-trial-campaigns, tree /root/pr1278, `bash /root/pr1278-env.sh`, at most 20 xdist workers).
+- Review round on cram2#1278 (fork #96) addressed; awaiting re-review by Narenvasant.
 
 ## Done
-- Inlined `part_classes_in` into `counts_in` and `class_of` into `part_classes_stated_in`.
-- Renamed `df` -> `dataframe` in `hold_enumeration_members` and `preprocess_dataframe` (API break on main's `preprocess_dataframe`).
-- Found the try-except kept the unparseable value, so grounding's `_is_concrete_statistic` would raise on it: now it is left out (undetermined). Test `test_a_statistic_that_cannot_be_calculated_is_left_undetermined`.
+- be7b393414: uncomputable aggregation statistic left undetermined (the old except kept the value, so grounding raised); `part_classes_in`/`class_of` merged into their callers; `df` -> `dataframe` (API break on `preprocess_dataframe`, listed in the description).
+- Three review threads replied to and resolved; both descriptions updated.
+- Tests at be7b393414 on neem-4 (/root/pr1278): krrood feature_extraction + causal 344 passed, confidence_aware_eql 10 passed; krrood_probabilistic_models_test 2797 passed before the fallback fix. `krrood check` clean on the changed lines.
 
 ## Next
-- Run krrood_test + krrood_probabilistic_models_test, commit, push via `maintenance push`, reply to the three threads, update PR description.
+- CI on be7b393414 not read yet. Narenvasant's CHANGES_REQUESTED review needs a re-review.
+- #1241 stacks on this branch: restack it onto be7b393414 (it may call `preprocess_dataframe(df=...)` / `part_classes_in`).
