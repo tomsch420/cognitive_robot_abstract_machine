@@ -4,7 +4,8 @@ Plan:
 - Wait for the next upstream review round.
 
 Done:
-- Review round 1 (6 threads) fixed in cc7d181c2b, pushed; every thread answered and resolved; descriptions of cram2#1280 and #95 updated. Tested in tom-learn-psdd at cc7d181c2b: 116 + 3 passed, krrood check clean, NLTCS probe unchanged (189 ops, test -6.0494).
+- Review round 1 fixed in cc7d181c2b; threads answered and resolved.
+- Duplication with Strudel removed in 8c589a73e1 (GreedyStructureSearch, ChildCounts.log_weights, TopDownRowRouting, structured_deterministic_circuit.py); 123 + 6 tests pass in tom-learn-psdd, krrood check clean, NLTCS probe unchanged. Descriptions of #1280 and #95 updated (API breaks accepted by the user).
 
 Next:
-- Nothing pending; the user accepted the API breaks (Strudel SumEdge/Flows) on 2026-12-21.
+- Nothing pending.
