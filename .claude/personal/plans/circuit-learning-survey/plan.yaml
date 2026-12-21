@@ -41,21 +41,6 @@ items:
     be compiled into circuit layers (e.g. as arithmetic circuits), and defer the item if not.
 
     '
-- id: learn-psdd
-  difficulty: intricate
-  title: LearnPSDD
-  track: structure-learning
-  branch: learn-psdd
-  pull_request_number: 95
-  session: local Claude Code session d4723acb-d70e-4157-900d-5ee4cf828c7a
-  depends_on: []
-  status: in progress
-  kind: feature
-  notes: 'Liang, Bekker and Van den Broeck 2017: deterministic, structured-decomposable circuits
-    grown by split and clone operations over a vtree. Shares the vtree and Chow-Liu tree of
-    the landed Strudel and hidden Chow-Liu tree learners.
-
-    '
 - id: concave-convex-procedure
   difficulty: design
   title: Parameter learning by the concave-convex procedure
@@ -124,7 +109,6 @@ items:
   track: results
   depends_on:
   - id-spn
-  - learn-psdd
   - concave-convex-procedure
   - bayesian-sum-product-network
   - sharpness-aware-learning
@@ -138,4 +122,4 @@ items:
 
     '
 tracking_issue: 84
-landed_item_count: 5
+landed_item_count: 6
