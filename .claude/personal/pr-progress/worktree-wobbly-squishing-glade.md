@@ -1,11 +1,12 @@
 PR cram2#1281 (branch `folded-benchmark`, moved from fork #91); neem-4 container `tom-folded-benchmark`.
 
 Plan:
-- None open; wait for the next review round.
+- Review round 2 (Narenvasant): sum layer asks its child via `Layer.log_likelihood_of_mixtures`; inline `table_columns_of`; rename test helpers `product_of`, `leaves_in`.
+- Full suites on neem-4, then commit, push, reply, update PR description.
 
 Done:
-- Review round 1 pushed (26f05b597e, 8987ebb472), all 6 threads answered and resolved.
-- neem-4 tests at 8987ebb472: krrood_probabilistic_models 2842 passed, 1 env failure (array_storage[jax], same at 9547370529); experiments circuit_learning 96 passed.
+- Round 1 pushed and resolved (26f05b597e, 8987ebb472, b13ec6ecab).
+- Round 2 edits made, `krrood format`/`check` clean.
 
 Next:
-- Fork PR #91 still open; closing it is the developer's call.
+- Read /root/review-{krrood,experiments}.log in tom-folded-benchmark.
