@@ -1,11 +1,11 @@
 PR cram2#1281 (branch `folded-benchmark`, moved from fork #91); neem-4 container `tom-folded-benchmark`.
 
 Plan:
-- Address review round 1 (pad StrEnum, no inline comments, AbstractContextManager, generic question).
-- Test on neem-4, push, reply on threads.
+- Wait for the developer's answer on the `Derivation` generic thread.
 
 Done:
-- Edits made, `krrood format`/`check` clean on neem-4.
+- Review round 1 pushed (26f05b597e), 5 threads answered and resolved.
+- neem-4 tests at the fix: krrood_probabilistic_models 2842 passed, 1 env failure (array_storage[jax], same at 9547370529); experiments circuit_learning 96 passed.
 
 Next:
-- Read /root/review-{krrood,experiments}.log in tom-folded-benchmark, commit, push, reply.
+- Act on the reply to the `Derivation` generic question (thread left open).
