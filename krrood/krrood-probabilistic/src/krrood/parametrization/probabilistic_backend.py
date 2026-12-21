@@ -51,6 +51,9 @@ from krrood.parametrization.exceptions import (
     DoRequiresCausalCircuitModel,
     MultipleEffectVariablesNotSupported,
 )
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.parametrization.model_registries import (
     ModelRegistry,
     FullyFactorizedRegistry,
@@ -174,10 +177,16 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         """
         Unlike :meth:`RandomVariableGeneration.can_generate`, a relation can be
-        generated as well when :attr:`model_registry` gives the structures of relations.
+        generated as well when :attr:`model_registry` gives the structures of relations,
+        unless the :class:`FeatureDefinition` of its owner excludes it from learning.
         """
-        if unstated_field.holds_collection and isinstance(
-            self.model_registry, StructureRegistry
+        if (
+            unstated_field.holds_collection
+            and isinstance(self.model_registry, StructureRegistry)
+            and unstated_field.name
+            not in FeatureDefinition.field_names_excluded_of(
+                described_class=unstated_field.owner_type
+            )
         ):
             return True
         return super().can_generate(unstated_field=unstated_field)

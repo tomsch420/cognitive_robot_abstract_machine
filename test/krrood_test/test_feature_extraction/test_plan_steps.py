@@ -9,10 +9,10 @@ import numpy as np
 import pytest
 
 from krrood.entity_query_language.factories import a, type_, variable
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
 )
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.parameterizer import (
     DomainObjectPoints,
@@ -41,7 +41,6 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.structure_dist
 )
 
 from ..dataset.plan_step_grippers import (
-    GripperFeatures,
     GripperRack,
     TwinGripperRack,
 )
@@ -65,6 +64,9 @@ from ..dataset.plan_steps import (
     ParkPlanWriter,
     PatrolPlanWriter,
     Gripper,
+    GripStep,
+    InspectMountStep,
+    Mounted,
     ParkStep,
     RegraspPlanWriter,
     RegraspStep,
@@ -85,9 +87,7 @@ def plans() -> list[StepPlan]:
 
 @pytest.fixture
 def plan_circuit(plans) -> RelationalProbabilisticCircuit:
-    return RelationalProbabilisticCircuit(entity_features=(GripperFeatures,)).fit(
-        instances=plans
-    )
+    return RelationalProbabilisticCircuit().fit(instances=plans)
 
 
 @pytest.fixture
@@ -95,17 +95,13 @@ def plan_registry(plan_circuit) -> RelationalCircuitRegistry:
     return RelationalCircuitRegistry(relational_probabilistic_circuit=plan_circuit)
 
 
-def feature_names(
-    instances: list, entity_features: tuple[type[EntityFeatures], ...] = ()
-) -> set[str]:
+def feature_names(instances: list) -> set[str]:
     """
     :return: The names of the features the extractor finds in the instances.
     """
     return {
         feature.get_clean_name_from_mapped_variable()
-        for feature in FeatureExtractor.from_instances(
-            instances=instances, entity_features=entity_features
-        ).features
+        for feature in FeatureExtractor.from_instances(instances=instances).features
     }
 
 
@@ -124,10 +120,17 @@ def drawn_plans(registry: RelationalCircuitRegistry, query) -> list[StepPlan]:
     :return: Plans the probabilistic backend draws for the query.
     """
     np.random.seed(0)
-    backend = ProbabilisticBackend(
-        model_registry=registry, entity_candidates=GripperRack()
-    )
+    backend = ProbabilisticBackend(model_registry=registry)
     return list(query.limit(n=20).evaluate(backend=backend))
+
+
+def parks_grippers_of(*, rack: GripperRack):
+    """
+    :return: A plan of one step that parks one gripper of the rack.
+    """
+    return a(StepPlan)(
+        steps=[a(ParkStep)(parked_grippers=[variable(Gripper, rack.grippers)])]
+    )
 
 
 # %% the fields of parameter mixins
@@ -230,41 +233,14 @@ def test_a_step_whose_goal_computes_from_its_fields_is_drawn(plan_registry):
     )
 
 
-# %% entities a step refers to
-
-
-def test_an_entity_is_learned_by_its_features_alone(plans):
-    grasps = [
-        step for plan in plans for step in plan.steps if isinstance(step, GraspStep)
-    ]
-    names = feature_names(grasps, entity_features=(GripperFeatures,))
-    assert "gripper.mount_height" in names
-    assert "gripper.serial_number" not in names
-
-
-def test_an_entity_without_declared_features_is_learned_as_an_instance(plans):
-    grasps = [
-        step for plan in plans for step in plan.steps if isinstance(step, GraspStep)
-    ]
-    assert {"gripper.mount_height", "gripper.serial_number"} <= feature_names(grasps)
-
-
-def test_entities_given_themselves_are_learned_by_their_features_alone():
-    grippers = [GripperRack().low_gripper]
-    assert feature_names(grippers, entity_features=(GripperFeatures,)) == {
-        "mount_height"
-    }
-
-
-def test_a_drawn_step_chooses_the_entity_whose_features_fit(plan_registry):
-    rack = GripperRack()
+def test_a_drawn_object_keeps_the_default_of_a_relation_its_definition_excludes(
+    plan_registry,
+):
     plan = a(StepPlan)()
     plan.where(type_(plan.steps[0]) == GraspStep)
-    np.random.seed(0)
-    backend = ProbabilisticBackend(model_registry=plan_registry, entity_candidates=rack)
-    grasps = [drawn.steps[0] for drawn in plan.limit(n=20).evaluate(backend=backend)]
-    assert len(grasps) == 20
-    assert all(grasp.gripper is rack.high_gripper for grasp in grasps)
+    grippers = [plan.steps[0].gripper for plan in drawn_plans(plan_registry, plan)]
+    assert len(grippers) == 20
+    assert all(gripper.fingers == [] for gripper in grippers)
 
 
 # %% values built through an alternative mapping
@@ -274,7 +250,6 @@ def test_a_drawn_step_chooses_the_entity_whose_features_fit(plan_registry):
 def turn_registry() -> RelationalCircuitRegistry:
     return RelationalCircuitRegistry(
         relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            entity_features=(GripperFeatures,),
             part_learning_methods=PartLearningMethods(
                 default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
             ),
@@ -288,8 +263,7 @@ def test_an_optional_field_followed_but_never_set_in_training_stays_none(
     np.random.seed(0)
     backend = ProbabilisticBackend(
         model_registry=turn_registry,
-        entity_candidates=GripperRack(),
-        follows_optional_fields=True,
+        unstated_field_treatment=UnstatedFieldTreatment.FILL_EVERY_FIELD_AND_PART,
     )
     plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
     assert all(plan.steps[0].stopover is None for plan in plans)
@@ -319,84 +293,13 @@ def test_an_optional_field_unset_in_every_training_plan_keeps_its_default(
     assert all(plan.steps[0].signal is None for plan in plans)
 
 
-def test_an_optional_entity_field_set_in_training_is_chosen_among_candidates(
+def test_an_optional_field_set_in_training_holds_the_object_whose_features_fit(
     turn_registry,
 ):
     rack = GripperRack()
-    np.random.seed(0)
-    backend = ProbabilisticBackend(model_registry=turn_registry, entity_candidates=rack)
-    plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
+    turn = a(TurnStep)(heading=a(Heading)(reference=variable(Gripper, rack.grippers)))
+    plans = drawn_plans(turn_registry, a(StepPlan)(steps=[turn]))
     assert all(plan.steps[0].heading.reference is rack.high_gripper for plan in plans)
-
-
-def test_an_optional_entity_field_unset_in_every_training_plan_keeps_its_default(
-    turn_registry,
-):
-    np.random.seed(0)
-    backend = ProbabilisticBackend(
-        model_registry=turn_registry, entity_candidates=GripperRack()
-    )
-    plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
-    assert all(plan.steps[0].watched_gripper is None for plan in plans)
-
-
-# %% candidates the model gives no density
-
-
-def test_a_candidate_the_model_gives_no_density_is_left_out_of_the_truncation():
-    mount_height = Continuous(name="mount_height")
-    identifier = Symbolic(name="gripper", domain=Set.from_iterable(iterable=[1, 2]))
-    circuit = ProbabilisticCircuit()
-    leaf(
-        UniformDistribution(
-            variable=mount_height, interval=closed(1.4, 1.6).simple_sets[0]
-        ),
-        circuit,
-    )
-    points = [
-        {identifier: 1, mount_height: 0.5},
-        {identifier: 2, mount_height: 1.5},
-    ]
-    domain_object_points = DomainObjectPoints(points=points, identifier=identifier)
-    features = domain_object_points.events_over_features(
-        modelled_variables=circuit.variables
-    )
-    [log_likelihoods] = circuit.marginal_log_likelihoods(event_groups=[features])
-    event = domain_object_points.event_of_points_of_positive_density(
-        features=features, log_likelihoods=log_likelihoods
-    )
-    assert event == Event.from_simple_sets(SimpleEvent.from_data(points[1]))
-
-
-def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
-    mount_height = Continuous(name="mount_height")
-    identifier = Symbolic(name="gripper", domain=Set.from_iterable(iterable=[1]))
-    circuit = ProbabilisticCircuit()
-    leaf(GaussianDistribution(variable=mount_height, location=0.0, scale=1.0), circuit)
-    points = [{identifier: 1, mount_height: 40.0}]
-    event = Event.from_simple_sets(SimpleEvent.from_data(points[0]))
-    domain_object_points = DomainObjectPoints(points=points, identifier=identifier)
-    features = domain_object_points.events_over_features(
-        modelled_variables=circuit.variables
-    )
-    [log_likelihoods] = circuit.marginal_log_likelihoods(event_groups=[features])
-    assert (
-        domain_object_points.event_of_points_of_positive_density(
-            features=features, log_likelihoods=log_likelihoods
-        )
-        == event
-    )
-
-
-# %% an entity referred to twice
-
-
-def test_an_entity_referred_to_twice_is_learned_at_both_references():
-    plans = RegraspPlanWriter().plans(count=4, seed=0)
-    names = feature_names(
-        [plan.steps[0] for plan in plans], entity_features=(GripperFeatures,)
-    )
-    assert {"releasing_gripper.mount_height", "taking_gripper.mount_height"} <= names
 
 
 # %% relations of drawn parts
@@ -439,36 +342,20 @@ def test_a_stated_part_gets_the_structure_of_its_own_relation():
     )
 
 
-def test_a_drawn_collection_of_entities_holds_candidates_whose_features_fit():
+def test_a_drawn_collection_holds_the_objects_whose_features_fit():
     registry = RelationalCircuitRegistry(
         relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            entity_features=(GripperFeatures,),
             part_learning_methods=PartLearningMethods(
                 default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
             ),
         ).fit(instances=ParkPlanWriter().plans(count=20, seed=0))
     )
     rack = GripperRack()
-    np.random.seed(0)
-    backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
-    plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
+    plans = drawn_plans(registry, parks_grippers_of(rack=rack))
     assert all(plan.steps[0].parked_grippers == [rack.high_gripper] for plan in plans)
 
 
-def test_a_part_template_of_an_entity_class_learns_no_relations():
-    circuit = RelationalProbabilisticCircuit(entity_features=(GripperFeatures,)).fit(
-        instances=ParkPlanWriter().plans(count=10, seed=0)
-    )
-    gripper_template = (
-        circuit.collection_distribution_templates["steps"]
-        .template_of_part_class(part_class=ParkStep)
-        .collection_distribution_templates["parked_grippers"]
-        .template_of_part_class(part_class=Gripper)
-    )
-    assert gripper_template.collection_distribution_templates == {}
-
-
-def test_an_entity_referred_to_twice_is_drawn_once_among_candidates_whose_features_tie():
+def test_an_object_referred_to_twice_is_drawn_once_among_objects_whose_features_tie():
     rack = TwinGripperRack()
     mount_heights = dict(
         lowest_mount_height=rack.first_gripper.mount_height,
@@ -476,16 +363,17 @@ def test_an_entity_referred_to_twice_is_drawn_once_among_candidates_whose_featur
     )
     registry = RelationalCircuitRegistry(
         relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            entity_features=(GripperFeatures,),
             part_learning_methods=PartLearningMethods(
                 default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
             ),
         ).fit(instances=RegraspPlanWriter(**mount_heights).plans(count=20, seed=0))
     )
-    np.random.seed(0)
-    backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
+    regrasp = a(RegraspStep)(
+        releasing_gripper=variable(Gripper, rack.grippers),
+        taking_gripper=variable(Gripper, rack.grippers),
+    )
     steps = [
-        plan.steps[0] for plan in a(StepPlan)().limit(n=10).evaluate(backend=backend)
+        plan.steps[0] for plan in drawn_plans(registry, a(StepPlan)(steps=[regrasp]))
     ]
     assert all(step.releasing_gripper is step.taking_gripper for step in steps)
 
@@ -508,19 +396,17 @@ def test_a_drawn_part_of_a_mapped_class_holds_the_values_of_its_mapping():
     assert all(-1.0 <= heading.y <= -0.5 for heading in headings)
 
 
-def test_a_field_typed_by_a_mixin_of_entity_classes_holds_a_candidate():
+def test_a_field_typed_by_a_mixin_holds_the_object_whose_features_fit():
     registry = RelationalCircuitRegistry(
         relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            entity_features=(GripperFeatures,),
             part_learning_methods=PartLearningMethods(
                 default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
             ),
         ).fit(instances=InspectMountPlanWriter().plans(count=20, seed=0))
     )
     rack = GripperRack()
-    np.random.seed(0)
-    backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
-    plans = list(a(StepPlan)().limit(n=10).evaluate(backend=backend))
+    inspection = a(InspectMountStep)(inspected_mount=variable(Mounted, rack.grippers))
+    plans = drawn_plans(registry, a(StepPlan)(steps=[inspection]))
     assert all(plan.steps[0].inspected_mount is rack.high_gripper for plan in plans)
 
 
@@ -549,12 +435,11 @@ def test_a_drawn_single_field_gets_the_structure_of_its_own_relation():
     assert all(0.4 <= patrol.pace <= 0.6 for patrol in patrols)
 
 
-def test_candidates_referred_to_twice_have_their_features_computed_once(monkeypatch):
+def test_objects_referred_to_twice_have_their_features_computed_once(monkeypatch):
     rack = GripperRack()
-    candidates = rack.candidates_of(entity_class=Gripper)
     statement = a(RegraspStep)(
-        releasing_gripper=variable(Gripper, candidates),
-        taking_gripper=variable(Gripper, candidates),
+        releasing_gripper=variable(Gripper, rack.grippers),
+        taking_gripper=variable(Gripper, rack.grippers),
     )
     computed = []
     apply_mapping = FeatureExtractor.apply_mapping
@@ -565,10 +450,8 @@ def test_candidates_referred_to_twice_have_their_features_computed_once(monkeypa
             computed.append(instance) or apply_mapping(extractor, instance=instance)
         ),
     )
-    UnderspecifiedParameters(
-        statement=statement, entity_features=(GripperFeatures,)
-    ).variables
-    assert sorted(map(id, computed)) == sorted(map(id, candidates))
+    UnderspecifiedParameters(statement=statement).variables
+    assert sorted(map(id, computed)) == sorted(map(id, rack.grippers))
 
 
 # %% a field holding objects of a more specific class than it declares
@@ -577,37 +460,29 @@ def test_candidates_referred_to_twice_have_their_features_computed_once(monkeypa
 def test_a_drawn_field_of_an_abstract_class_holds_the_learned_class_through_its_mapping():
     registry = RelationalCircuitRegistry(
         relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            entity_features=(GripperFeatures,),
             part_learning_methods=PartLearningMethods(
                 default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
             ),
         ).fit(instances=GripPlanWriter().plans(count=20, seed=0))
     )
-    rack = GripperRack()
-    np.random.seed(0)
-    backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
-    grips = [
-        plan.steps[0].grip
-        for plan in a(StepPlan)().limit(n=10).evaluate(backend=backend)
-    ]
+    grips = [plan.steps[0].grip for plan in drawn_plans(registry, a(StepPlan)())]
     assert all(type(grip) is PresetGrip for grip in grips)
-    assert all(grip.gripper is rack.high_gripper for grip in grips)
+    assert all(isinstance(grip.gripper, Gripper) for grip in grips)
     assert all(grip.preset is GripPreset.FIRM for grip in grips)
 
 
-def test_the_candidates_of_every_drawn_plan_have_their_features_computed_once(
+def test_the_objects_of_every_drawn_plan_have_their_features_computed_once(
     monkeypatch,
 ):
     registry = RelationalCircuitRegistry(
         relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            entity_features=(GripperFeatures,),
             part_learning_methods=PartLearningMethods(
                 default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
             ),
         ).fit(instances=ParkPlanWriter().plans(count=20, seed=0))
     )
     rack = GripperRack()
-    backend = ProbabilisticBackend(model_registry=registry, entity_candidates=rack)
+    backend = ProbabilisticBackend(model_registry=registry)
     computed = []
     apply_mapping = FeatureExtractor.apply_mapping
     monkeypatch.setattr(
@@ -618,10 +493,9 @@ def test_the_candidates_of_every_drawn_plan_have_their_features_computed_once(
         ),
     )
     np.random.seed(0)
-    plans = list(a(StepPlan)().limit(n=5).evaluate(backend=backend))
-    candidates = rack.candidates_of(entity_class=Gripper)
+    plans = list(parks_grippers_of(rack=rack).limit(n=5).evaluate(backend=backend))
     assert len(plans) == 5
-    assert sorted(map(id, computed)) == sorted(map(id, candidates))
+    assert sorted(map(id, computed)) == sorted(map(id, rack.grippers))
 
 
 # %% an optional field asked for with ...

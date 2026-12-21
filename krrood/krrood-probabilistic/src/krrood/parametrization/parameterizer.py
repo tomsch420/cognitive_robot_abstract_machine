@@ -490,9 +490,18 @@ class RandomVariableGeneration(UnstatedFieldGeneration):
         """
         :param part: The pattern of a part of a relation whose structure was generated,
             which states none of its fields.
-        :return: What the relation holds for the part: the pattern itself.
+        :return: What the relation holds for the part: the pattern itself, or for a part
+            of a class stored through an alternative mapping, a pattern of the mapping,
+            as in :meth:`value_to_generate`, that matches the part's class.
         """
-        return part
+        mapping = get_alternative_mapping(part._type_)
+        if mapping is None:
+            return part
+        return Match(
+            _factory_=mapping,
+            _declared_type_=part._type_,
+            _value_conversion_=mapping.to_domain_object,
+        )()
 
 
 @dataclass(kw_only=True)
@@ -628,12 +637,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
     search should optimize the interventional probability of.
     """
 
-    _feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
-        init=False, default_factory=dict
+    feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
+        default_factory=dict
     )
     """
     The features of the objects pattern variables range over, keyed by the identities of
-    the objects, computed once for every variable over the same objects.
+    the objects, computed once for every variable over the same objects, and shared by
+    the parameters of every instance drawn from one unchanged world.
     """
 
     _domain_object_features: dict[str, DomainObjectFeature] = field(
@@ -1248,9 +1258,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
             that ranges over the same objects.
         """
         key = tuple(id(domain_object) for domain_object in domain_objects)
-        if key not in self._feature_values_of_objects:
+        if key not in self.feature_values_of_objects:
             extractor = FeatureExtractor.from_instances(instances=domain_objects)
-            self._feature_values_of_objects[key] = FeatureValuesOfObjects(
+            self.feature_values_of_objects[key] = FeatureValuesOfObjects(
                 extractor=extractor,
                 values=[
                     extractor.apply_mapping(instance=domain_object)
@@ -1258,7 +1268,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 ],
                 hashes=[hash(domain_object) for domain_object in domain_objects],
             )
-        return self._feature_values_of_objects[key]
+        return self.feature_values_of_objects[key]
 
     def _extract_variables_from_non_primitive_krrood_variable(
         self, *, attribute_match: AttributeMatch, domain_objects: list[Any]
