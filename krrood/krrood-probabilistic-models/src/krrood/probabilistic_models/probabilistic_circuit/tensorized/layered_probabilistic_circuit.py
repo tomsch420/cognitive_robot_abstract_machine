@@ -27,6 +27,9 @@ from krrood.probabilistic_models.distributions.distributions import (
 )
 from krrood.probabilistic_models.distributions.helper import make_dirac
 from krrood.probabilistic_models.exceptions import IntractableError
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.exceptions import (
+    ChainedPartsNotGroundableError,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
     DenseEdgeValues,
@@ -763,7 +766,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         with self.parameters_moved_to_host():
             conditioned = self.root.log_conditional_of_point(
                 point=self.encoded_point(point=point),
-                query=StructuralQuery(self.variables),
+                query=StructuralQuery(variables=self.variables),
                 cache=QueryCache(),
             )
         return float(conditioned.log_probabilities[0])
@@ -1219,6 +1222,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         products: ProductsOfCopies,
         log_weights: DenseEdgeValues | None,
     ):
+        if products.chained_copies:
+            raise ChainedPartsNotGroundableError(circuit_type=type(self))
         layered_products = LayeredProducts(products=products)
         variables = SortedSet(self.variables) | layered_products.variables
         self.restore_variables(variables=variables)

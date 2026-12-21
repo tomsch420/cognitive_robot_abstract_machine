@@ -62,6 +62,10 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_gro
     GroundingMode,
     RelationalGrounding,
 )
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_chain import (
+    PartChain,
+    PartState,
+)
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
 )
@@ -173,7 +177,8 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
     :attr:`positions`.
 
     The class of a part chooses its template and never its position: given the classes
-    of the parts in order, their attributes stay exchangeable.
+    of the parts in order, their attributes stay exchangeable, unless
+    :attr:`part_chain` chains them.
     """
 
     relation: CollectionAssociation
@@ -195,6 +200,12 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
     """
     Variables shared between the parent and child circuits that are used for
     conditioning but are not part of the final grounded distribution.
+    """
+
+    part_chain: PartChain | None = None
+    """
+    How the state of every part depends on the state of the part before it, for an
+    ordered relation that is chained; ``None`` for parts that are exchangeable.
     """
 
     @property
@@ -430,6 +441,13 @@ class RelationalProbabilisticCircuit:
     fitted with, keyed by attribute accesses on a variable of :attr:`class_`.
 
     Its default must fit the same circuit type as :attr:`learning_method`.
+    """
+
+    chains_ordered_relations: bool = False
+    """
+    Whether every part of an ordered relation, nested ones included, is learned and
+    grounded given the part before it, through a :class:`PartChain` over the components
+    of the roots of the templates of its class.
     """
 
     schema_information: DataAccessObjectSchema | None = field(init=False, default=None)
@@ -743,6 +761,7 @@ class RelationalProbabilisticCircuit:
                 part_learning_methods=self.part_learning_methods.nested_methods(
                     part=relation_name
                 ),
+                chains_ordered_relations=self.chains_ordered_relations,
             )
             part_class_template.fit(
                 instances=part_table.part_instances,
@@ -762,7 +781,90 @@ class RelationalProbabilisticCircuit:
             part_class_templates=part_class_templates,
             latent_variables=latent_variables,
             maximum_number_of_parts=len(relation.positions_in(instances=instances)) - 1,
+            part_chain=(
+                self._part_chain(
+                    relation=relation,
+                    instances=instances,
+                    part_tables=part_tables,
+                    part_class_templates=part_class_templates,
+                )
+                if self.chains_ordered_relations and relation.is_ordered
+                else None
+            ),
         )
+
+    @staticmethod
+    def _part_chain(
+        *,
+        relation: CollectionAssociation,
+        instances: list[Any],
+        part_tables: list[PartTrainingTable],
+        part_class_templates: list[RelationalProbabilisticCircuit],
+    ) -> PartChain:
+        """
+        :param relation: An ordered relation.
+        :param instances: Training instances.
+        :param part_tables: The table of every concrete class of the parts.
+        :param part_class_templates: The template fitted on every table.
+        :return: The chain of the states of the parts of every instance, in order.
+        """
+        states_of_parts = {
+            id(part): PartState(part_class=template.class_, state=state)
+            for part_table, template in zip(
+                part_tables, part_class_templates, strict=True
+            )
+            for part, state in zip(
+                part_table.part_instances,
+                template.states_of_rows(rows=part_table.rows),
+                strict=True,
+            )
+        }
+        return PartChain.from_state_sequences(
+            sequences=[
+                [
+                    states_of_parts[id(part)]
+                    for part in relation.parts_in(instance=instance)
+                ]
+                for instance in instances
+            ],
+            number_of_states={
+                template.class_: len(template.root_states)
+                for template in part_class_templates
+            },
+        )
+
+    @property
+    def root_states(self) -> list[GroundableCircuit]:
+        """
+        The states a part described by this circuit can be in: the components the root of
+        the class circuit mixes, or the class circuit itself if its root does not mix.
+        """
+        return self.class_probabilistic_circuit.root_mixture_components() or [
+            self.class_probabilistic_circuit
+        ]
+
+    def states_of_rows(self, *, rows: pd.DataFrame) -> list[int]:
+        """
+        :param rows: Rows of the table the class circuit was fitted on.
+        :return: For every row, the index among :attr:`root_states` of the state that
+            gives the row the highest likelihood.
+        """
+        states = self.root_states
+        variables = self.class_probabilistic_circuit.variables
+        log_likelihoods = [
+            [
+                state.marginal_log_likelihood(
+                    point={
+                        variable: row[variable.name]
+                        for variable in variables
+                        if not pd.isna(row[variable.name])
+                    }
+                )
+                for state in states
+            ]
+            for _, row in rows.iterrows()
+        ]
+        return [int(state) for state in np.argmax(log_likelihoods, axis=1)]
 
     @staticmethod
     def _class_of(*, instances: list[Any], class_: type | None) -> type:

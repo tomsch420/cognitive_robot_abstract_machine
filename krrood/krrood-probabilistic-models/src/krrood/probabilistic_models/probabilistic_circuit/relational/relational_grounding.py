@@ -21,6 +21,7 @@ from typing_extensions import TYPE_CHECKING, Any, Generic, TypeVar
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.probabilistic_models.probabilistic_model import PartialPointType
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
+    ChainedCopies,
     ConditionedCopies,
     GroundableCircuit,
     NodeType,
@@ -266,7 +267,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         but parts without variables of their own is a factor of one, and is left out.
         """
         instances = self.instances(statistics=[self.determined_statistics])
-        if not instances.conditioned_copies:
+        if not instances.conditioned_copies and not instances.chained_copies:
             return
         self.circuit.multiply_nodes_by_mixtures(
             nodes=self.product_nodes_to_extend,
@@ -325,10 +326,13 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         :param statistics: The values of every aggregation statistic, one assignment per
             instance.
         :return: The instances, each multiplying the template of every child object
-            conditioned on its statistics; a template of nothing but the aggregation
-            statistics, such as that of a part without fields, adds no factor.
+            conditioned on its statistics, chained if the relation has a
+            :attr:`~CollectionDistributionTemplate.part_chain`; a template of nothing but
+            the aggregation statistics, such as that of a part without fields, adds no
+            factor.
         """
         conditioned_copies = []
+        grounded_parts = []
         for part in self.part_templates:
             variables = SortedSet(
                 variable
@@ -349,8 +353,42 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
                     },
                 )
             )
+            grounded_parts.append(part)
+        if self.template.part_chain is None or not conditioned_copies:
+            return ProductsOfCopies(
+                points=statistics, conditioned_copies=conditioned_copies
+            )
         return ProductsOfCopies(
-            points=statistics, conditioned_copies=conditioned_copies
+            points=statistics,
+            conditioned_copies=[],
+            chained_copies=[
+                self.chained_copies(links=conditioned_copies, parts=grounded_parts)
+            ],
+        )
+
+    def chained_copies(
+        self, *, links: list[ConditionedCopies], parts: list[GroundedPartTemplate]
+    ) -> ChainedCopies:
+        """
+        :param links: The copies of the template of every part, in the order of the
+            relation.
+        :param parts: The grounded template of every part the links copy.
+        :return: The copies chained through the
+            :attr:`~CollectionDistributionTemplate.part_chain` of the relation.
+        """
+        chain = self.template.part_chain
+        part_classes = [part.template_distribution.class_ for part in parts]
+        return ChainedCopies(
+            links=links,
+            starting_log_probabilities=chain.starting_states_of(
+                part_class=part_classes[0]
+            ).log_probabilities,
+            transition_log_probabilities=[
+                chain.transition_between(
+                    previous_class=previous_class, next_class=next_class
+                ).log_probabilities
+                for previous_class, next_class in itertools.pairwise(part_classes)
+            ],
         )
 
     # %% weighing the instances
@@ -604,7 +642,9 @@ class RelationalGrounding:
     relations of the circuit and of every nested template.
     """
 
-    field_generation: UnstatedFieldGeneration = field(default_factory=RelationGeneration)
+    field_generation: UnstatedFieldGeneration = field(
+        default_factory=RelationGeneration
+    )
     """
     What draws the fields and relations a query does not state.
     """

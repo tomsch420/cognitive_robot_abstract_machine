@@ -7,6 +7,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from krrood.random_events.product_algebra import VariableMap
 from krrood.random_events.variable import Variable
 from sortedcontainers import SortedSet
@@ -54,6 +56,32 @@ class ConditionedCopies:
 
 
 @dataclass(kw_only=True)
+class ChainedCopies:
+    """
+    Copies of the circuits of consecutive parts, one chain per point of a
+    :class:`ProductsOfCopies`, whose root components are the states of a Markov chain:
+    every state is weighed by the transition from the state of the part before it and
+    by how likely its component makes the point.
+    """
+
+    links: list[ConditionedCopies]
+    """
+    The copies of every part, in the order of the chain.
+    """
+
+    starting_log_probabilities: np.ndarray
+    """
+    The log-probability of every state of the first link.
+    """
+
+    transition_log_probabilities: list[np.ndarray]
+    """
+    The log-probability of every state of each later link (columns) given every state of
+    the link before it (rows), one table per link after the first.
+    """
+
+
+@dataclass(kw_only=True)
 class ProductsOfCopies:
     """
     Products whose ``i``-th one multiplies the ``i``-th copy of every factor.
@@ -78,6 +106,11 @@ class ProductsOfCopies:
     components: list[GroundableCircuit] = field(default_factory=list)
     """
     A circuit every product multiplies, one per product, or nothing.
+    """
+
+    chained_copies: list[ChainedCopies] = field(default_factory=list)
+    """
+    Chains every product multiplies, each conditioned on the product's point.
     """
 
 
