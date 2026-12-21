@@ -409,7 +409,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             log_likelihoods[most_likely_first],
         ):
             yield ProbabilisticOperationResult(
-                role_taker=OperationResult(bindings=bindings),
+                associated_object=OperationResult(bindings=bindings),
                 log_likelihood=float(log_likelihood),
             )
 
@@ -440,7 +440,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             )
         )
         return ProbabilisticOperationResult(
-            role_taker=OperationResult(bindings=bindings),
+            associated_object=OperationResult(bindings=bindings),
             log_likelihood=float(log_likelihood),
         )
 

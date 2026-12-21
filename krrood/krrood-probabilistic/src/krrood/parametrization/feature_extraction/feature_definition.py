@@ -27,6 +27,7 @@ from krrood.parametrization.feature_extraction.exceptions import (
 )
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.dataclass_association_with_delegation import DerivedAssociation
+from krrood.patterns.method_marker import MethodMarker
 from krrood.random_events.variable import Variable
 
 logger = logging.getLogger(__name__)
@@ -52,11 +53,11 @@ def is_attribute_of_variable(reference: Any) -> bool:
 
 
 @dataclass(kw_only=True)
-class AggregationStatisticDescriptor:
+class AggregationStatisticMarker(MethodMarker):
     """
-    What :func:`aggregation_statistic` puts in place of the method it marks, until
-    Python names it: it then registers the method with the class that defines it and
-    leaves the bare method in its place.
+    What :func:`aggregation_statistic` puts in place of the method it marks: it
+    registers the method with the feature definition that defines it and puts the plain
+    method back.
     """
 
     field_name: str
@@ -69,22 +70,35 @@ class AggregationStatisticDescriptor:
     The wrapped statistic method.
     """
 
-    def __set_name__(self, owner: type[FeatureDefinition], name: str) -> None:
-        """
-        Register the method and restore it as a plain method.
-
-        :param owner: The feature definition that defines the method.
-        :param name: The name of the method.
-        """
+    def register_marked_method(
+        self, *, owner: type[FeatureDefinition], name: str
+    ) -> None:
         if "aggregation_registry" not in owner.__dict__:
             owner.aggregation_registry = defaultdict(list)
         owner.aggregation_registry[self.field_name].append(self.method)
         setattr(owner, name, self.method)
 
 
-def aggregation_statistic(
-    aggregated_field: Attribute,
-) -> Callable[[Callable], AggregationStatisticDescriptor]:
+@dataclass(kw_only=True)
+class AggregationStatisticDecorator:
+    """
+    What ``@aggregation_statistic(...)`` applies to the method it marks.
+    """
+
+    field_name: str
+    """
+    The exchangeable-part field the marked statistic aggregates over.
+    """
+
+    def __call__(self, method: Callable) -> AggregationStatisticMarker:
+        """
+        :param method: The method computing the statistic.
+        :return: The marker that registers the method.
+        """
+        return AggregationStatisticMarker(field_name=self.field_name, method=method)
+
+
+def aggregation_statistic(aggregated_field: Attribute) -> AggregationStatisticDecorator:
     """
     Marks a method of a :class:`FeatureDefinition` as an aggregation statistic for an
     exchangeable-part field.
@@ -99,17 +113,7 @@ def aggregation_statistic(
     """
     if not is_attribute_of_variable(aggregated_field):
         raise InvalidAggregatedFieldError(aggregated_field=aggregated_field)
-
-    def decorator(method: Callable) -> AggregationStatisticDescriptor:
-        """
-        :param method: The method computing the statistic.
-        :return: The descriptor that registers the method.
-        """
-        return AggregationStatisticDescriptor(
-            field_name=aggregated_field._attribute_name_, method=method
-        )
-
-    return decorator
+    return AggregationStatisticDecorator(field_name=aggregated_field._attribute_name_)
 
 
 # %% the definition
@@ -122,11 +126,6 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
     not learn: a subclass adds features as fields, marks methods that summarise the
     parts of a collection with :func:`aggregation_statistic`, and names the fields to
     leave out in :meth:`excluded_features`.
-    """
-
-    described_object: TDescribedObject
-    """
-    The object the features describe.
     """
 
     aggregation_registry: ClassVar[dict[str, list[Callable]]] = defaultdict(list)
@@ -144,10 +143,6 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
             cls.aggregation_registry = defaultdict(list)
 
     @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_object"
-
-    @classmethod
     def family_root(cls) -> type[FeatureDefinition]:
         """
         Unlike :meth:`~krrood.patterns.dataclass_association_with_delegation.DerivedAsso
@@ -163,7 +158,7 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
         ciation.from_instance`, implemented for a definition without additional
         features; one that has any overrides it.
         """
-        return cls(described_object=instance)
+        return cls(associated_object=instance)
 
     @classproperty
     def symbolic_object(cls) -> SymbolicVariable:
@@ -225,13 +220,13 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
     @classmethod
     def additional_feature_fields(cls) -> tuple[Field, ...]:
         """
-        :return: The fields that are features, which are all but
-            :attr:`described_object`.
+        :return: The fields that are features, which are all but the
+            :attr:`~krrood.patterns.dataclass_association_with_delegation.DataclassAssociationWithDelegation.associated_object`.
         """
         return tuple(
             field_
             for field_ in fields(cls)
-            if field_.name != cls.associated_object_field_name()
+            if field_.name not in DerivedAssociation.declared_field_names()
         )
 
     @classmethod
@@ -328,7 +323,9 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
         :param field_name: The exchangeable-part field whose statistics are evaluated.
         :param latent_variables: Latent variables that define which statistics are
             relevant, matched by name.
-        :return: A mapping from matched latent variables to their observed values.
+        :return: A mapping from matched latent variables to their observed values; a
+            statistic whose value is no value of its variable is left out, so it stays
+            undetermined.
         """
         latent_variable_by_name = {
             latent_variable.name: latent_variable
@@ -344,7 +341,9 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
                 latent_variable.make_value(value=value)
             except (ValueError, TypeError):
                 logger.info(
-                    "Could not determine value for the aggregation statistic. Falling back to Monte-Carlo integration",
+                    "Could not determine the value of the aggregation statistic %s; it is left undetermined.",
+                    latent_variable.name,
                 )
+                continue
             statistics[latent_variable] = value
         return statistics

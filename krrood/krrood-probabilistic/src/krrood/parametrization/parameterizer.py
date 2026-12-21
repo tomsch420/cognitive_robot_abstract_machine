@@ -54,6 +54,7 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match, AttributeMatch
+from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
@@ -429,21 +430,41 @@ class RandomVariableGeneration(UnstatedFieldGeneration):
 
     def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         """
-        A field of a type a random variable takes can be generated.
+        A field of a type a random variable takes can be generated, a field declared to
+        hold a class, ``type[X]``, as one over the classes it allows.
         """
-        value_type = UnderspecifiedParameters._process_attribute_match_type(
-            type_=unstated_field.type_endpoint
+        declared_class_type = UnderspecifiedParameters._process_attribute_match_type(
+            type_=unstated_field.resolved_type
+        )
+        value_type = (
+            declared_class_type
+            if get_origin(declared_class_type) is type
+            else UnderspecifiedParameters._process_attribute_match_type(
+                type_=unstated_field.type_endpoint
+            )
         )
         return not unstated_field.holds_collection and is_variable_type(value_type)
 
     def value_to_generate(self, *, unstated_field: FactoryParameter) -> Any:
         """
         Unlike :meth:`~UnstatedFieldGeneration.value_to_generate`, a field whose class
-        :meth:`leaves_class_open` is left as ``...``.
+        :meth:`leaves_class_open` is left as ``...``, and a field holding a class stored
+        through an alternative mapping is generated as a pattern of the mapping.
         """
         if self.leaves_class_open(unstated_field=unstated_field):
             return ...
-        return super().value_to_generate(unstated_field=unstated_field)
+        mapping = (
+            None
+            if unstated_field.dataclass_type is None
+            else get_alternative_mapping(unstated_field.dataclass_type)
+        )
+        if mapping is None:
+            return super().value_to_generate(unstated_field=unstated_field)
+        return Match(
+            _factory_=mapping,
+            _declared_type_=unstated_field.dataclass_type,
+            _value_conversion_=mapping.to_domain_object,
+        )()
 
     def leaves_class_open(self, *, unstated_field: FactoryParameter) -> bool:
         """
@@ -607,13 +628,12 @@ class UnderspecifiedParameters(ModelQueryParameters):
     search should optimize the interventional probability of.
     """
 
-    feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
-        default_factory=dict
+    _feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
+        init=False, default_factory=dict
     )
     """
     The features of the objects pattern variables range over, keyed by the identities of
-    the objects, computed once for every variable over the same objects; parameters over
-    one unchanged world may share them.
+    the objects, computed once for every variable over the same objects.
     """
 
     _domain_object_features: dict[str, DomainObjectFeature] = field(
@@ -1228,9 +1248,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
             that ranges over the same objects.
         """
         key = tuple(id(domain_object) for domain_object in domain_objects)
-        if key not in self.feature_values_of_objects:
+        if key not in self._feature_values_of_objects:
             extractor = FeatureExtractor.from_instances(instances=domain_objects)
-            self.feature_values_of_objects[key] = FeatureValuesOfObjects(
+            self._feature_values_of_objects[key] = FeatureValuesOfObjects(
                 extractor=extractor,
                 values=[
                     extractor.apply_mapping(instance=domain_object)
@@ -1238,7 +1258,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 ],
                 hashes=[hash(domain_object) for domain_object in domain_objects],
             )
-        return self.feature_values_of_objects[key]
+        return self._feature_values_of_objects[key]
 
     def _extract_variables_from_non_primitive_krrood_variable(
         self, *, attribute_match: AttributeMatch, domain_objects: list[Any]
@@ -1258,11 +1278,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
         feature_variables = []
         for feature in feature_values.extractor.features:
             name = f"{path}.{feature.get_clean_name_from_mapped_variable()}"
-            re_variable = variable_from_name_and_type(name=name, type_=feature._type_)
-            result[re_variable.name] = re_variable
-            feature_variables.append(re_variable)
-            self._domain_object_features[re_variable.name] = DomainObjectFeature(
-                attribute_match=attribute_match, variable=re_variable
+            feature_variable = variable_from_name_and_type(
+                name=name, type_=feature._type_
+            )
+            result[feature_variable.name] = feature_variable
+            feature_variables.append(feature_variable)
+            self._domain_object_features[feature_variable.name] = DomainObjectFeature(
+                attribute_match=attribute_match, variable=feature_variable
             )
 
         identifier_variable = krrood.random_events.variable.Symbolic(
@@ -1271,13 +1293,15 @@ class UnderspecifiedParameters(ModelQueryParameters):
         result[identifier_variable.name] = identifier_variable
 
         points = []
-        for hash_, current_feature_values in zip(hashes, feature_values.values):
-            data = VariableMap({identifier_variable: hash_})
-            for re_variable, value in zip(feature_variables, current_feature_values):
-                data[re_variable] = value
-                self._domain_object_features[re_variable.name].values_by_object_hash[
-                    hash_
-                ] = value
+        for object_hash, current_feature_values in zip(hashes, feature_values.values):
+            data = VariableMap({identifier_variable: object_hash})
+            for feature_variable, value in zip(
+                feature_variables, current_feature_values
+            ):
+                data[feature_variable] = value
+                self._domain_object_features[
+                    feature_variable.name
+                ].values_by_object_hash[object_hash] = value
             points.append(data)
 
         domain_object_points = DomainObjectPoints(
@@ -1372,29 +1396,25 @@ class UnderspecifiedParameters(ModelQueryParameters):
             no column binds, by the features of the objects the samples hold.
         """
         bound = {column.assigned_variable._id_ for column in columns}
-        column_by_name = {
-            variable_.name: index for index, variable_ in enumerate(variables)
-        }
-        features_by_assigned_variable: dict[int, list[DomainObjectFeature]] = {}
-        for feature in self._domain_object_features.values():
-            if feature.variable.name in column_by_name:
-                features_by_assigned_variable.setdefault(
-                    feature.attribute_match.assigned_variable._id_, []
-                ).append(feature)
-        return [
-            DomainObjectChoice(
-                assigned_variable=features[0].attribute_match.assigned_variable,
-                domain_objects=self._domain_objects_of(
-                    assigned_value=features[0].attribute_match.assigned_value
-                ),
-                features_by_column={
-                    column_by_name[feature.variable.name]: feature
-                    for feature in features
-                },
-            )
-            for assigned_variable_id, features in features_by_assigned_variable.items()
-            if assigned_variable_id not in bound
-        ]
+        choices: dict[int, DomainObjectChoice] = {}
+        for index, variable_ in enumerate(variables):
+            feature = self._domain_object_features.get(variable_.name)
+            if feature is None:
+                continue
+            attribute_match = feature.attribute_match
+            assigned_variable_id = attribute_match.assigned_variable._id_
+            if assigned_variable_id in bound:
+                continue
+            if assigned_variable_id not in choices:
+                choices[assigned_variable_id] = DomainObjectChoice(
+                    assigned_variable=attribute_match.assigned_variable,
+                    domain_objects=self._domain_objects_of(
+                        assigned_value=attribute_match.assigned_value
+                    ),
+                    features_by_column={},
+                )
+            choices[assigned_variable_id].features_by_column[index] = feature
+        return list(choices.values())
 
     def _sample_columns_of(
         self, *, variables: Iterable[krrood.random_events.variable.Variable]
