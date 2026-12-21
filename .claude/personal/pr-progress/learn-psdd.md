@@ -1,11 +1,10 @@
 cram2#1280 (fork #95), branch learn-psdd.
 
 Plan:
-- Address the 6 review threads on cram2#1280: candidate key class; classes for repeated primitives (counts of children, copies keyed by PlannedCopy, factor pairs, search history); rename Vtree -> VariableTree (no abbreviation); prime/sub -> left_factor/right_factor; build the variable tree on BipartiteRegionGraph (user chose).
-- Run the LearnPSDD + Strudel + region-graph tests, krrood check, pre-commit; push; reply to and resolve each thread; update the PR description (API section, names).
+- Wait for the next upstream review round.
 
 Done:
-- Merged cram2 main into learn-psdd (5418f9c778).
+- Review round 1 (6 threads) fixed in cc7d181c2b, pushed; every thread answered and resolved; descriptions of cram2#1280 and #95 updated. Tested in tom-learn-psdd at cc7d181c2b: 116 + 3 passed, krrood check clean, NLTCS probe unchanged (189 ops, test -6.0494).
 
 Next:
-- Implement the refactors.
+- Before review: discuss the API breaks (Strudel SumEdge/Flows) with the code owners.
