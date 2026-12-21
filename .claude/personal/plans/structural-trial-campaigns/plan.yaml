@@ -139,4 +139,13 @@ items:
   status: not started
   difficulty: design
   kind: feature
+
+- id: architecture-and-furniture-benchmarks
+  title: "Structure benchmarks on system architectures and articulated furniture"
+  branch: null
+  track: benchmarks
+  depends_on: []
+  status: not started
+  difficulty: routine
+  kind: feature
 landed_item_count: 3
