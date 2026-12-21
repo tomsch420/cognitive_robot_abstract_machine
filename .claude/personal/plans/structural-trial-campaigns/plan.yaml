@@ -135,17 +135,21 @@ items:
   title: "Chain the parts of ordered relations"
   branch: null
   track: relational-structure
-  depends_on: []
+  depends_on:
+  - relational-structure-queries
   status: not started
   difficulty: design
   kind: feature
+  notes: 'Parts of a relation are i.i.d. given the owner: a part''s training row (relational_probabilistic_circuit.py) holds no fields of the part before it. Learn each part of an ordered relation conditioned on its predecessor and draw them in order (relational_grounding.py, structure_distribution.py); unordered stay exchangeable. Decide: exact inference over the chain (as Dynamic SPNs) or drawing only. Success: PartNet-Mobility front energy distance from 0.17 towards 0.02, fit near 96 %.'
 
 - id: architecture-and-furniture-benchmarks
   title: "Structure benchmarks on system architectures and articulated furniture"
   branch: null
   track: benchmarks
-  depends_on: []
+  depends_on:
+  - structure-campaign-experiments
   status: not started
   difficulty: routine
   kind: feature
+  notes: 'Port, not cherry-pick, from local scratch branch scratch-nas-rat-spn (based on a demo merge): GNC against SBArchOpt NSGA-II (c6cc0c1aa4, sb-arch-opt extra) and PartNet-Mobility storage furniture (31436ff327..39aa457066: reader, front-sequence and room-sharing encodings, rejection, cross-validated measures). Data stays outside the repository.'
 landed_item_count: 3
