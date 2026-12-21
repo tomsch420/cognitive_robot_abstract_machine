@@ -29,18 +29,6 @@ tracks:
   name: Results
   wave: evaluation
 items:
-- id: id-spn
-  difficulty: design
-  title: ID-SPN
-  track: structure-learning
-  depends_on: []
-  status: not started
-  kind: feature
-  notes: 'Rooshenas and Lowd 2014. Left out by circuit-learning-methods because its Markov
-    network leaves have no layer; decide first whether tractable Markov network leaves can
-    be compiled into circuit layers (e.g. as arithmetic circuits), and defer the item if not.
-
-    '
 - id: concave-convex-procedure
   difficulty: design
   title: Parameter learning by the concave-convex procedure
@@ -108,7 +96,6 @@ items:
   title: Full survey run on neem-4
   track: results
   depends_on:
-  - id-spn
   - concave-convex-procedure
   - bayesian-sum-product-network
   - sharpness-aware-learning
