@@ -130,4 +130,13 @@ items:
   notes: 'Fork #78, stacked on #77. Benchmark data stays outside the repository; robosuite
     and NAS-Bench-201 are optional extras of experiments. Retarget once its bases are the
     split parts.'
+
+- id: part-chains
+  title: "Chain the parts of ordered relations"
+  branch: null
+  track: relational-structure
+  depends_on: []
+  status: not started
+  difficulty: design
+  kind: feature
 landed_item_count: 3
