@@ -1,11 +1,11 @@
-**Plan**
-- LearnPSDD in krrood and benchmark method LearnPSDD (implemented, sped up)
-- Benchmark run on neem-4 in tom-learn-psdd; results table in PR #95
+cram2#1280 (fork #95), branch learn-psdd.
 
-**Done**
-- Implemented bf3d712a84; review fixes 4b482a7fc2; profiling speed-up 7b5a7a63ab + 13961fd541 (incremental flows, clone subsets scored together; folded circuits measured and rejected)
-- At 7b5a7a63ab: learning suite 396 passed, circuit learning 100 passed, krrood check clean (tom-learn-psdd, /root/learn-psdd-review)
-- Benchmark run at 4b482a7fc2 finished; results table in the PR description
+Plan:
+- Address the 6 review threads on cram2#1280: candidate key class; classes for repeated primitives (counts of children, copies keyed by PlannedCopy, factor pairs, search history); rename Vtree -> VariableTree (no abbreviation); prime/sub -> left_factor/right_factor; build the variable tree on BipartiteRegionGraph (user chose).
+- Run the LearnPSDD + Strudel + region-graph tests, krrood check, pre-commit; push; reply to and resolve each thread; update the PR description (API section, names).
 
-**Next**
-- Open: why kdd_cup_99 and zurich trainings were killed
+Done:
+- Merged cram2 main into learn-psdd (5418f9c778).
+
+Next:
+- Implement the refactors.
