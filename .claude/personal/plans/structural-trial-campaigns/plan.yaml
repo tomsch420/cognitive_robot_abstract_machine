@@ -133,11 +133,13 @@ items:
 
 - id: part-chains
   title: "Chain the parts of ordered relations"
-  branch: null
+  branch: part-chains
   track: relational-structure
+  pull_request_number: 97
+  session: https://claude.ai/code
   depends_on:
   - relational-structure-queries
-  status: not started
+  status: in progress
   difficulty: design
   kind: feature
   notes: 'Parts of a relation are i.i.d. given the owner: a part''s training row (relational_probabilistic_circuit.py) holds no fields of the part before it. Learn each part of an ordered relation conditioned on its predecessor and draw them in order (relational_grounding.py, structure_distribution.py); unordered stay exchangeable. Decide: exact inference over the chain (as Dynamic SPNs) or drawing only. Success: PartNet-Mobility front energy distance from 0.17 towards 0.02, fit near 96 %.'
