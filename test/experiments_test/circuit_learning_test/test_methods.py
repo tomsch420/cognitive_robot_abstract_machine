@@ -33,16 +33,17 @@ from krrood.probabilistic_models.learning.parameters.training_schedule import (
 
 def test_expectation_maximization_learns_on_the_host_and_in_every_setting_of_the_grid():
     """
-    Full-batch expectation maximization runs on the host and in every jax and torch
-    setting; the online one only where it is tensorized.
+    Full-batch expectation maximization runs in every jax and torch setting, measured
+    first since the host runs out of memory on many rows, and on the host; the online
+    one only where it is tensorized.
     """
     grid = ComputationSetting.grid(
         array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
     )
 
     assert RandomTensorizedSumProductNetworkByExpectationMaximization().settings() == [
-        ComputationSetting.host(),
         *grid,
+        ComputationSetting.host(),
     ]
     assert (
         RandomTensorizedSumProductNetworkByOnlineExpectationMaximization().settings()

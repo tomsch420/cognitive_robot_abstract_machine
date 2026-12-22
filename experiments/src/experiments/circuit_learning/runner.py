@@ -36,7 +36,10 @@ from experiments.circuit_learning.database import (
     TrainedCircuitFiles,
 )
 from experiments.circuit_learning.datasets import DatasetName, PreparedDatasets
-from experiments.circuit_learning.exceptions import NoShareForRunError
+from experiments.circuit_learning.exceptions import (
+    NoShareForRunError,
+    SearchExtendedError,
+)
 from experiments.circuit_learning.measurements import (
     QueryMeasurement,
     TrainingMeasurement,
@@ -600,6 +603,8 @@ class BenchmarkRunner:
             earlier start are left out.
         :raises NoShareForRunError: If a run is in a setting no share of the machine can
             compute in.
+        :raises SearchExtendedError: If a finished run used a configuration chosen by a
+            smaller search.
         """
         impossible = [
             run
@@ -611,6 +616,14 @@ class BenchmarkRunner:
         self.finished.update(
             {record.run.key: record.status for record in self.database.run_records()}
         )
+        extended = [
+            run
+            for run in runs
+            if run.key in self.finished
+            and self.readiness(run=run) is RunStatus.FINISHED
+        ]
+        if extended:
+            raise SearchExtendedError(runs=extended)
         pending = [run for run in runs if run.key not in self.finished]
         free = self.division.shares(machine=self.machine())
         running: list[RunInProgress] = []

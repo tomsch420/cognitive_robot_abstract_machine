@@ -5,6 +5,7 @@ Tests of how the benchmark runner assigns runs to the shares of the machine.
 from __future__ import annotations
 
 # %% imports
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -17,9 +18,12 @@ from experiments.circuit_learning.datasets import (
     DatasetSplit,
     PreparedDatasets,
 )
-from experiments.circuit_learning.exceptions import NoShareForRunError
+from experiments.circuit_learning.exceptions import (
+    NoShareForRunError,
+    SearchExtendedError,
+)
 from experiments.circuit_learning.methods import LearningMethod
-from experiments.circuit_learning.records import BenchmarkRun, RunKind
+from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
 from experiments.circuit_learning.runner import BenchmarkRunner
 from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import RunStatus
@@ -110,6 +114,30 @@ def test_runs_of_the_chosen_configuration_wait_for_the_whole_search(
     assert runner.readiness(run=waiting) is RunStatus.SKIPPED
     runner.finished[others[0].key] = RunStatus.FINISHED
     assert runner.readiness(run=waiting) is None
+
+
+def test_a_benchmark_is_not_resumed_with_a_larger_search(prepared_cache: Path):
+    """
+    Once a run of the chosen configuration finished, a search over more configurations
+    than it was chosen from is refused.
+    """
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    runs = [
+        run
+        for run in runner.runs()
+        if run.method is LearningMethod.JOINT_PROBABILITY_TREE
+    ]
+    first_search = next(run for run in runs if run.kind is RunKind.SEARCH)
+    chosen = next(run for run in runs if run.kind is RunKind.TRAINING)
+    runner.database.store(
+        records=[
+            RunRecord(run=run, status=RunStatus.FINISHED, duration=timedelta())
+            for run in (first_search, chosen)
+        ]
+    )
+
+    with pytest.raises(SearchExtendedError):
+        runner.run_pending(runs=runs)
 
 
 # %% compiler options of a run

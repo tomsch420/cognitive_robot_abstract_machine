@@ -864,10 +864,21 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
     def configurations(self) -> list[Self]:
         return self.grid(units=(10, 20), repetitions=(10, 20))
 
+    @property
+    def learns_from_missing_values(self) -> bool:
+        """
+        The tensorized training integrates the missing values of a row out, the host one
+        does not, see :attr:`BenchmarkMethod.learns_from_missing_values`.
+        """
+        return True
+
     def settings(self) -> list[ComputationSetting]:
-        return [ComputationSetting.host()] + ComputationSetting.grid(
-            array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
-        )
+        return [
+            *ComputationSetting.grid(
+                array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
+            ),
+            ComputationSetting.host(),
+        ]
 
     def learner(
         self, *, root: Layer, setting: ComputationSetting
@@ -951,14 +962,6 @@ class RandomTensorizedSumProductNetworkByOnlineExpectationMaximization(
         ByExpectationMaximization.configurations`.
         """
         return self.grid(units=(10, 20), step_size=(0.05, 0.5))
-
-    @property
-    def learns_from_missing_values(self) -> bool:
-        """
-        The likelihood of a row integrates its missing values out, see
-        :attr:`BenchmarkMethod.learns_from_missing_values`.
-        """
-        return True
 
     def settings(self) -> list[ComputationSetting]:
         """
