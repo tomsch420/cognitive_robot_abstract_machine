@@ -22,6 +22,7 @@ from experiments.circuit_learning.methods import LearningMethod
 from experiments.circuit_learning.records import BenchmarkRun, RunKind
 from experiments.circuit_learning.runner import BenchmarkRunner
 from experiments.circuit_learning.settings import ComputationSetting
+from experiments.experiment_definitions import RunStatus
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
     CompilerOption,
     CompilerVariable,
@@ -84,6 +85,31 @@ def test_run_without_a_share_fails(prepared_cache: Path):
     )
     with pytest.raises(NoShareForRunError):
         runner_without_graphics_processor(cache=prepared_cache).run_pending(runs=[run])
+
+
+# %% the search comes first
+
+
+def test_runs_of_the_chosen_configuration_wait_for_the_whole_search(
+    prepared_cache: Path,
+):
+    """
+    A training of the chosen configuration waits until every configuration ended, then
+    starts if one of them finished, and is skipped if none did.
+    """
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    method = LearningMethod.JOINT_PROBABILITY_TREE
+    runs = [run for run in runner.runs() if run.method is method]
+    [first, *others] = [run for run in runs if run.kind is RunKind.SEARCH]
+    waiting = next(run for run in runs if run.kind is RunKind.TRAINING)
+
+    assert runner.readiness(run=first) is None
+    runner.finished[first.key] = RunStatus.FAILED
+    assert runner.readiness(run=waiting) is RunStatus.FINISHED
+    runner.finished.update({run.key: RunStatus.TIMED_OUT for run in others})
+    assert runner.readiness(run=waiting) is RunStatus.SKIPPED
+    runner.finished[others[0].key] = RunStatus.FINISHED
+    assert runner.readiness(run=waiting) is None
 
 
 # %% compiler options of a run

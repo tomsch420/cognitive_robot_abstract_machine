@@ -29,6 +29,8 @@ from sklearn.datasets import fetch_openml
 from sortedcontainers import SortedSet
 from typing_extensions import Any, Self
 
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
+
 # %% names
 
 
@@ -124,11 +126,29 @@ class BenchmarkDataset:
         selected.variables = self.variables
         return selected
 
+    def hide_training_values(
+        self, *, fraction: float, seed_sequence: ComparableSeedSequence
+    ) -> Self:
+        """
+        :param fraction: The probability that a value is hidden, independent of every
+            value, so that values are missing completely at random.
+        :param seed_sequence: The seed sequence of the hidden positions.
+        :return: The dataset with these training values missing, over the same
+            :attr:`variables`.
+        """
+        is_hidden = (
+            seed_sequence.random_number_generator().random(self.train.shape) < fraction
+        )
+        result = dataclasses.replace(self, train=self.train.mask(is_hidden))
+        result.variables = self.variables
+        return result
+
     def encoded(self, *, frame: pd.DataFrame) -> np.ndarray:
         """
         :param frame: Rows of one of the splits.
         :return: The rows with every symbolic value replaced by the position of its
-            element in the domain, the columns in the order of :attr:`variables`.
+            element in the domain and a missing value by not a number, the columns in
+            the order of :attr:`variables`.
         """
         columns = []
         for variable in self.variables:

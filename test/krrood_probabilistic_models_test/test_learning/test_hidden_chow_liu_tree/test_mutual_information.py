@@ -301,3 +301,24 @@ def test_every_estimate_is_symmetric_with_a_zero_diagonal(
 
     np.testing.assert_allclose(mutual_information, mutual_information.T)
     np.testing.assert_array_equal(np.diag(mutual_information), 0.0)
+
+
+# %% missing values
+
+
+def test_values_missing_at_random_scale_the_mutual_information(correlated_gaussians):
+    """
+    Each value missing with probability one half independently, the mutual information
+    of every pair is that of the pairs observed together, a quarter of the complete one.
+    """
+    variables, rows, _ = correlated_gaussians
+    is_missing = np.random.default_rng(1).random(rows.shape) < 0.5
+    estimator = BinnedMutualInformation()
+
+    complete = estimator.estimate(variables=variables, data=rows)
+    partial = estimator.estimate(
+        variables=variables, data=np.where(is_missing, np.nan, rows)
+    )
+
+    assert partial[0, 1] == pytest.approx(0.25 * complete[0, 1], abs=0.02)
+    assert partial[0, 2] == pytest.approx(0.0, abs=0.02)

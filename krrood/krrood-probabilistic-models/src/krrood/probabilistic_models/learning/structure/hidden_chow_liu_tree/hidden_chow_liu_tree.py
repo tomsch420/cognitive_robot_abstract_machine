@@ -418,8 +418,8 @@ class InitialParameters(ChowLiuTreeParameters, ABC):
 class RandomInitialParameters(InitialParameters, DependsOnSeedSequence):
     """
     Random initial parameters: categorical probabilities and transition weights drawn
-    from :attr:`weight_range` and normalized, Gaussians centered at random values of
-    their column with the column's standard deviation.
+    from :attr:`weight_range` and normalized, Gaussians centered at random observed
+    values of their column with the standard deviation of those values.
     """
 
     seed_sequence: ComparableSeedSequence
@@ -452,6 +452,7 @@ class RandomInitialParameters(InitialParameters, DependsOnSeedSequence):
 
     def gaussian_parameters(self, *, variable_index: int) -> GaussianParameters:
         column = self.data[:, variable_index]
+        column = column[~np.isnan(column)]
         return GaussianParameters(
             location=self.parameter_generator.choice(column, size=self.hidden_states),
             scale=np.full(

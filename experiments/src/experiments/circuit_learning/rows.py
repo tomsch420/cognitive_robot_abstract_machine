@@ -13,7 +13,8 @@ from enum import StrEnum
 from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
 from experiments.circuit_learning.datasets import DatasetName
-from experiments.circuit_learning.methods import LearningMethod
+from experiments.circuit_learning.methods import LearningMethod, ValidationScore
+from experiments.circuit_learning.records import BenchmarkRun
 from experiments.circuit_learning.settings import (
     ComputationSetting,
     Device,
@@ -119,9 +120,19 @@ class TrainingResult(ExperimentResult):
     What learning a circuit cost, how large the circuit is and how well it fits.
     """
 
+    run: BenchmarkRun
+    """
+    The run that learned the circuit.
+    """
+
     configuration: BenchmarkConfiguration
     """
     The setting the circuit was learned in.
+    """
+
+    validation_score: ValidationScore
+    """
+    The fit to the validation rows, by which the configuration of a method is chosen.
     """
 
     training_duration: timedelta
