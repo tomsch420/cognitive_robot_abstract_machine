@@ -108,12 +108,15 @@ items:
   difficulty: intricate
   title: Full survey run on neem-4
   track: results
+  branch: survey-full-run
+  pull_request_number: 103
+  session: b501974d-25e3-4176-bffe-930a046c93c9
   depends_on:
   - bayesian-sum-product-network
   - sharpness-aware-learning
   - survey-protocol
   - survey-analysis
-  status: not started
+  status: in progress
   kind: feature
   notes: 'Every method on every dataset under the protocol, many workers on neem-4, results
     in the benchmark database; fix what the run exposes and produce the paper''s tables from
