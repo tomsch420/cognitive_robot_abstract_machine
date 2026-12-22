@@ -76,8 +76,11 @@ items:
   difficulty: design
   title: One evaluation protocol for every method
   track: protocol
+  branch: survey-protocol
+  pull_request_number: 100
+  session: b501974d-25e3-4176-bffe-930a046c93c9
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: 'Seeds, hyperparameter search budget and validation-based selection shared by every
     method; put the unbenched Gaussian mixture and StepMix learners on the benchmark, and
