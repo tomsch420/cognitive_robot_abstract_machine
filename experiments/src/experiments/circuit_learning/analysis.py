@@ -24,7 +24,11 @@ from experiments.circuit_learning.latex_table import LatexTable
 from experiments.circuit_learning.methods import LearningMethod
 from experiments.circuit_learning.protocol import ConfigurationChoice
 from experiments.circuit_learning.ranks import RankComparison
-from experiments.circuit_learning.records import BenchmarkRun, RunKind
+from experiments.circuit_learning.records import (
+    BenchmarkRun,
+    RunKind,
+    RunRecord,
+)
 from experiments.circuit_learning.rows import (
     BenchmarkConfiguration,
     ConditioningSpeedResult,
@@ -36,7 +40,7 @@ from experiments.circuit_learning.rows import (
     TruncationSpeedResult,
 )
 from experiments.circuit_learning.settings import ComputationSetting
-from experiments.experiment_definitions import Unit
+from experiments.experiment_definitions import RunStatus, Unit
 
 # %% repeated trainings
 
@@ -148,6 +152,11 @@ class SurveyResults:
     The measured trainings.
     """
 
+    run_records: list[RunRecord] = field(default_factory=list)
+    """
+    How the runs ended.
+    """
+
     exact_queries: list[ExactQueriesResult] = field(default_factory=list)
     """
     The queries the chosen circuits answer exactly.
@@ -181,6 +190,7 @@ class SurveyResults:
         """
         return cls(
             trainings=database.stored(record_type=TrainingResult),
+            run_records=database.run_records(),
             exact_queries=database.stored(record_type=ExactQueriesResult),
             likelihood_speeds=database.stored(record_type=LikelihoodSpeedResult),
             sampling_speeds=database.stored(record_type=SamplingSpeedResult),
@@ -230,6 +240,20 @@ class SurveyResults:
         return repeated
 
     @cached_property
+    def cases_beyond_limits(self) -> set[TrainingCase]:
+        """
+        :return: The cases of complete rows that no configuration learned a circuit on
+            within the time and memory of a run.
+        """
+        ended = {
+            TrainingCase(dataset=record.run.dataset, method=record.run.method)
+            for record in self.run_records
+            if record.run.kind is RunKind.SEARCH
+            and record.status in (RunStatus.TIMED_OUT, RunStatus.OUT_OF_MEMORY)
+        }
+        return ended - set(self.chosen_searches)
+
+    @cached_property
     def datasets(self) -> list[DatasetName]:
         """
         :return: The datasets some method learned a circuit on, in the order of the
@@ -241,8 +265,7 @@ class SurveyResults:
     @cached_property
     def methods(self) -> list[LearningMethod]:
         """
-        :return: The methods that learned a circuit, by the mean rank over the datasets
-            they learned one on, the best first.
+        :return: The methods that learned a circuit, by their mean rank, the best first.
         """
         learned = {case.method for case in self.chosen_searches}
         comparison = self.ranks(
@@ -253,17 +276,15 @@ class SurveyResults:
         return [comparison.methods[position] for position in order]
 
     @property
-    def methods_on_every_dataset(self) -> list[LearningMethod]:
+    def methods_ranked_on_every_dataset(self) -> list[LearningMethod]:
         """
-        :return: The methods that learned a circuit on every dataset.
+        :return: The methods with a rank on every dataset, see :meth:`ranks`.
         """
+        ranks = self.ranks(datasets=self.datasets, methods=self.methods).ranks
         return [
             method
-            for method in self.methods
-            if all(
-                TrainingCase(dataset=dataset, method=method) in self.repeated_trainings
-                for dataset in self.datasets
-            )
+            for method, is_ranked in zip(self.methods, ~np.isnan(ranks).any(axis=0))
+            if is_ranked
         ]
 
     def trainings_of_method(
@@ -286,7 +307,8 @@ class SurveyResults:
         """
         :param datasets: The datasets to rank on.
         :param methods: The methods to rank among each other.
-        :return: Their ranks by :attr:`RepeatedTraining.quality`.
+        :return: Their ranks by :attr:`RepeatedTraining.quality`; the methods of
+            :attr:`cases_beyond_limits` share the last rank on the dataset.
         """
         trainings = {
             method: self.trainings_of_method(method=method) for method in methods
@@ -298,6 +320,12 @@ class SurveyResults:
                     method: of_method[dataset].quality
                     for method, of_method in trainings.items()
                     if dataset in of_method
+                }
+                | {
+                    method: (-np.inf, -np.inf)
+                    for method in methods
+                    if TrainingCase(dataset=dataset, method=method)
+                    in self.cases_beyond_limits
                 }
                 for dataset in datasets
             ],

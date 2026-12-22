@@ -130,7 +130,7 @@ class SurveyFigures:
         """
         comparison = self.results.ranks(
             datasets=self.results.datasets,
-            methods=self.results.methods_on_every_dataset,
+            methods=self.results.methods_ranked_on_every_dataset,
         )
         order = np.argsort(comparison.mean_ranks, kind="stable")
         figure = Figure(
