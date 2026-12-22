@@ -34,11 +34,12 @@ items:
   title: Parameter learning by the concave-convex procedure
   track: parameter-learning
   depends_on: []
-  status: not started
+  status: deferred
   kind: feature
-  notes: 'Zhao, Poupart and Gordon 2016. Check first whether its update coincides with the
-    existing expectation maximization on the layered circuits; if it does, record that in
-    the survey and defer the item instead of adding a duplicate learner.
+  notes: 'Zhao, Poupart and Gordon 2016. Deferred on 2026-12-22: the update coincides with the
+    existing expectation maximization. The paper states so for sum-product networks, and its
+    equation 7, computed from node values and per-row derivatives, matched the update of the
+    layered circuits on 432 weights to within 1e-16. The survey names it.
 
     '
 - id: bayesian-sum-product-network
