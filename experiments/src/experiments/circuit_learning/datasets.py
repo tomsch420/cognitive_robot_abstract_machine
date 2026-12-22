@@ -59,6 +59,16 @@ class DatasetName(StrEnum):
     ZURICH_TRANSPORT_DELAYS = "zurich_transport_delays"
 
 
+class DatasetKind(StrEnum):
+    """
+    The kinds of variables a dataset has.
+    """
+
+    BINARY = "binary"
+    CONTINUOUS = "continuous"
+    MIXED = "mixed"
+
+
 # %% splits
 
 
@@ -195,6 +205,14 @@ class DatasetSource(ABC):
     The directory downloaded files are kept in.
     """
 
+    @property
+    @abstractmethod
+    def kind(self) -> DatasetKind:
+        """
+        :return: The kinds of variables of the dataset.
+        """
+        raise NotImplementedError
+
     @abstractmethod
     def load(self) -> BenchmarkDataset:
         """
@@ -272,6 +290,10 @@ class BinaryDatasetSource(DatasetSource):
     """
     The address of the directory of the datasets.
     """
+
+    @property
+    def kind(self) -> DatasetKind:
+        return DatasetKind.BINARY
 
     def load(self) -> BenchmarkDataset:
         frames = {}
@@ -351,6 +373,10 @@ class MaskedAutoregressiveFlowSource(DatasetSource, ABC):
     """
     The address of the archive of the prepared datasets.
     """
+
+    @property
+    def kind(self) -> DatasetKind:
+        return DatasetKind.CONTINUOUS
 
     @property
     def archive_directory(self) -> Path:
@@ -625,6 +651,10 @@ class OpenMLSource(DatasetSource):
     """
     The seed of the split.
     """
+
+    @property
+    def kind(self) -> DatasetKind:
+        return DatasetKind.MIXED
 
     def load(self) -> BenchmarkDataset:
         frame = self.typed_frame()
