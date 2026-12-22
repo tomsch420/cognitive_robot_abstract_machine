@@ -56,7 +56,7 @@ class UnsupportedRegionVariableError(ProbabilisticModelException, ValueError):
         )
 
     def suggest_correction(self) -> str:
-        return "Use continuous or symbolic variables."
+        return "Use continuous, integer or symbolic variables."
 
 
 @dataclass(kw_only=True)
@@ -79,3 +79,28 @@ class PredictedVariableInRegionGraphError(ProbabilisticModelException, ValueErro
 
     def suggest_correction(self) -> str:
         return "Build the region graph over the other variables only."
+
+
+@dataclass(kw_only=True)
+class IntegerVariableWithoutTrainingRowsError(UnsupportedRegionVariableError):
+    """
+    Exception raised when a region graph circuit over an integer variable is built
+    without training rows, which alone give the values the variable takes.
+    """
+
+    def error_message(self) -> str:
+        """
+        Unlike :meth:`UnsupportedRegionVariableError.error_message`, it names the
+        missing training rows.
+        """
+        return (
+            f"The integer variable {self.variable.name} takes no known values, since no "
+            f"training rows were given."
+        )
+
+    def suggest_correction(self) -> str:
+        """
+        Unlike :meth:`UnsupportedRegionVariableError.suggest_correction`, it asks for
+        the training rows.
+        """
+        return "Pass the training rows when building the circuit."
