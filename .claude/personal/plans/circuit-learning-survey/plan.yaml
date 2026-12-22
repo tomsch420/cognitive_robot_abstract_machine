@@ -109,7 +109,6 @@ items:
   title: Full survey run on neem-4
   track: results
   depends_on:
-  - concave-convex-procedure
   - bayesian-sum-product-network
   - sharpness-aware-learning
   - survey-protocol
