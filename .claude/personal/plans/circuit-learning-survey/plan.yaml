@@ -92,8 +92,11 @@ items:
   difficulty: routine
   title: Survey tables and figures from the benchmark database
   track: protocol
+  branch: survey-analysis
+  pull_request_number: 101
+  session: b501974d-25e3-4176-bffe-930a046c93c9
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: 'From the benchmark database: per-dataset test log-likelihood with spread over seeds,
     mean ranks with critical difference diagrams, training cost against likelihood, query
