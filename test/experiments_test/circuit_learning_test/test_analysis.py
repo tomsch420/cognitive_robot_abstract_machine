@@ -24,7 +24,7 @@ from experiments.circuit_learning.analysis_figures import (
 from experiments.circuit_learning.datasets import DatasetKind, DatasetName
 from experiments.circuit_learning.methods import LearningMethod, ValidationScore
 from experiments.circuit_learning.ranks import RankComparison
-from experiments.circuit_learning.records import BenchmarkRun, RunKind
+from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
 from experiments.circuit_learning.rows import (
     BenchmarkConfiguration,
     ExactQueriesResult,
@@ -33,6 +33,7 @@ from experiments.circuit_learning.rows import (
     TrainingResult,
 )
 from experiments.circuit_learning.settings import ComputationSetting
+from experiments.experiment_definitions import RunStatus
 from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
 # %% measured rows
@@ -229,11 +230,36 @@ def test_a_method_without_support_for_some_rows_ranks_last(results):
     }
 
 
+def test_methods_beyond_the_limits_share_the_last_rank(results):
+    """
+    A method whose search ran out of time on a dataset ranks last there, and so has a
+    rank on every dataset.
+    """
+    tree = LearningMethod.JOINT_PROBABILITY_TREE
+    limited = SurveyResults(
+        trainings=results.trainings,
+        run_records=[
+            RunRecord(
+                run=run_of(dataset=DatasetName.POWER, method=tree, configuration=0),
+                status=RunStatus.TIMED_OUT,
+                duration=timedelta(),
+            )
+        ],
+    )
+
+    comparison = limited.ranks(datasets=[DatasetName.POWER], methods=limited.methods)
+
+    assert dict(zip(comparison.methods, comparison.ranks[0]))[tree] == len(
+        limited.methods
+    )
+    assert set(limited.methods_ranked_on_every_dataset) == set(limited.methods)
+
+
 def test_the_critical_difference_leaves_out_methods_with_missing_datasets(results):
     """
     A method that learned no circuit on some dataset has no rank on every dataset.
     """
-    assert set(results.methods_on_every_dataset) == {
+    assert set(results.methods_ranked_on_every_dataset) == {
         LearningMethod.LEARN_SUM_PRODUCT_NETWORK,
         LearningMethod.STRUDEL,
     }
