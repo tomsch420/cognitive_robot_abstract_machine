@@ -57,8 +57,11 @@ items:
   difficulty: routine
   title: Sharpness-aware learning by the Hessian trace
   track: parameter-learning
+  branch: sharpness-aware-learning
+  pull_request_number: 98
+  session: b501974d-25e3-4176-bffe-930a046c93c9
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: 'Tractable Sharpness-Aware Learning of Probabilistic Circuits (AAAI 2026, arXiv 2508.05537):
     regularizes by the trace of the log-likelihood''s Hessian, which circuits compute exactly.
