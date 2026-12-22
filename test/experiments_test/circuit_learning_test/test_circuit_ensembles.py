@@ -292,6 +292,27 @@ class TrainingTimeRecordingMethod(JointProbabilityTreeBaseline):
 
 
 @pytest.mark.parametrize("ensemble_type", [BaggedEnsemble, BoostedEnsemble])
+def test_an_ensemble_learns_no_further_component_once_out_of_time(
+    dataset, ensemble_type
+):
+    """
+    Without training time, an ensemble learns its first component alone.
+    """
+    method = TrainingTimeRecordingMethod(minimum_samples_per_leaf=0.2)
+
+    ensemble_type(method=method, number_of_components=4).learn(
+        dataset=dataset,
+        setting=ComputationSetting.host(),
+        context=TrainingContext(
+            convergence=Convergence(maximum_duration=timedelta()),
+            memory_budget_bytes=2**30,
+        ),
+    )
+
+    assert len(method.given_training_times) == 1
+
+
+@pytest.mark.parametrize("ensemble_type", [BaggedEnsemble, BoostedEnsemble])
 def test_components_share_the_training_time_of_the_ensemble(dataset, ensemble_type):
     """
     Each component gets the training time left, shared equally by the components still

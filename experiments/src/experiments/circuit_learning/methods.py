@@ -24,6 +24,7 @@ from sklearn.mixture import GaussianMixture
 from stepmix.stepmix import StepMix
 from typing_extensions import Any, Generic, Self, TypeVar
 
+from array_api_compat import is_numpy_array
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.jax_memory import JaxDeviceMemory
@@ -327,12 +328,15 @@ class TrainingContext:
         rows: npt.NDArray[np.float64],
     ) -> ChunkedLogLikelihoodEvaluation:
         """
-        :param circuit: The circuit, placed as the setting says.
-        :param setting: The setting it computes in.
+        :param circuit: The circuit, placed as the setting says or on the host.
+        :param setting: The setting of the training.
         :param rows: Encoded rows like those it will evaluate.
         :return: The evaluation of its log-likelihood in chunks that fit in the memory
-            of the setting's device within :attr:`memory_budget_bytes`.
+            of the device it computes on within :attr:`memory_budget_bytes`: the host for
+            a circuit with numpy parameters, else the setting's device.
         """
+        if is_numpy_array(circuit.parameters[0]):
+            setting = ComputationSetting.host()
         return ChunkedLogLikelihoodEvaluation.fitting_in_memory(
             circuit=circuit, memory=self.device_memory(setting=setting), rows=rows
         )
@@ -1084,14 +1088,17 @@ class TrainedByExpectationMaximizationPhases(BenchmarkMethod, ABC):
         :param host: The circuit to train, with numpy parameters.
         :param rows: The encoded training rows.
         :param setting: The setting that trains.
-        :param context: The limits of the training.
+        :param context: The limits of the training, whose training time the phases share.
         :return: The circuit placed as the setting says and trained by every phase in
             order, each until the context's convergence stops it.
         """
+        training_times = ComponentTrainingTimes(
+            context=context, number_of_components=len(self.phases)
+        )
         circuit = setting.placed(circuit=host)
         histories = []
         for phase in self.phases:
-            run = context.train_until_converged(
+            run = training_times.next_context().train_until_converged(
                 learner=phase.learner(root=circuit.root, setting=setting),
                 circuit=circuit,
                 setting=setting,
@@ -1693,6 +1700,11 @@ class BenchmarkRelearning(CircuitRelearning):
     The limits of the training.
     """
 
+    training_times: ComponentTrainingTimes
+    """
+    The training time of the context, shared by every learning.
+    """
+
     histories: list[ConvergenceHistory] = field(default_factory=list)
     """
     The history of every relearning so far, in order.
@@ -1702,7 +1714,10 @@ class BenchmarkRelearning(CircuitRelearning):
         self, *, circuit: LayeredProbabilisticCircuit
     ) -> LayeredProbabilisticCircuit:
         learned = self.method.learned_by_phases(
-            host=circuit, rows=self.rows, setting=self.setting, context=self.context
+            host=circuit,
+            rows=self.rows,
+            setting=self.setting,
+            context=self.training_times.next_context(),
         )
         self.histories.append(learned.history)
         return learned.circuit
@@ -1799,6 +1814,10 @@ class PruningAndGrowingFromHiddenChowLiuTree(
             validation_rows=dataset.encoded(frame=dataset.validation),
             setting=setting,
             context=context,
+            training_times=ComponentTrainingTimes(
+                context=context,
+                number_of_components=1 + self.pruning_and_growing.most_iterations,
+            ),
         )
         trained = relearning.relearned_circuit(
             circuit=self.initial_circuit(dataset=dataset, setting=setting)
@@ -2271,7 +2290,7 @@ class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
 
     number_of_components: int = 10
     """
-    The number of circuits learned.
+    The number of circuits learned, fewer once the training time is spent.
     """
 
     @property
@@ -2401,13 +2420,13 @@ class ComponentSeedSequences:
 @dataclass(kw_only=True)
 class ComponentTrainingTimes:
     """
-    The training time of an ensemble, shared by its components in the order they are
-    learned, so that together they train no longer than one method would.
+    The training time of one learning, shared by the components it trains one after
+    another, such as the circuits of an ensemble or the phases of a training.
     """
 
     context: TrainingContext
     """
-    The limits of the ensemble's training.
+    The limits of the whole training.
     """
 
     number_of_components: int
@@ -2415,9 +2434,9 @@ class ComponentTrainingTimes:
     The number of components that share the training time.
     """
 
-    started: float = field(default_factory=time.monotonic)
+    started: float = field(default_factory=lambda: time.monotonic())
     """
-    When the ensemble started training, in seconds of :func:`time.monotonic`.
+    When the whole training started, in seconds of :func:`time.monotonic`.
     """
 
     learned_components: int = 0
@@ -2425,10 +2444,22 @@ class ComponentTrainingTimes:
     The number of components that were given their share.
     """
 
+    @property
+    def are_spent(self) -> bool:
+        """
+        :return: Whether a component was learned and no training time is left.
+        """
+        maximum_duration = self.context.convergence.maximum_duration
+        return (
+            self.learned_components > 0
+            and maximum_duration is not None
+            and time.monotonic() - self.started >= maximum_duration.total_seconds()
+        )
+
     def next_context(self) -> TrainingContext:
         """
         :return: The limits of the next component: the training time left, shared
-            equally by the components still to learn, or none if the ensemble has none.
+            equally by the components still to learn, or no limit if there is none.
         """
         maximum_duration = self.context.convergence.maximum_duration
         components_left = self.number_of_components - self.learned_components
@@ -2470,18 +2501,21 @@ class BaggedEnsemble(EnsembleOfLearnedCircuits):
         training_times = ComponentTrainingTimes(
             context=context, number_of_components=self.number_of_components
         )
-        components = [
-            self.learn_component(
-                dataset=dataset,
-                training_rows=seed_sequences.row_selection_seed_sequence.random_number_generator().integers(
-                    number_of_rows, size=number_of_rows
-                ),
-                seed_sequence=seed_sequences.method_seed_sequence,
-                setting=setting,
-                training_times=training_times,
+        components = []
+        for seed_sequences in self.component_seed_sequences():
+            if training_times.are_spent:
+                break
+            components.append(
+                self.learn_component(
+                    dataset=dataset,
+                    training_rows=seed_sequences.row_selection_seed_sequence.random_number_generator().integers(
+                        number_of_rows, size=number_of_rows
+                    ),
+                    seed_sequence=seed_sequences.method_seed_sequence,
+                    setting=setting,
+                    training_times=training_times,
+                )
             )
-            for seed_sequences in self.component_seed_sequences()
-        ]
         return self.placed_mixture(
             components=components,
             log_weights=np.full(len(components), -np.log(len(components))),
@@ -2539,6 +2573,8 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
             circuit=components[0], setting=setting, rows=rows
         ).compute_log_likelihoods(rows=rows)
         for seed_sequences in rest:
+            if training_times.are_spent:
+                break
             component = self.learn_component(
                 dataset=dataset,
                 training_rows=seed_sequences.row_selection_seed_sequence.random_number_generator().choice(

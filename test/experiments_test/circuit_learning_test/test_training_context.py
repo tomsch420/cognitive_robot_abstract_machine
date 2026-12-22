@@ -11,8 +11,10 @@ from datetime import timedelta
 import numpy as np
 import pytest
 from krrood_compute_resources.devices import Device
+from krrood_compute_resources.memory import HostMemory
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
+from experiments.circuit_learning.exceptions import ChunkTooLargeForMemoryError
 from experiments.circuit_learning.methods import (
     ExpectationMaximizationPhase,
     ParameterLearnerBuilder,
@@ -141,6 +143,27 @@ def test_the_rows_of_a_step_are_measured_with_the_learner_that_trains(dataset, c
         )
         == expected_rows
     )
+
+
+# %% memory of an evaluation
+
+
+def test_a_circuit_on_the_host_is_evaluated_within_the_host_memory(
+    dataset, circuit, monkeypatch
+):
+    """
+    A circuit with numpy parameters is evaluated in the free memory of the host, also in
+    a setting that trains on the GPU.
+    """
+    monkeypatch.setattr(HostMemory, HostMemory.free_bytes.__name__, lambda _: 0)
+    context = TrainingContext(convergence=Convergence(), memory_budget_bytes=2**40)
+
+    with pytest.raises(ChunkTooLargeForMemoryError):
+        context.log_likelihood_evaluation(
+            circuit=circuit,
+            setting=ComputationSetting.reference(),
+            rows=dataset.encoded(frame=dataset.train),
+        )
 
 
 # %% training time

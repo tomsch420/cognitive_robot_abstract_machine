@@ -38,6 +38,28 @@ def test_the_peak_host_memory_records_an_allocation():
     assert memory.peak_bytes() > before
 
 
+def test_the_peak_host_memory_records_an_allocation_that_reuses_freed_memory():
+    """
+    Memory the allocator kept from freed arrays is not in use, so an allocation after
+    the peak was reset raises the peak also where it reuses that memory.
+    """
+    number_of_arrays, bytes_per_array = 1000, 2**16
+    # arrays this small are kept by the allocator, up to the last one still in use
+    arrays = [
+        np.ones(bytes_per_array, dtype=np.uint8) for _ in range(number_of_arrays + 1)
+    ]
+    del arrays[:-1]
+    memory = HostMemory()
+    memory.reset_peak()
+    before = memory.in_use_bytes()
+
+    arrays += [
+        np.ones(bytes_per_array, dtype=np.uint8) for _ in range(number_of_arrays)
+    ]
+
+    assert memory.peak_bytes() - before > number_of_arrays * bytes_per_array / 2
+
+
 # %% budgeted memory
 
 

@@ -86,8 +86,7 @@ class JaxExpectationMaximization(
         """
         super().__post_init__()
         for statistics in self.zero_statistics(parameters=self.initial_parameters):
-            [first_leaf, *_] = jax.tree_util.tree_leaves(statistics)
-            if first_leaf is statistics:
+            if jax.tree_util.all_leaves([statistics]):
                 self.register_as_pytree(statistics_type=type(statistics))
 
     @staticmethod
