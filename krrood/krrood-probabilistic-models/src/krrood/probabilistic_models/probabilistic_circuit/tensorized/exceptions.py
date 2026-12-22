@@ -251,29 +251,3 @@ class UnsupportedFloatingPointTypeError(ProbabilisticModelException, TypeError):
 
     def suggest_correction(self) -> str:
         return "Use float32 or float64 arrays."
-
-
-@dataclass(kw_only=True)
-class ChainedPartsNotGroundableError(ProbabilisticModelException):
-    """
-    Raised when the parts of a chained relation are grounded in a circuit type that
-    cannot chain them.
-    """
-
-    circuit_type: type
-    """
-    The type of the circuit the parts are grounded in.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"A {self.circuit_type.__name__} cannot ground the parts of a chained "
-            f"relation."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "Fit the relational circuit with a learning method that gives a "
-            "ProbabilisticCircuit, such as JointProbabilityTree, or without "
-            "chains_ordered_relations."
-        )

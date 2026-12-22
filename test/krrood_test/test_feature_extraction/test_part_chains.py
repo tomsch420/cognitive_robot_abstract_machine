@@ -17,9 +17,6 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.exceptions import (
-    ChainedPartsNotGroundableError,
-)
 
 from ..dataset.chained_parts import Board, Shelf, ShelfMaker
 
@@ -109,18 +106,38 @@ def test_a_grounded_chain_is_a_valid_circuit(chained_circuit):
     assert chained_circuit.ground(query=query).is_valid()
 
 
-# %% circuits that cannot chain
+# %% chains in layered circuits
 
 
-def test_a_layered_circuit_refuses_to_ground_chained_parts(shelves):
-    circuit = RelationalProbabilisticCircuit(
+@pytest.fixture
+def layered_chained_circuit(shelves) -> RelationalProbabilisticCircuit:
+    return RelationalProbabilisticCircuit(
         learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
             default=LayeredLearning(method=JointProbabilityTree())
         ),
         chains_ordered_relations=True,
     ).fit(instances=shelves)
-    query = a(Shelf)(boards=[a(Board)(), a(Board)()])
+
+
+def test_chained_boards_of_a_layered_circuit_repeat_their_neighbours_finish_far_less_often(
+    layered_chained_circuit, independent_share
+):
+    chained_share = share_of_neighbours_of_one_colour(
+        circuit=layered_chained_circuit, number_of_boards=3
+    )
+    assert chained_share < independent_share / 2
+
+
+def test_a_grounded_layered_chain_gives_its_boards_a_distribution(
+    layered_chained_circuit,
+):
+    query = a(Shelf)(boards=[a(Board)(), a(Board)(), a(Board)()])
     query.resolve()
-    with pytest.raises(ChainedPartsNotGroundableError):
-        circuit.ground(query=query)
+    grounded = layered_chained_circuit.ground(query=query)
+    colours = [
+        variable for variable in grounded.variables if variable.name.endswith("colour")
+    ]
+    marginal = grounded.marginal(variables=colours)
+    assert len(colours) == 3
+    assert np.exp(marginal.log_likelihood(events=marginal.sample(amount=50))).min() > 0

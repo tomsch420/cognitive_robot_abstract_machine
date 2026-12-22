@@ -16,6 +16,7 @@ from typing_extensions import Any, Generic, Iterable, Self, TypeVar
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     DenseEdgeValues,
+    VariableIndices,
 )
 from krrood.probabilistic_models.probabilistic_circuit.probabilistic_circuit_representation import (
     NodeType,
@@ -53,6 +54,26 @@ class ConditionedCopies:
     """
     The new name of every kept variable.
     """
+
+    def renamed_variable_indices(
+        self, *, variables: SortedSet[Variable]
+    ) -> VariableIndices:
+        """
+        :param variables: The variables of the circuit the copies are attached to.
+        :return: The index in ``variables`` of the new name of every variable of the
+            copied circuit, ``-1`` for the variables the copies do not keep.
+        """
+        return np.array(
+            [
+                (
+                    variables.index(self.renaming[variable])
+                    if variable in self.variables
+                    else -1
+                )
+                for variable in self.circuit.variables
+            ],
+            dtype=np.int64,
+        )
 
 
 @dataclass(kw_only=True)
