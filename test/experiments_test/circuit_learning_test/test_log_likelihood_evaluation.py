@@ -180,6 +180,7 @@ def test_the_threads_of_a_host_circuit_share_the_free_memory(host_circuit):
         circuit=host_circuit,
         memory=FixedFreeMemory(free=int(2 * bytes_per_row)),
         rows=rows,
+        host_probe_rows=256,
     )
 
     assert 1 <= evaluation.threads * evaluation.chunk_rows <= 3

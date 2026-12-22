@@ -89,6 +89,7 @@ class ChunkedLogLikelihoodEvaluation:
         memory: DeviceMemory,
         rows: HostSampleArray,
         probe_rows: int = 256,
+        host_probe_rows: int = 8,
         host_chunk_rows: int = 512,
     ) -> Self:
         """
@@ -97,6 +98,8 @@ class ChunkedLogLikelihoodEvaluation:
         :param rows: Rows like those that will be evaluated, of which the first are
             evaluated once to measure the memory a chunk needs.
         :param probe_rows: The rows of the chunk the memory is measured on.
+        :param host_probe_rows: The rows of that chunk for a circuit with numpy
+            parameters, few since the memory is allocated and not only estimated.
         :param host_chunk_rows: The most rows of a chunk of a circuit with numpy
             parameters, which one thread per processor core of the process evaluates.
         :return: The evaluation whose chunks fit in the free memory, counting all the
@@ -105,6 +108,8 @@ class ChunkedLogLikelihoodEvaluation:
         :raises ChunkTooLargeForMemoryError: If not even one row fits.
         """
         probe = cls(circuit=circuit, chunk_rows=min(probe_rows, len(rows)))
+        if probe.computes_with_numpy:
+            probe = cls(circuit=circuit, chunk_rows=min(host_probe_rows, len(rows)))
         if probe.chunk_rows == 0:
             return cls(circuit=circuit)
         bytes_per_row = (
