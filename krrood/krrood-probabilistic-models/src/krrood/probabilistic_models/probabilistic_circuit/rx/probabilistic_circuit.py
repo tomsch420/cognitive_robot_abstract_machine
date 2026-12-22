@@ -40,6 +40,8 @@ from krrood.probabilistic_models.distributions.distributions import (
 from krrood.probabilistic_models.distributions.helper import make_dirac
 from krrood.probabilistic_models.exceptions import IntractableError
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
+    ChainedCopies,
+    ConditionedCopies,
     GroundableCircuit,
     ProductsOfCopies,
 )
@@ -1984,6 +1986,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         products: ProductsOfCopies,
         log_weights: DenseEdgeValues | None,
     ):
+        root = self.root
         roots = [
             self._mounted_product(products=products, index=index)
             for index in range(len(products.points))
@@ -1991,6 +1994,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         if log_weights is None:
             for node in nodes:
                 node.add_subcircuit(subcircuit=roots[0])
+            self._remove_states_no_chain_reaches(products=products, root=root)
             return
         for node, node_log_weights in zip(nodes, log_weights):
             sum_unit = SumUnit(probabilistic_circuit=self)
@@ -2001,6 +2005,20 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
                         subcircuit=root, log_weight=float(log_weight)
                     )
             sum_unit.normalize()
+        self._remove_states_no_chain_reaches(products=products, root=root)
+
+    def _remove_states_no_chain_reaches(
+        self, *, products: ProductsOfCopies, root: Unit
+    ) -> None:
+        """
+        Remove the mounted states of chained parts that no chain weighs, since they make
+        the point of their chain impossible.
+
+        :param products: The products just mounted.
+        :param root: The root of the circuit.
+        """
+        if products.chained_copies:
+            self.remove_unreachable_nodes(root=root)
 
     def _mounted_product(
         self, *, products: ProductsOfCopies, index: int
@@ -2033,7 +2051,105 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             root.add_subcircuit(
                 subcircuit=self.mount(other=component.root)[component.root.index]
             )
+        for chain in products.chained_copies:
+            root.add_subcircuit(
+                subcircuit=self._mounted_chain(chain=chain, point=point)
+            )
         return root
+
+    def _mounted_chain(self, *, chain: ChainedCopies, point: PartialPointType) -> Unit:
+        """
+        :param chain: Chained copies of the circuits of consecutive parts.
+        :param point: The point the copies are conditioned on.
+        :return: The root of the chain, mounted into this circuit: a hidden Markov model
+            whose emissions are the components of the root of every link, conditioned
+            on the point.
+        """
+        states = [self._mounted_states(link=link, point=point) for link in chain.links]
+        continuations = [state.unit for state in states[-1]]
+        for position in reversed(range(len(chain.links) - 1)):
+            transition = chain.transition_log_probabilities[position]
+            continuations = [
+                self._product_of_units(
+                    units=[
+                        state.unit,
+                        self._mixture_of_units(
+                            units=continuations,
+                            transition_log_weights=transition[index],
+                            log_likelihoods=[
+                                following.log_likelihood
+                                for following in states[position + 1]
+                            ],
+                        ),
+                    ]
+                )
+                for index, state in enumerate(states[position])
+            ]
+        return self._mixture_of_units(
+            units=continuations,
+            transition_log_weights=chain.starting_log_probabilities,
+            log_likelihoods=[state.log_likelihood for state in states[0]],
+        )
+
+    def _mounted_states(
+        self, *, link: ConditionedCopies, point: PartialPointType
+    ) -> list[MountedState]:
+        """
+        :param link: The copies of the circuit of one part of a chain.
+        :param point: The point the copies are conditioned on.
+        :return: Every component of the root of the circuit, or the circuit itself if
+            its root does not mix, conditioned on the point and mounted into this
+            circuit, with the log-likelihood it gives the point.
+        """
+        result = []
+        for component in link.circuit.root_mixture_components() or [link.circuit]:
+            conditioned = component.restricted_conditional(
+                point=point, variables=link.variables
+            ) or component.restrict_to_variables(variables=link.variables)
+            conditioned.update_variables(new_variables=link.renaming)
+            result.append(
+                MountedState(
+                    unit=self.mount(other=conditioned.root)[conditioned.root.index],
+                    log_likelihood=component.marginal_log_likelihood(point=point),
+                )
+            )
+        return result
+
+    def _product_of_units(self, *, units: list[Unit]) -> ProductUnit:
+        """
+        :param units: Units of this circuit over disjoint variables.
+        :return: A new product of them.
+        """
+        product = ProductUnit(probabilistic_circuit=self)
+        for unit in units:
+            product.add_subcircuit(subcircuit=unit)
+        return product
+
+    def _mixture_of_units(
+        self,
+        *,
+        units: list[Unit],
+        transition_log_weights: np.ndarray,
+        log_likelihoods: list[float],
+    ) -> SumUnit:
+        """
+        :param units: Units of this circuit over the same variables, one per state.
+        :param transition_log_weights: The log-probability of every state.
+        :param log_likelihoods: The log-likelihood every state gives the point of the
+            chain.
+        :return: A new mixture of the units, every state weighed by its probability and
+            its likelihood, or by its probability alone if no state makes the point
+            possible.
+        """
+        log_weights = transition_log_weights + np.array(log_likelihoods)
+        if not np.isfinite(log_weights).any():
+            log_weights = transition_log_weights
+        mixture = SumUnit(probabilistic_circuit=self)
+        for unit, log_weight in zip(units, log_weights, strict=True):
+            if log_weight > -np.inf:
+                mixture.add_subcircuit(subcircuit=unit, log_weight=float(log_weight))
+        mixture.normalize()
+        return mixture
 
     # %% reading the mixtures
 
@@ -3029,3 +3145,23 @@ def leaf(
         return UnivariateDiscreteLeaf(
             distribution=distribution, probabilistic_circuit=probabilistic_circuit
         )
+
+
+# %% states of chained parts
+
+
+@dataclass(kw_only=True)
+class MountedState:
+    """
+    One state of a part of a chain, mounted into the circuit the chain is grounded in.
+    """
+
+    unit: Unit
+    """
+    The root of the component of the state, conditioned on the point of the chain.
+    """
+
+    log_likelihood: float
+    """
+    The log-likelihood the component gives the point of the chain.
+    """
