@@ -24,7 +24,7 @@ from experiments.circuit_learning.exceptions import (
 )
 from experiments.circuit_learning.methods import LearningMethod
 from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
-from experiments.circuit_learning.runner import BenchmarkRunner
+from experiments.circuit_learning.runner import AllocatorVariable, BenchmarkRunner
 from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import RunStatus
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
@@ -159,6 +159,26 @@ def compiler_options_of_share(*, cache: Path, device: Device) -> list[str]:
         share=share
     )
     return environment[CompilerVariable.ACCELERATED_LINEAR_ALGEBRA_OPTIONS].split()
+
+
+def test_a_run_keeps_freed_memory_up_to_the_limit_of_its_share(prepared_cache: Path):
+    """
+    The process of a run maps no allocation of its own and returns no memory below the
+    host memory its share may use.
+    """
+    share = MachineShare(
+        device=Device.CENTRAL_PROCESSOR,
+        processor_cores={0},
+        memory_budget_bytes=2**30,
+        host_memory_limit_bytes=2**30,
+    )
+
+    environment = runner_without_graphics_processor(
+        cache=prepared_cache
+    ).run_environment(share=share)
+
+    assert environment[AllocatorVariable.MEMORY_MAP_THRESHOLD] == str(2**30)
+    assert environment[AllocatorVariable.TRIM_THRESHOLD] == str(2**30)
 
 
 def test_a_run_on_processor_cores_gets_a_jax_device_per_power_of_two_cores(

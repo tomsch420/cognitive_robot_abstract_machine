@@ -96,6 +96,27 @@ class OutputFile(StrEnum):
     CIRCUITS = "circuits"
 
 
+class AllocatorVariable(StrEnum):
+    """
+    The environment variables of how a process allocates the memory of host arrays.
+    """
+
+    MEMORY_MAP_THRESHOLD = "MALLOC_MMAP_THRESHOLD_"
+    """
+    The size in bytes from which glibc maps an allocation of its own from the kernel.
+    """
+
+    TRIM_THRESHOLD = "MALLOC_TRIM_THRESHOLD_"
+    """
+    The free bytes from which glibc returns memory to the kernel.
+    """
+
+    HUGE_PAGES = "NUMPY_MADVISE_HUGEPAGE"
+    """
+    Whether numpy asks the kernel for huge pages, one or zero.
+    """
+
+
 # %% limits
 
 
@@ -513,6 +534,15 @@ class BenchmarkRunner:
             largest power of two of at most its number of cores.
         """
         environment = share.process_environment(environment=dict(os.environ))
+        # evaluating a large circuit in chunks reuses its arrays instead of mapping them
+        # anew, which took most of the time of an evaluation
+        environment[AllocatorVariable.MEMORY_MAP_THRESHOLD] = str(
+            share.host_memory_limit_bytes
+        )
+        environment[AllocatorVariable.TRIM_THRESHOLD] = str(
+            share.host_memory_limit_bytes
+        )
+        environment[AllocatorVariable.HUGE_PAGES] = str(0)
         # autotuning makes compiling a step take minutes on large batches
         options = [CompilerOption.GRAPHICS_PROCESSOR_AUTOTUNE_LEVEL.to_flag(value=0)]
         if share.device is Device.CENTRAL_PROCESSOR:

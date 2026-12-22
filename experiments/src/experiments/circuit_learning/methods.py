@@ -2280,7 +2280,7 @@ class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
 
     number_of_components: int = 10
     """
-    The number of circuits learned.
+    The number of circuits learned, fewer once the training time is spent.
     """
 
     @property
@@ -2434,6 +2434,18 @@ class ComponentTrainingTimes:
     The number of components that were given their share.
     """
 
+    @property
+    def are_spent(self) -> bool:
+        """
+        :return: Whether a component was learned and no training time is left.
+        """
+        maximum_duration = self.context.convergence.maximum_duration
+        return (
+            self.learned_components > 0
+            and maximum_duration is not None
+            and time.monotonic() - self.started >= maximum_duration.total_seconds()
+        )
+
     def next_context(self) -> TrainingContext:
         """
         :return: The limits of the next component: the training time left, shared
@@ -2479,18 +2491,21 @@ class BaggedEnsemble(EnsembleOfLearnedCircuits):
         training_times = ComponentTrainingTimes(
             context=context, number_of_components=self.number_of_components
         )
-        components = [
-            self.learn_component(
-                dataset=dataset,
-                training_rows=seed_sequences.row_selection_seed_sequence.random_number_generator().integers(
-                    number_of_rows, size=number_of_rows
-                ),
-                seed_sequence=seed_sequences.method_seed_sequence,
-                setting=setting,
-                training_times=training_times,
+        components = []
+        for seed_sequences in self.component_seed_sequences():
+            if training_times.are_spent:
+                break
+            components.append(
+                self.learn_component(
+                    dataset=dataset,
+                    training_rows=seed_sequences.row_selection_seed_sequence.random_number_generator().integers(
+                        number_of_rows, size=number_of_rows
+                    ),
+                    seed_sequence=seed_sequences.method_seed_sequence,
+                    setting=setting,
+                    training_times=training_times,
+                )
             )
-            for seed_sequences in self.component_seed_sequences()
-        ]
         return self.placed_mixture(
             components=components,
             log_weights=np.full(len(components), -np.log(len(components))),
@@ -2548,6 +2563,8 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
             circuit=components[0], setting=setting, rows=rows
         ).compute_log_likelihoods(rows=rows)
         for seed_sequences in rest:
+            if training_times.are_spent:
+                break
             component = self.learn_component(
                 dataset=dataset,
                 training_rows=seed_sequences.row_selection_seed_sequence.random_number_generator().choice(
