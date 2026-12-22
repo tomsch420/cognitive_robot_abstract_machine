@@ -6,3 +6,4 @@
 
 ## Next
 - Code review done and applied. Tom decides on threadpoolctl. Watch failures, resume with fixes, analysis, paper
+- 2026-12-22 evening: run resumed from /root/runs/full-2 after merging #104; 34 searches repeated; old database in /root/circuit-learning-results/survey-before-shared-time.
