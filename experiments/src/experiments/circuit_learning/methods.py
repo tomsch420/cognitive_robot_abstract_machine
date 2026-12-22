@@ -24,6 +24,7 @@ from sklearn.mixture import GaussianMixture
 from stepmix.stepmix import StepMix
 from typing_extensions import Any, Generic, Self, TypeVar
 
+from array_api_compat import is_numpy_array
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.jax_memory import JaxDeviceMemory
@@ -327,12 +328,15 @@ class TrainingContext:
         rows: npt.NDArray[np.float64],
     ) -> ChunkedLogLikelihoodEvaluation:
         """
-        :param circuit: The circuit, placed as the setting says.
-        :param setting: The setting it computes in.
+        :param circuit: The circuit, placed as the setting says or on the host.
+        :param setting: The setting of the training.
         :param rows: Encoded rows like those it will evaluate.
         :return: The evaluation of its log-likelihood in chunks that fit in the memory
-            of the setting's device within :attr:`memory_budget_bytes`.
+            of the device it computes on within :attr:`memory_budget_bytes`: the host for
+            a circuit with numpy parameters, else the setting's device.
         """
+        if is_numpy_array(circuit.parameters[0]):
+            setting = ComputationSetting.host()
         return ChunkedLogLikelihoodEvaluation.fitting_in_memory(
             circuit=circuit, memory=self.device_memory(setting=setting), rows=rows
         )

@@ -166,14 +166,16 @@ class ChunkedLogLikelihoodEvaluation:
                 - analysis.alias_size_in_bytes
             )
         if self.computes_with_numpy:
+            # the first evaluation also fills caches that every later chunk reuses
+            self.compute_chunk_log_likelihoods(chunk=chunk)
             tracemalloc.start()
             self.compute_chunk_log_likelihoods(chunk=chunk)
             _, peak_bytes = tracemalloc.get_traced_memory()
             tracemalloc.stop()
             return peak_bytes
         memory = self.peak_tracking_memory()
-        in_use = memory.in_use_bytes()
         memory.reset_peak()
+        in_use = memory.in_use_bytes()
         self.compute_chunk_log_likelihoods(chunk=chunk)
         return memory.peak_bytes() - in_use
 
