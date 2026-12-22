@@ -179,29 +179,50 @@ class Kitchen:
         generator = np.random.default_rng(seed)
         return [
             self.menu(
-                serves_starter=index % 2 == 1,
+                number_of_starters=index % 2,
                 serves_dessert=index % 4 >= 2,
                 generator=generator,
             )
             for index in range(count)
         ]
 
+    def menus_of_starters(
+        self, *, largest_number_of_starters: int, seed: int
+    ) -> list[Menu]:
+        """
+        :param largest_number_of_starters: The most starters a menu serves.
+        :param seed: The seed of the random draws.
+        :return: Three menus of every number of starters up to the largest, each
+            followed by a main course and no dessert.
+        """
+        generator = np.random.default_rng(seed)
+        return [
+            self.menu(
+                number_of_starters=number_of_starters,
+                serves_dessert=False,
+                generator=generator,
+            )
+            for number_of_starters in range(largest_number_of_starters + 1)
+            for _ in range(3)
+        ]
+
     def menu(
         self,
         *,
-        serves_starter: bool,
+        number_of_starters: int,
         serves_dessert: bool,
         generator: np.random.Generator,
     ) -> Menu:
         """
-        :param serves_starter: Whether a starter comes before the main course.
+        :param number_of_starters: How many starters come before the main course.
         :param serves_dessert: Whether a dessert comes after the main course.
         :param generator: Where the random draws come from.
         :return: The menu, its courses in the order they are served.
         """
-        courses: list[Dish] = []
-        if serves_starter:
-            courses.append(Starter(calories=float(generator.uniform(100.0, 200.0))))
+        courses: list[Dish] = [
+            Starter(calories=float(generator.uniform(100.0, 200.0)))
+            for _ in range(number_of_starters)
+        ]
         courses.append(
             MainCourse(
                 calories=float(generator.uniform(500.0, 800.0)),

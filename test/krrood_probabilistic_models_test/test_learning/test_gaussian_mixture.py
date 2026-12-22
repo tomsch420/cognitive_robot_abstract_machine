@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import SimpleEvent
-from krrood.random_events.variable import Continuous
+from krrood.random_events.variable import Continuous, Symbolic
 from sklearn.mixture import GaussianMixture
 
 from krrood.probabilistic_models.distributions.multivariate_gaussian import (
@@ -63,9 +63,19 @@ def two_clusters() -> pd.DataFrame:
 
 def _circuit_columns(circuit, data: pd.DataFrame) -> np.ndarray:
     """
-    :return: The rows of the dataframe, with columns in the circuit's variable order.
+    :return: The rows of the dataframe, with columns in the circuit's variable order and
+        a symbolic value as the position of its element in the domain.
     """
-    return data[[variable.name for variable in circuit.variables]].to_numpy()
+    return np.column_stack(
+        [
+            (
+                data[variable.name].map(variable.domain.element_indices)
+                if isinstance(variable, Symbolic)
+                else data[variable.name]
+            )
+            for variable in circuit.variables
+        ]
+    ).astype(float)
 
 
 @pytest.mark.parametrize("covariance_type", CovarianceType)
@@ -77,7 +87,9 @@ def test_the_circuit_has_the_density_of_the_fitted_mixture(
     type of covariance.
     """
     method = GaussianMixtureModel(
-        GaussianMixture(n_components=2, covariance_type=covariance_type, random_state=0)
+        model=GaussianMixture(
+            n_components=2, covariance_type=covariance_type, random_state=0
+        )
     )
 
     circuit = method.fit(data=two_clusters)
@@ -88,7 +100,7 @@ def test_the_circuit_has_the_density_of_the_fitted_mixture(
 
 
 def test_the_root_weighs_one_component_per_mixture_component(two_clusters):
-    method = GaussianMixtureModel(GaussianMixture(n_components=3, random_state=0))
+    method = GaussianMixtureModel(model=GaussianMixture(n_components=3, random_state=0))
 
     circuit = method.fit(data=two_clusters)
 
@@ -104,7 +116,9 @@ def test_every_component_is_one_multivariate_gaussian_leaf(
     two_clusters, covariance_type
 ):
     circuit = GaussianMixtureModel(
-        GaussianMixture(n_components=2, covariance_type=covariance_type, random_state=0)
+        model=GaussianMixture(
+            n_components=2, covariance_type=covariance_type, random_state=0
+        )
     ).fit(data=two_clusters)
 
     for component in circuit.root.subcircuits:
@@ -113,9 +127,9 @@ def test_every_component_is_one_multivariate_gaussian_leaf(
 
 
 def test_a_single_variable_is_fitted_into_one_dimensional_gaussians(two_clusters):
-    circuit = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0)).fit(
-        data=two_clusters[["y"]]
-    )
+    circuit = GaussianMixtureModel(
+        model=GaussianMixture(n_components=2, random_state=0)
+    ).fit(data=two_clusters[["y"]])
 
     for component in circuit.root.subcircuits:
         assert isinstance(component.distribution, MultivariateGaussianDistribution)
@@ -123,7 +137,7 @@ def test_a_single_variable_is_fitted_into_one_dimensional_gaussians(two_clusters
 
 
 def test_a_single_component_is_simplified_into_its_leaf(two_clusters):
-    circuit = GaussianMixtureModel(GaussianMixture(n_components=1)).fit(
+    circuit = GaussianMixtureModel(model=GaussianMixture(n_components=1)).fit(
         data=two_clusters
     )
 
@@ -131,28 +145,28 @@ def test_a_single_component_is_simplified_into_its_leaf(two_clusters):
 
 
 def test_the_circuit_puts_all_probability_on_the_reals(two_clusters):
-    circuit = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0)).fit(
-        data=two_clusters
-    )
+    circuit = GaussianMixtureModel(
+        model=GaussianMixture(n_components=2, random_state=0)
+    ).fit(data=two_clusters)
 
     assert circuit.probability(
-        circuit.universal_simple_event().as_composite_set()
+        event=circuit.universal_simple_event().as_composite_set()
     ) == pytest.approx(1.0)
 
 
 def test_a_box_is_as_probable_as_the_fraction_of_samples_in_it(two_clusters):
-    circuit = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0)).fit(
-        data=two_clusters
-    )
+    circuit = GaussianMixtureModel(
+        model=GaussianMixture(n_components=2, random_state=0)
+    ).fit(data=two_clusters)
     x, y = circuit.variables
     event = SimpleEvent.from_data(
         {x: closed(-2.0, 2.0), y: closed(-2.0, 2.0)}
     ).as_composite_set()
 
-    samples = circuit.sample(20_000)
+    samples = circuit.sample(amount=20_000)
     inside = np.all((samples >= -2.0) & (samples <= 2.0), axis=1).mean()
 
-    assert circuit.probability(event) == pytest.approx(inside, abs=0.02)
+    assert circuit.probability(event=event) == pytest.approx(inside, abs=0.02)
 
 
 def test_only_the_given_variables_are_fitted(two_clusters):
@@ -162,9 +176,9 @@ def test_only_the_given_variables_are_fitted(two_clusters):
         if annotated_variable.variable.name == "x"
     ]
 
-    circuit = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0)).fit(
-        data=two_clusters, variables=variables
-    )
+    circuit = GaussianMixtureModel(
+        model=GaussianMixture(n_components=2, random_state=0)
+    ).fit(data=two_clusters, variables=variables)
 
     assert [variable.name for variable in circuit.variables] == ["x"]
 
@@ -179,7 +193,9 @@ def test_a_mixture_fitted_outside_is_converted(two_clusters):
     )
     variables = [Continuous(name="y"), Continuous(name="x")]
 
-    circuit = GaussianMixtureModel(mixture).to_probabilistic_circuit(variables)
+    circuit = GaussianMixtureModel(model=mixture).to_probabilistic_circuit(
+        variables=variables
+    )
 
     assert circuit.log_likelihood(
         events=_circuit_columns(circuit, two_clusters)
@@ -187,7 +203,7 @@ def test_a_mixture_fitted_outside_is_converted(two_clusters):
 
 
 def test_each_fit_is_a_circuit_of_its_own(two_clusters):
-    method = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0))
+    method = GaussianMixtureModel(model=GaussianMixture(n_components=2, random_state=0))
 
     first = method.fit(data=two_clusters)
     second = method.fit(data=two_clusters)
@@ -199,7 +215,7 @@ def test_each_fit_is_a_circuit_of_its_own(two_clusters):
 @pytest.mark.parametrize(
     "method",
     [
-        GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0)),
+        GaussianMixtureModel(model=GaussianMixture(n_components=2, random_state=0)),
         StepMixModel(),
     ],
     ids=["scikit-learn", "StepMix"],
@@ -259,7 +275,7 @@ def test_every_component_gets_a_leaf_per_discrete_variable(labelled_clusters):
 
 
 def test_scikit_learn_rejects_discrete_variables(labelled_clusters):
-    method = GaussianMixtureModel(GaussianMixture(n_components=2, random_state=0))
+    method = GaussianMixtureModel(model=GaussianMixture(n_components=2, random_state=0))
 
     with pytest.raises(NonContinuousVariableError):
         method.fit(data=labelled_clusters)
@@ -308,7 +324,7 @@ def test_a_symbolic_variable_is_as_frequent_as_in_the_data(labelled_clusters):
 
     first = SimpleEvent.from_data({cluster: "first"}).as_composite_set()
 
-    assert circuit.probability(first) == pytest.approx(200 / 300, abs=1e-3)
+    assert circuit.probability(event=first) == pytest.approx(200 / 300, abs=1e-3)
 
 
 def test_the_label_follows_its_cluster(labelled_clusters):
@@ -321,8 +337,8 @@ def test_the_label_follows_its_cluster(labelled_clusters):
     ).as_composite_set()
     anywhere = SimpleEvent.from_data(around_second).as_composite_set()
 
-    assert circuit.probability(labelled_second) / circuit.probability(
-        anywhere
+    assert circuit.probability(event=labelled_second) / circuit.probability(
+        event=anywhere
     ) == pytest.approx(1.0, abs=1e-3)
 
 
@@ -340,8 +356,8 @@ def test_stratifying_on_a_symbolic_variable_keeps_each_value_in_one_branch(
         branches_with_value = []
         for branch in circuit.root.subcircuits:
             branch_circuit = type(circuit)()
-            branch_circuit.mount(branch)
-            if branch_circuit.probability(event) > 0:
+            branch_circuit.mount(other=branch)
+            if branch_circuit.probability(event=event) > 0:
                 branches_with_value.append(branch)
         assert len(branches_with_value) == 1
 
@@ -357,12 +373,14 @@ def test_data_without_a_continuous_column_is_a_mixture_of_categoricals(
     ).as_composite_set()
 
     assert {variable.name for variable in circuit.variables} == {"cluster", "count"}
-    assert circuit.probability(first_with_one) == pytest.approx(200 / 300, abs=1e-3)
+    assert circuit.probability(event=first_with_one) == pytest.approx(
+        200 / 300, abs=1e-3
+    )
 
 
 def test_the_weights_sum_to_one(two_clusters):
-    circuit = GaussianMixtureModel(GaussianMixture(n_components=4, random_state=0)).fit(
-        data=two_clusters
-    )
+    circuit = GaussianMixtureModel(
+        model=GaussianMixture(n_components=4, random_state=0)
+    ).fit(data=two_clusters)
 
     assert math.fsum(np.exp(circuit.root.log_weights)) == pytest.approx(1.0)

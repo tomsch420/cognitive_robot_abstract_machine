@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from typing_extensions import Callable, List
 
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
 from krrood.entity_query_language.factories import a, variable
 from krrood.entity_query_language.query.match import Match
 from coraplex.locations.locations import ReachabilityLocation
@@ -612,7 +613,9 @@ def test_a_pick_up_of_a_graspable_tries_each_standing_pose_with_its_closest_gras
 
     pick_ups = list(
         itertools.islice(
-            EntityQueryLanguageGenerativeBackend().evaluate(expression=step),
+            EntityQueryLanguageGenerativeBackend(
+                unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+            ).evaluate(expression=step),
             2 * GraspsByCloseness.number_of_grasps,
         )
     )
@@ -641,7 +644,9 @@ def test_a_pick_up_of_a_graspable_tries_as_many_closest_grasps_as_asked_for(
 
     pick_ups = list(
         itertools.islice(
-            EntityQueryLanguageGenerativeBackend().evaluate(expression=step),
+            EntityQueryLanguageGenerativeBackend(
+                unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+            ).evaluate(expression=step),
             2 * NON_DEFAULT_NUMBER_OF_GRASPS,
         )
     )
@@ -666,7 +671,9 @@ def test_a_pick_up_of_a_graspable_tries_the_grasps_from_each_standing_pose_close
 
     pick_ups = list(
         itertools.islice(
-            EntityQueryLanguageGenerativeBackend().evaluate(expression=step),
+            EntityQueryLanguageGenerativeBackend(
+                unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+            ).evaluate(expression=step),
             2 * GraspsByCloseness.number_of_grasps,
         )
     )
@@ -692,9 +699,9 @@ def test_a_transport_of_a_graspable_picks_it_up_by_the_closest_grasps(
 
     pick_ups = list(
         itertools.islice(
-            EntityQueryLanguageGenerativeBackend().evaluate(
-                expression=transport.pick_up
-            ),
+            EntityQueryLanguageGenerativeBackend(
+                unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+            ).evaluate(expression=transport.pick_up),
             GraspsByCloseness.number_of_grasps,
         )
     )
@@ -721,9 +728,9 @@ def test_a_transport_of_a_graspable_tries_as_many_closest_grasps_as_asked_for(
 
     pick_ups = list(
         itertools.islice(
-            EntityQueryLanguageGenerativeBackend().evaluate(
-                expression=transport.pick_up
-            ),
+            EntityQueryLanguageGenerativeBackend(
+                unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+            ).evaluate(expression=transport.pick_up),
             NON_DEFAULT_NUMBER_OF_GRASPS,
         )
     )
@@ -949,9 +956,9 @@ def test_an_opening_of_a_handle_is_grounded_by_every_grasp_the_handle_offers(
     handle = Handle(root=world.get_body_by_name(name=DRAWER_HANDLE))
 
     openings = list(
-        EntityQueryLanguageGenerativeBackend().evaluate(
-            expression=OpenAction.from_handle(handle=handle, arm=robot.left_arm)
-        )
+        EntityQueryLanguageGenerativeBackend(
+            unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+        ).evaluate(expression=OpenAction.from_handle(handle=handle, arm=robot.left_arm))
     )
 
     assert sorted(
@@ -989,7 +996,11 @@ def test_an_opening_of_a_handle_first_tries_the_grasp_facing_the_robot(
     )
 
     first_opening = next(
-        iter(EntityQueryLanguageGenerativeBackend().evaluate(expression=opening))
+        iter(
+            EntityQueryLanguageGenerativeBackend(
+                unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+            ).evaluate(expression=opening)
+        )
     )
 
     assert _grasp_signature(first_opening.grasp_candidate) == _grasp_signature(
@@ -1012,7 +1023,9 @@ def test_a_move_and_open_tries_the_grasps_from_each_standing_pose_closest_first(
 
     openings = list(
         itertools.islice(
-            EntityQueryLanguageGenerativeBackend().evaluate(expression=step),
+            EntityQueryLanguageGenerativeBackend(
+                unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+            ).evaluate(expression=step),
             2 * GraspsByCloseness.number_of_grasps,
         )
     )

@@ -4,9 +4,9 @@ Tests of finding out by trials what makes a behaviour succeed.
 
 from __future__ import annotations
 
-import itertools
-from collections import Counter
 from pathlib import Path
+
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -18,18 +18,18 @@ from krrood.entity_query_language.factories import (
     average,
     probability_of,
     set_of,
-    underspecified_pattern,
     variable,
 )
 from krrood.entity_query_language.query.match import Match
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
-from krrood.parametrization.model_registries import (
-    RelationalCircuitRegistry,
-    UniformPriorRegistry,
-)
+from krrood.parametrization.model_registries import UniformPriorRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.parametrization.trials.campaigns import TrialCampaign
+from krrood.probabilistic_models.causal_structure.learning import (
+    BestOrderScoreSearchStructureLearner,
+    GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
+)
 from krrood.parametrization.trials.exceptions import (
     InformedFieldMissing,
     NoSuccessfulTrials,
@@ -41,11 +41,14 @@ from krrood.parametrization.trials.parameter_spaces import (
 )
 from krrood.parametrization.trials.records import InformedField
 from krrood.parametrization.trials.structure_campaigns import StructureThenParameters
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+    RelationalProbabilisticCircuit,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+    StructureGrounding,
+)
 from krrood_compute_resources.exceptions import NotEnoughMemoryForWorkers
 from krrood_compute_resources.workers import WorkerPool
-from krrood.probabilistic_models.probabilistic_circuit.relational.structure_mixture import (
-    OpenStructureLimits,
-)
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
 )
@@ -54,9 +57,6 @@ from krrood.probabilistic_models.learning.structure.region_graph.random_region_g
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
-)
-from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
-    RelationalProbabilisticCircuit,
 )
 from ..dataset.throwing_trials import (
     CatchStructureSpace,
@@ -586,11 +586,8 @@ def landing() -> Match[Throw]:
         structure says which features are its causes.
     """
     throw = a(Throw)(
-        parameters=a(ThrowParameters)(
-            angle=..., speed=..., release=a(ReleasePoint)(height=...)
-        ),
-        measurements=a(ThrowMeasurements)(reached_angle=...),
-        succeeded=...,
+        parameters=a(ThrowParameters)(release=a(ReleasePoint)),
+        measurements=a(ThrowMeasurements),
     )
     throw.causes_effect(throw.succeeded == True)  # noqa: E712
     return throw
@@ -602,6 +599,44 @@ def test_only_the_features_joined_to_success_are_its_causes(model_in_the_wind):
     height, which do not change whether a throw lands, are not.
     """
     causes = model_in_the_wind.causal_backend.rank_causes(expression=landing())
+    throw = variable(Throw, domain=[])
+    assert {found.cause_variable.name for found in causes} == {
+        throw.parameters.angle._name_,
+        throw.measurements.reached_angle._name_,
+    }
+
+
+def test_greedy_relaxations_find_the_same_causes_of_landing(throws_in_the_wind):
+    """
+    Learned with greedy relaxations under the trials' tiers, the aimed and the reached
+    angle are the causes of landing.
+    """
+    model = ModelOfThrows(
+        trials=throws_in_the_wind,
+        structure_learner=GreedyRelaxationsOfTheSparsestPermutationStructureLearner(),
+    )
+
+    causes = model.causal_backend.rank_causes(expression=landing())
+
+    throw = variable(Throw, domain=[])
+    assert {found.cause_variable.name for found in causes} == {
+        throw.parameters.angle._name_,
+        throw.measurements.reached_angle._name_,
+    }
+
+
+def test_best_order_score_search_finds_the_same_causes_of_landing(throws_in_the_wind):
+    """
+    Learned with best order score search under the trials' tiers, the aimed and the
+    reached angle are the causes of landing.
+    """
+    model = ModelOfThrows(
+        trials=throws_in_the_wind,
+        structure_learner=BestOrderScoreSearchStructureLearner(),
+    )
+
+    causes = model.causal_backend.rank_causes(expression=landing())
+
     throw = variable(Throw, domain=[])
     assert {found.cause_variable.name for found in causes} == {
         throw.parameters.angle._name_,
@@ -834,7 +869,7 @@ def steps_field_name() -> str:
 
 
 def test_every_kind_of_step_gets_a_template_of_its_own(model_with_steps):
-    template = model_with_steps.circuit.exchangeable_distribution_templates[
+    template = model_with_steps.circuit.collection_distribution_templates[
         steps_field_name()
     ]
     latent_names = {variable.name for variable in template.latent_variables}
@@ -857,23 +892,31 @@ def test_every_kind_of_step_gets_a_template_of_its_own(model_with_steps):
     }
 
 
+def orders_of_steps(circuit: RelationalProbabilisticCircuit) -> set[tuple[type, ...]]:
+    """
+    :return: The order of the kinds of steps of every structure of a throw the circuit
+        gives a probability.
+    """
+    return {
+        tuple(structure.part_classes[steps_field_name()])
+        for structure in StructureGrounding(relational_circuit=circuit)
+        .ground(query=a(ThrowWithSteps)())
+        .most_probable_structures()
+    }
+
+
 def test_the_model_learns_the_order_of_the_steps(model_with_steps):
-    template = model_with_steps.circuit.exchangeable_distribution_templates[
+    template = model_with_steps.circuit.collection_distribution_templates[
         steps_field_name()
     ]
     assert template.relation.is_ordered
-    chain = template.part_class_chain
-    assert chain.transition_probability(
-        predecessor_class=WindUp, successor_class=Release
-    ) == pytest.approx(0.5)
-    assert chain.transition_probability(
-        predecessor_class=Release, successor_class=WindUp
-    ) == pytest.approx(1 / 3)
-    assert chain.first_part_probability(part_class=WindUp) == pytest.approx(1 / 3)
+    assert orders_of_steps(model_with_steps.circuit) == {
+        tuple(type(step) for step in trial.steps) for trial in model_with_steps.trials
+    }
 
 
 def test_the_counts_of_the_steps_are_decided_with_the_parameters(model_with_steps):
-    relation = model_with_steps.circuit.exchangeable_distribution_templates[
+    relation = model_with_steps.circuit.collection_distribution_templates[
         steps_field_name()
     ].relation
     [_, parameter_tier, _, _] = model_with_steps.domain_knowledge().tiers
@@ -882,7 +925,7 @@ def test_the_counts_of_the_steps_are_decided_with_the_parameters(model_with_step
 
 def test_throws_that_wind_up_succeed_more_often(model_with_steps):
     circuit = model_with_steps.circuit.class_probabilistic_circuit
-    relation = model_with_steps.circuit.exchangeable_distribution_templates[
+    relation = model_with_steps.circuit.collection_distribution_templates[
         steps_field_name()
     ].relation
     variable_of_name = {
@@ -896,9 +939,9 @@ def test_throws_that_wind_up_succeed_more_often(model_with_steps):
         return float(
             np.exp(
                 circuit.log_conditional(
-                    {wind_up_count: count, succeeded: True}
+                    point={wind_up_count: count, succeeded: True}
                 ).log_likelihood
-                - circuit.log_conditional({wind_up_count: count}).log_likelihood
+                - circuit.log_conditional(point={wind_up_count: count}).log_likelihood
             )
         )
 
@@ -906,20 +949,13 @@ def test_throws_that_wind_up_succeed_more_often(model_with_steps):
 
 
 def test_the_model_of_the_successes_holds_only_successful_orders(model_with_steps):
-    template = (
-        model_with_steps.circuit_of_successes.exchangeable_distribution_templates[
-            steps_field_name()
-        ]
-    )
     successful_orders = {
         tuple(type(step) for step in trial.steps)
         for trial in model_with_steps.trials
         if trial.succeeded
     }
     assert successful_orders == {(WindUp, Release)}
-    assert template.part_class_chain.log_probability(
-        sequence=[WindUp, Release]
-    ) == pytest.approx(0.0)
+    assert orders_of_steps(model_with_steps.circuit_of_successes) == successful_orders
 
 
 def test_a_model_of_no_successes_has_no_model_of_the_successes(
@@ -1031,44 +1067,9 @@ def test_an_open_list_of_steps_is_no_longer_than_the_steps_of_any_trial(
     explored_throws,
 ):
     circuit = ModelOfThrowsWithSteps(trials=explored_throws).circuit
-    sequences = circuit.exchangeable_distribution_templates[
-        "steps"
-    ].part_classes_left_open(
-        class_circuit=circuit.class_probabilistic_circuit,
-        limits=OpenStructureLimits(),
-    )
-    assert max(len(sequence) for sequence in sequences) == max(
+    assert max(len(order) for order in orders_of_steps(circuit)) == max(
         len(trial.steps) for trial in explored_throws
     )
-
-
-def test_a_statement_of_a_grounded_shape_is_drawn_from_a_copy_of_its_circuit(
-    explored_throws, monkeypatch
-):
-    circuit = ModelOfThrowsWithSteps(trials=explored_throws).circuit
-
-    def statement() -> Match[ThrowWithSteps]:
-        return underspecified_pattern(
-            pattern_type=ThrowWithSteps,
-            stated_values={"steps": [underspecified_pattern(pattern_type=Release)]},
-        )
-
-    grounded_statement = statement()
-    grounded_statement.resolve()
-    grounded = circuit.ground(grounded_statement)
-    names_before = [variable.name for variable in grounded.variables]
-    registry = RelationalCircuitRegistry(
-        relational_probabilistic_circuit=circuit,
-        grounded_circuits={circuit.query_shape(query=grounded_statement): grounded},
-    )
-    monkeypatch.setattr(circuit, "ground", lambda *_: pytest.fail("grounded again"))
-    drawn = list(
-        statement()
-        .limit(n=5)
-        .evaluate(backend=ProbabilisticBackend(model_registry=registry))
-    )
-    assert [len(trial.steps) for trial in drawn] == [1] * 5
-    assert [variable.name for variable in grounded.variables] == names_before
 
 
 def success_rate_of(*, parameters: list[ThrowParametersWithSteps]) -> float:
@@ -1174,48 +1175,32 @@ def random_sum_product_network_model(explored_throws) -> ModelOfThrowsWithSteps:
     return ModelOfThrowsWithSteps(
         trials=explored_throws,
         learning_method=method,
-        part_learning_methods=PartLearningMethods(method),
+        part_learning_methods=PartLearningMethods(default=method),
     )
 
 
-def test_a_relational_circuit_of_random_sum_product_networks_allows_the_counts_of_its_trials_and_their_mixes(
+def test_a_relational_circuit_of_random_sum_product_networks_gives_the_orders_of_its_trials(
     explored_throws, random_sum_product_network_model
 ):
-    circuit = random_sum_product_network_model.circuit
-    template = circuit.exchangeable_distribution_templates[steps_field_name()]
-    counts_of_trials = {
-        tuple(
-            [type(step) for step in trial.steps].count(part_class)
-            for part_class in template.relation.counted_part_classes
-        )
-        for trial in explored_throws
+    orders_of_trials = {
+        tuple(type(step) for step in trial.steps) for trial in explored_throws
     }
-    allowed = template.counts_in_support(
-        class_circuit=circuit.class_probabilistic_circuit
-    )
-    assert counts_of_trials <= allowed
-    assert allowed <= set(itertools.product(*map(set, zip(*counts_of_trials))))
+    orders = orders_of_steps(random_sum_product_network_model.circuit)
+    assert orders_of_trials <= orders
+    assert max(map(len, orders)) == max(map(len, orders_of_trials))
 
 
 def test_random_sum_product_networks_ground_the_variables_joint_probability_trees_ground(
     explored_throws, random_sum_product_network_model
 ):
     def statement() -> Match[ThrowWithSteps]:
-        query = underspecified_pattern(
-            pattern_type=ThrowWithSteps,
-            stated_values={
-                steps_field_name(): [
-                    underspecified_pattern(pattern_type=WindUp),
-                    underspecified_pattern(pattern_type=Release),
-                ]
-            },
-        )
+        query = a(ThrowWithSteps)(steps=[a(WindUp)(), a(Release)()])
         query.resolve()
         return query
 
     def variable_names(circuit: RelationalProbabilisticCircuit) -> list[str]:
         return sorted(
-            variable.name for variable in circuit.ground(statement()).variables
+            variable.name for variable in circuit.ground(query=statement()).variables
         )
 
     assert variable_names(random_sum_product_network_model.circuit) == variable_names(

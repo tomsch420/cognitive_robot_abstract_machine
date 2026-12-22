@@ -4,7 +4,6 @@ User interface (grammar & vocabulary) for entity query language.
 
 from __future__ import annotations
 
-import dataclasses
 import operator
 from dataclasses import dataclass
 from inspect import isclass
@@ -20,7 +19,6 @@ from typing_extensions import (
     TYPE_CHECKING,
     TypeVar,
     deprecated,
-    get_type_hints,
     overload,
 )
 
@@ -68,6 +66,7 @@ from krrood.entity_query_language.operators.conditionals import CaseWhen
 from krrood.entity_query_language.operators.core_logical_operators import (
     chained_logic,
     AND,
+    Implies,
     OR,
 )
 from krrood.entity_query_language.operators.logical_quantifiers import ForAll, Exists
@@ -79,7 +78,6 @@ from krrood.entity_query_language.predicate import (
     symbolic_callable_to_function,
     symbolic_function,
 )
-from krrood.entity_query_language.query.alternative_values import AlternativeValues
 from krrood.entity_query_language.query.match import (
     Match,
 )
@@ -111,37 +109,6 @@ The possible types for conditions.
 """
 
 # %% Query Construction
-
-
-def underspecified_pattern(
-    *, pattern_type: type, stated_values: dict[str, Any] | None = None
-) -> Match:
-    """
-    :param pattern_type: A dataclass.
-    :param stated_values: Values of fields of the dataclass, keyed by the field name.
-    :return: The pattern of the dataclass with every field the stated values do not
-        give left to be drawn, as ``...``, except a field holding a dataclass, which
-        gets that dataclass's own pattern.
-    """
-    hints = get_type_hints(pattern_type)
-    left_open = {
-        pattern_field.name: (
-            underspecified_pattern(pattern_type=hints[pattern_field.name])
-            if dataclasses.is_dataclass(hints[pattern_field.name])
-            else ...
-        )
-        for pattern_field in dataclasses.fields(pattern_type)
-    }
-    return a(pattern_type)(**{**left_open, **(stated_values or {})})
-
-
-def one_of(*values: Any) -> AlternativeValues:
-    """
-    :param values: The values an attribute of a match pattern may take.
-    :return: The statement that the attribute takes exactly one of them, as in
-        ``a(Toolbox)(tools=one_of([a(Hammer)()], [a(Screwdriver)()]))``.
-    """
-    return AlternativeValues(values=values)
 
 
 def entity(selected_variable: T) -> Entity[T]:
@@ -326,6 +293,19 @@ def not_(operand: ConditionType) -> SymbolicExpression:
     if not isinstance(operand, SymbolicExpression):
         operand = Literal(_value_=operand)
     return operand._invert_()
+
+
+def implies(antecedent: ConditionType, consequent: ConditionType) -> Implies:
+    """
+    The condition that *consequent* holds wherever *antecedent* does.
+
+    :param antecedent: The condition that implies the other one.
+    :param consequent: The condition it implies, evaluated only where it holds.
+    :return: The implication.
+    """
+    if not isinstance(antecedent, SymbolicExpression):
+        antecedent = Literal(_value_=antecedent)
+    return Implies.from_operands(antecedent=antecedent, consequent=consequent)
 
 
 def for_all(
@@ -1234,7 +1214,7 @@ def distribution_of(
     """
     Request the distribution a match's conditions describe (see
     :class:`~krrood.parametrization.probabilistic_queries.Distribution`), e.g.
-    ``distribution_of(a(Pick)(arm=0.3, outcome=...))``. It never resolves to rows:
+    ``distribution_of(a(Pick)(arm=0.3))``. It never resolves to rows:
     :class:`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend` answers
     it with the resolved probabilistic model.
 

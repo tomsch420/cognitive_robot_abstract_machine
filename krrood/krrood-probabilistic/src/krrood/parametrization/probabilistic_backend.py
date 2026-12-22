@@ -8,6 +8,9 @@ import copy
 from dataclasses import dataclass, field
 from typing_extensions import Iterable, Iterator, TypeVar
 
+from krrood.class_diagrams.factory_parameter import FactoryParameter
+from krrood.entity_query_language.operators.core_logical_operators import OR
+
 import krrood.random_events.variable
 from krrood.random_events.product_algebra import Event
 
@@ -48,13 +51,23 @@ from krrood.parametrization.exceptions import (
     DoRequiresCausalCircuitModel,
     MultipleEffectVariablesNotSupported,
 )
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.parametrization.model_registries import (
     ModelRegistry,
     FullyFactorizedRegistry,
+    StructureRegistry,
 )
 from krrood.parametrization.parameterizer import (
+    FeatureValuesOfObjects,
+    RandomVariableGeneration,
     UnderspecifiedParameters,
     SelectedAttributesParameters,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+    DrawnStructure,
+    StructureDistribution,
 )
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 from krrood.probabilistic_models.causal_structure.graph import (
@@ -79,7 +92,7 @@ T = TypeVar("T")
 
 
 @dataclass(kw_only=True)
-class ProbabilisticBackend(GenerativeBackend):
+class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     """
     A backend that samples instances from a tractable probabilistic model.
 
@@ -132,7 +145,146 @@ class ProbabilisticBackend(GenerativeBackend):
         if bare_average is not None:
             yield self._resolve_average(average=bare_average)
             return
+        feature_values_of_objects = {}
+        if isinstance(expression, (Match, OR)):
+            self.state_fields_to_generate(expression=expression)
+        structures = self.structure_distribution(expression=expression)
+        if structures is not None:
+            yield from self._evaluate_drawn_structures(
+                expression=expression,
+                structures=structures,
+                feature_values_of_objects=feature_values_of_objects,
+            )
+            return
+        if isinstance(expression, Match) and isinstance(
+            self.model_registry, StructureRegistry
+        ):
+            with_part_structures = self.model_registry.draw_structures_of_parts(
+                statement=expression, field_generation=self
+            )
+            if with_part_structures is not expression:
+                yield from self._draw_instances_of_structure(
+                    structure=DrawnStructure(
+                        query=expression,
+                        number_of_draws=expression._limit_ or self.number_of_samples,
+                    ),
+                    with_part_structures=with_part_structures,
+                    feature_values_of_objects=feature_values_of_objects,
+                )
+                return
         yield from super().evaluate(expression=expression)
+
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        Unlike :meth:`RandomVariableGeneration.can_generate`, a relation can be
+        generated as well when :attr:`model_registry` gives the structures of relations,
+        unless the :class:`FeatureDefinition` of its owner excludes it from learning.
+        """
+        if (
+            unstated_field.holds_collection
+            and isinstance(self.model_registry, StructureRegistry)
+            and unstated_field.name
+            not in FeatureDefinition.field_names_excluded_of(
+                described_class=unstated_field.owner_type
+            )
+        ):
+            return True
+        return super().can_generate(unstated_field=unstated_field)
+
+    def leaves_class_open(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        Unlike :meth:`RandomVariableGeneration.leaves_class_open`, a field of a
+        dataclass that :meth:`declares_itself_abstract` is left open when
+        :attr:`model_registry` gives the structures of relations.
+        """
+        return isinstance(
+            self.model_registry, StructureRegistry
+        ) and self.declares_itself_abstract(unstated_field=unstated_field)
+
+    def structure_distribution(
+        self, *, expression: Evaluable
+    ) -> StructureDistribution | None:
+        """
+        :param expression: The expression being evaluated.
+        :return: The distribution over the structures the expression leaves open, if
+            the model registry gives structures; ``None`` otherwise.
+        """
+        if not isinstance(self.model_registry, StructureRegistry) or not isinstance(
+            expression, (Match, OR)
+        ):
+            return None
+        return self.model_registry.structure_distribution(statement=expression)
+
+    def _evaluate_drawn_structures(
+        self,
+        *,
+        expression: Match[T] | OR,
+        structures: StructureDistribution,
+        feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects],
+    ) -> Iterable[T]:
+        """
+        Draw the structure of every instance first, then the instances of each drawn
+        structure from the model of its statement.
+
+        :param expression: A statement that leaves its structure open, or alternatives
+            of statements.
+        :param structures: The distribution over the structures the expression allows.
+        :param feature_values_of_objects: The features of candidate objects, shared by
+            every instance drawn from one unchanged world.
+        :return: The instances.
+        """
+        number_of_samples = (
+            expression._limit_ if isinstance(expression, Match) else None
+        ) or self.number_of_samples
+        for structure in structures.sample_structures(
+            number_of_samples=number_of_samples
+        ):
+            yield from self._draw_instances_of_structure(
+                structure=structure,
+                with_part_structures=self.model_registry.draw_structures_of_parts(
+                    statement=structure.query, field_generation=self
+                ),
+                feature_values_of_objects=feature_values_of_objects,
+            )
+
+    def _draw_instances_of_structure(
+        self,
+        *,
+        structure: DrawnStructure,
+        with_part_structures: Match,
+        feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects],
+    ) -> Iterable[T]:
+        """
+        :param structure: A drawn structure.
+        :param with_part_structures: The query of the structure with the structures of
+            its parts drawn once.
+        :param feature_values_of_objects: The features of candidate objects, shared by
+            every instance drawn from one unchanged world.
+        :return: As many instances of it as it was drawn, each with its own drawn
+            structures of the parts that leave relations of their own open.
+        """
+        if with_part_structures is structure.query:
+            yield from self.draw_instances(
+                expression=structure.query.limit(n=structure.number_of_draws),
+                parameter_condition=structure.parameter_condition,
+                feature_values_of_objects=feature_values_of_objects,
+            )
+            return
+        statements = [
+            with_part_structures,
+            *(
+                self.model_registry.draw_structures_of_parts(
+                    statement=structure.query, field_generation=self
+                )
+                for _ in range(structure.number_of_draws - 1)
+            ),
+        ]
+        for statement in statements:
+            yield from self.draw_instances(
+                expression=statement.limit(n=1),
+                parameter_condition=structure.parameter_condition,
+                feature_values_of_objects=feature_values_of_objects,
+            )
 
     @staticmethod
     def _bare_average_selection(*, expression: Evaluable) -> Average | None:
@@ -182,31 +334,73 @@ class ProbabilisticBackend(GenerativeBackend):
         parameters = SelectedAttributesParameters(attributes=(attribute,))
         model = self.model_registry.get_model(parameters=parameters)
         [random_event_variable] = parameters.variables.values()
-        return model.expectation((random_event_variable,))[random_event_variable]
+        return model.expectation(variables=(random_event_variable,))[
+            random_event_variable
+        ]
 
     def _evaluate(self, *, expression: Match[T]) -> Iterable[T]:
+        yield from self.draw_instances(expression=expression)
+
+    def draw_instances(
+        self,
+        *,
+        expression: Match[T],
+        parameter_condition: Event | None = None,
+        feature_values_of_objects: (
+            dict[tuple[int, ...], FeatureValuesOfObjects] | None
+        ) = None,
+    ) -> Iterable[T]:
+        """
+        :param expression: The match whose instances to draw.
+        :param parameter_condition: A condition on the parameters the match does not
+            state itself, which the instances satisfy too.
+        :param feature_values_of_objects: The features of candidate objects computed
+            for earlier instances of the same unchanged world; ``None`` for none.
+        :return: The instances drawn from the model the match resolves to.
+        """
         # Reject instances contradicting a value the model does not cover.
         instances = (
             expression._construct_instance_from_bindings_(bindings=row.bindings)
-            for row in self.sample_bindings(expression=expression)
+            for row in self.sample_bindings(
+                expression=expression,
+                parameter_condition=parameter_condition,
+                feature_values_of_objects=feature_values_of_objects,
+            )
         )
         yield from expression._select_satisfying_(
             instances=instances
         )._evaluate_natively_()
 
     def sample_bindings(
-        self, *, expression: Match[T]
+        self,
+        *,
+        expression: Match[T],
+        parameter_condition: Event | None = None,
+        feature_values_of_objects: (
+            dict[tuple[int, ...], FeatureValuesOfObjects] | None
+        ) = None,
     ) -> Iterator[ProbabilisticOperationResult]:
         """
         Sample values for the variables of a match's pattern from the model the match
         resolves to.
 
         :param expression: The match whose pattern variables to sample.
+        :param parameter_condition: A condition on the parameters the match does not
+            state itself, which the samples satisfy too.
+        :param feature_values_of_objects: The features of candidate objects computed for
+            earlier samples of the same unchanged world; ``None`` for none.
         :return: The bindings of the pattern variables, one row per sample, each with
             its log-likelihood under the model, most likely first.
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression,
+            field_generation=self,
+            parameter_condition=parameter_condition,
+            feature_values_of_objects=(
+                {} if feature_values_of_objects is None else feature_values_of_objects
+            ),
+        )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
@@ -214,7 +408,7 @@ class ProbabilisticBackend(GenerativeBackend):
             expression._get_expression_()._limit_ or self.number_of_samples
         )
 
-        samples = model.sample(number_of_samples)
+        samples = model.sample(amount=number_of_samples)
         log_likelihoods = model.log_likelihood(events=samples)
         most_likely_first = log_likelihoods.argsort()[::-1]
         for bindings, log_likelihood in zip(
@@ -224,7 +418,7 @@ class ProbabilisticBackend(GenerativeBackend):
             log_likelihoods[most_likely_first],
         ):
             yield ProbabilisticOperationResult(
-                role_taker=OperationResult(bindings=bindings),
+                associated_object=OperationResult(bindings=bindings),
                 log_likelihood=float(log_likelihood),
             )
 
@@ -243,7 +437,9 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises ValueOutsideVariableDomain: If a value the bindings give is outside the
             domain of a variable of the model.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression, field_generation=self
+        )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
@@ -253,7 +449,7 @@ class ProbabilisticBackend(GenerativeBackend):
             )
         )
         return ProbabilisticOperationResult(
-            role_taker=OperationResult(bindings=bindings),
+            associated_object=OperationResult(bindings=bindings),
             log_likelihood=float(log_likelihood),
         )
 
@@ -409,7 +605,7 @@ class ProbabilisticBackend(GenerativeBackend):
         return [
             variable
             for name, variable in parameters.variables.items()
-            if (reference := graph.reference_of(name)) is not None
+            if (reference := graph.reference_of(variable_name=name)) is not None
             and reference.node in ancestors
             and reference.part_index in (None, effect.part_index)
         ]
@@ -482,16 +678,19 @@ class ProbabilisticBackend(GenerativeBackend):
         )
         identification = (
             self.declared_adjustment_policy.identify(
-                selector,
-                cause.node,
-                effect.node,
-                declared,
-                set(eligible),
-                structure.training_rows,
+                selector=selector,
+                cause=cause.node,
+                effect=effect.node,
+                declared=declared,
+                eligible=set(eligible),
+                training_rows=structure.training_rows,
             )
             if declared.nodes
             else selector.identify(
-                cause.node, effect.node, set(eligible), structure.training_rows
+                cause=cause.node,
+                effect=effect.node,
+                eligible=set(eligible),
+                training_rows=structure.training_rows,
             )
         )
         return AdjustmentCandidates(
@@ -527,7 +726,9 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises EffectNotIdentified: If the structure leaves the effect of a cause
             unidentified, with no candidate sets.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression, field_generation=self
+        )
         structure = self.causal_structures.get(parameters.queried_class)
         if structure is None:
             raise NoLearnedCausalStructure(
@@ -594,7 +795,9 @@ class ProbabilisticBackend(GenerativeBackend):
         includes_no_effect = candidates.identification.includes_no_effect
         interventional_circuits = [
             model.backdoor_adjustment(
-                candidates.cause_variable, effect_variable, adjustment.variables
+                cause_variable=candidates.cause_variable,
+                effect_variable=effect_variable,
+                adjustment_variables=adjustment.variables,
             )
             for adjustment in candidates.adjustments
         ]
@@ -603,7 +806,7 @@ class ProbabilisticBackend(GenerativeBackend):
         )
         regions = []
         for region in model._extract_disjoint_regions_for_variable(
-            candidates.cause_variable
+            variable=candidates.cause_variable
         ):
             probabilities = [
                 cls._probability_within(
@@ -639,13 +842,15 @@ class ProbabilisticBackend(GenerativeBackend):
         """
         if region is not None:
             circuit = circuit.truncated(
-                region.fill_missing_variables_pure(variables=circuit.variables)
+                event=region.fill_missing_variables_pure(variables=circuit.variables)
             ).distribution
             if circuit is None:
                 return 0.0
         return float(
             circuit.probability(
-                effect_event.fill_missing_variables_pure(variables=circuit.variables)
+                event=effect_event.fill_missing_variables_pure(
+                    variables=circuit.variables
+                )
             )
         )
 
@@ -664,7 +869,9 @@ class ProbabilisticBackend(GenerativeBackend):
         :return: Per node a cause may adjust for, what it stands for: the variables the
             query names, of no part or of that part, and every aggregation statistic.
         """
-        named = (graph.reference_of(name) for name in parameters.variables)
+        named = (
+            graph.reference_of(variable_name=name) for name in parameters.variables
+        )
         eligible = {
             reference.node: reference
             for reference in named
@@ -685,7 +892,7 @@ class ProbabilisticBackend(GenerativeBackend):
         :return: The node it stands for.
         :raises VariableNotInCausalGraph: If the graph has no node for it.
         """
-        reference = graph.reference_of(variable.name)
+        reference = graph.reference_of(variable_name=variable.name)
         if reference is None:
             raise VariableNotInCausalGraph(variable=variable)
         return reference
@@ -806,7 +1013,9 @@ class ProbabilisticBackend(GenerativeBackend):
             :class:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
         :return: Every scoreable candidate, ranked highest-scoring first.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression, field_generation=self
+        )
         if (
             not parameters.search_cause_variables
             and parameters.queried_class in self.causal_structures
@@ -857,25 +1066,31 @@ class ProbabilisticBackend(GenerativeBackend):
             probability, or the effect has zero probability within that region.
         """
         interventional = model.backdoor_adjustment(
-            cause_variable, effect_variable, list(adjustment_variables)
+            cause_variable=cause_variable,
+            effect_variable=effect_variable,
+            adjustment_variables=list(adjustment_variables),
         )
 
         # `.truncated()` mutates the event it is given, so each call needs a fresh copy.
         if effect_truncation_event:
             effect_truncated = interventional.truncated(
-                copy.deepcopy(effect_truncation_event)
+                event=copy.deepcopy(effect_truncation_event)
             ).distribution
         else:
             effect_truncated = interventional
         if effect_truncated is None:
             return None
 
-        best_region = model._best_disjoint_region(cause_variable, effect_truncated)
+        best_region = model._best_disjoint_region(
+            variable=cause_variable, interventional_circuit=effect_truncated
+        )
         if best_region is None:
             return None
 
         region = interventional.truncated(
-            best_region.fill_missing_variables_pure(variables=interventional.variables)
+            event=best_region.fill_missing_variables_pure(
+                variables=interventional.variables
+            )
         )
         if region.distribution is None or region.probability <= 0.0:
             return None
@@ -887,7 +1102,9 @@ class ProbabilisticBackend(GenerativeBackend):
                 narrowed_circuit=region.distribution,
             )
 
-        narrowed = region.distribution.truncated(copy.deepcopy(effect_truncation_event))
+        narrowed = region.distribution.truncated(
+            event=copy.deepcopy(effect_truncation_event)
+        )
         if narrowed.distribution is None or narrowed.probability <= 0.0:
             return None
         return ScoredIntervention(

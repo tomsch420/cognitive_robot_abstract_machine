@@ -53,7 +53,7 @@ def _branch_circuit(branch: SumUnit) -> ProbabilisticCircuit:
     :return: A circuit of its own holding a copy of the branch.
     """
     circuit = ProbabilisticCircuit()
-    circuit.mount(branch)
+    circuit.mount(other=branch)
     return circuit
 
 
@@ -128,7 +128,7 @@ def test_stratified_learning_keeps_each_value_under_exactly_one_branch(two_group
         branches_with_value = [
             branch
             for branch in circuit.root.subcircuits
-            if _branch_circuit(branch).probability(event) > 0
+            if _branch_circuit(branch).probability(event=event) > 0
         ]
         assert len(branches_with_value) == 1
 
