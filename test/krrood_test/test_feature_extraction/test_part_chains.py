@@ -10,7 +10,13 @@ import pytest
 
 from krrood.entity_query_language.factories import a
 from krrood.probabilistic_models.learning.learning_method import LayeredLearning
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.learning.structure.region_graph.random_region_graph_learning import (
+    RandomRegionGraphLearning,
+)
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
 )
@@ -141,3 +147,38 @@ def test_a_grounded_layered_chain_gives_its_boards_a_distribution(
     marginal = grounded.marginal(variables=colours)
     assert len(colours) == 3
     assert np.exp(marginal.log_likelihood(events=marginal.sample(amount=50))).min() > 0
+
+
+# %% chains of RAT-SPNs
+
+
+def random_sum_product_network_circuit(
+    *, chains_ordered_relations: bool
+) -> RelationalProbabilisticCircuit:
+    """
+    :return: A relational circuit whose class and part circuits are RAT-SPNs.
+    """
+    method = RandomRegionGraphLearning(convergence=Convergence(maximum_epochs=30))
+    return RelationalProbabilisticCircuit(
+        learning_method=method,
+        part_learning_methods=PartLearningMethods(default=method),
+        chains_ordered_relations=chains_ordered_relations,
+    )
+
+
+def test_chained_boards_of_random_sum_product_networks_repeat_their_neighbours_finish_far_less_often(
+    shelves,
+):
+    independent_share = share_of_neighbours_of_one_colour(
+        circuit=random_sum_product_network_circuit(chains_ordered_relations=False).fit(
+            instances=shelves
+        ),
+        number_of_boards=3,
+    )
+    chained_share = share_of_neighbours_of_one_colour(
+        circuit=random_sum_product_network_circuit(chains_ordered_relations=True).fit(
+            instances=shelves
+        ),
+        number_of_boards=3,
+    )
+    assert chained_share < independent_share / 2
