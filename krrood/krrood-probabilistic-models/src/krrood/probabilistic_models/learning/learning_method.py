@@ -114,12 +114,22 @@ class LayeredLearning(LearningMethod):
     What the circuit is fitted with.
     """
 
+    folds_layers: bool = False
+    """
+    Whether the layers of one type at one height become one layer each, see :meth:`~krro
+    od.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circu
+    it.LayeredProbabilisticCircuit.folded`.
+    """
+
     def fit(
         self,
         *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> LayeredProbabilisticCircuit:
-        return RustworkxCircuitToLayeredCircuitConverter.convert(
+        circuit = RustworkxCircuitToLayeredCircuitConverter.convert(
             data=self.method.fit(data=data, variables=variables)
         )
+        if not self.folds_layers:
+            return circuit
+        return circuit.folded()

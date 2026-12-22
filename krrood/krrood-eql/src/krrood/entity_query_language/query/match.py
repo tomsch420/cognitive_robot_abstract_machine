@@ -50,6 +50,7 @@ from krrood.entity_query_language.core.mapped_variable import (
 from krrood.entity_query_language.core.variable import Literal, DomainType, Variable
 from krrood.entity_query_language.evaluable import Evaluable
 from krrood.entity_query_language.exceptions import (
+    PatternWithConditionsCopied,
     CalledMatchAfterResolution,
     CalledMatchMultipleTimes,
     MatchTypeCannotBeDetermined,
@@ -181,6 +182,13 @@ class Match(
     makes it a search over those existing instances.
     """
 
+    _value_conversion_: Callable[[Any], T] | None = field(default=None, kw_only=True)
+    """
+    What turns the object the factory builds into the value the pattern stands for, such
+    as a stored form of an object into the object; ``None`` when the built object is
+    that value.
+    """
+
     def __post_init__(self):
         """
         Take the matched type from :attr:`_factory_` when none was declared, and create
@@ -252,6 +260,50 @@ class Match(
         if misplaced_ellipsis is not None:
             raise MisplacedEllipsis(match=self, field_name=misplaced_ellipsis)
         return self
+
+    def _pattern_copy_(
+        self,
+        *,
+        replaced_values: dict[str, Any],
+        satisfied_conditions: tuple[ConditionType, ...] = (),
+    ) -> Match[T]:
+        """
+        :param replaced_values: Values that replace those the pattern states, keyed by
+            the field name.
+        :param satisfied_conditions: Conditions of this match that the pattern of the
+            copy satisfies, so that the copy does without them.
+        :return: An unresolved match of the same class, pattern and treatment of
+            unstated fields, every pattern nested in it copied the same way, with the
+            replaced values.
+        :raises PatternWithConditionsCopied: If the match or a pattern nested in it has
+            other conditions of its own, which a copy of its pattern loses.
+        """
+        if any(
+            all(condition is not satisfied for satisfied in satisfied_conditions)
+            for condition in self._where_conditions_
+        ):
+            raise PatternWithConditionsCopied(match=self)
+        copied_values = {
+            name: self._copied_value_(value=value)
+            for name, value in self._kwargs_.items()
+        }
+        copy = Match(_factory_=self._factory_, _declared_type_=self._declared_type_)
+        copy._unstated_field_treatment_ = self._unstated_field_treatment_
+        copy._generated_field_names_ = set(self._generated_field_names_)
+        copy._fields_asked_for_ = set(self._fields_asked_for_)
+        return copy._state_pattern_(kwargs={**copied_values, **replaced_values})
+
+    @staticmethod
+    def _copied_value_(*, value: Any) -> Any:
+        """
+        :param value: A value a pattern states for a field.
+        :return: The value, a pattern in it copied with :meth:`_pattern_copy_`.
+        """
+        if isinstance(value, Match):
+            return value._pattern_copy_(replaced_values={})
+        if isinstance(value, (list, tuple, set, frozenset)):
+            return type(value)(Match._copied_value_(value=element) for element in value)
+        return value
 
     def _state_pattern_(self, *, kwargs: dict[str, Any]) -> Self:
         """
@@ -516,7 +568,7 @@ class Match(
 
         if not self._resolved_:
             self.resolve()
-        entity_ = MatchedEntity(_selected_variables_=(self._variable_,))
+        entity_ = MatchedEntity(_selected_variables_=(self._variable_,), _match_=self)
         if self._conditions_:
             entity_ = entity_.where(*self._conditions_)
         entity_._quantify_(quantifier_type=self._quantifier_type_)
@@ -696,7 +748,7 @@ class Match(
             states no value of its own.
         """
         self.resolve()
-        return self._factory_(
+        built = self._factory_(
             **{
                 keyword: self._construct_argument_from_bindings_(
                     keyword=keyword, bindings=bindings
@@ -704,6 +756,9 @@ class Match(
                 for keyword in self._factory_keyword_arguments_
             }
         )
+        if self._value_conversion_ is None:
+            return built
+        return self._value_conversion_(built)
 
     def _construct_argument_from_bindings_(
         self, *, keyword: str, bindings: Bindings
