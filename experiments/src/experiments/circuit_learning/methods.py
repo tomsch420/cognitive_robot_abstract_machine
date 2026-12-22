@@ -119,6 +119,10 @@ from krrood.probabilistic_models.learning.structure.strudel.strudel import Strud
 from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.learn_probabilistic_sentential_decision_diagram import (
     LearnProbabilisticSententialDecisionDiagram,
 )
+from krrood.probabilistic_models.learning.structure.bayesian_sum_product_network.bayesian_sum_product_network import (
+    BayesianSumProductNetwork,
+    SamplingSchedule,
+)
 from krrood.probabilistic_models.learning.structure.cutset_network.cutset_network import (
     CutsetNetworkLearning,
     MixtureOfCutsetNetworks,
@@ -196,6 +200,7 @@ class LearningMethod(StrEnum):
     LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
     SOFT_LEARN_SUM_PRODUCT_NETWORK = "SoftLearn"
     MIXED_SUM_PRODUCT_NETWORK = "MSPN"
+    BAYESIAN_SUM_PRODUCT_NETWORK = "Bayesian SPN"
     PRUNING_AND_GROWING = "pruning and growing"
     REGULARIZED_HIDDEN_CHOW_LIU_TREE = "regularized hidden Chow-Liu tree"
     RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT = (
@@ -1235,7 +1240,7 @@ class SumProductNetworkByValidation(BenchmarkMethod, ABC):
     @abstractmethod
     def candidates(
         self, *, dataset: BenchmarkDataset
-    ) -> list[SumProductNetworkLearning]:
+    ) -> list[SumProductNetworkLearning | BayesianSumProductNetwork]:
         """
         :param dataset: The dataset.
         :return: One learner per point of the grid.
@@ -1387,6 +1392,48 @@ class MixedSumProductNetworkByValidation(SumProductNetworkByValidation):
             ),
             clustering=RandomFeatureKMeans(row_sample=self.row_sample),
             minimum_rows=self.minimum_rows,
+            seed_sequence=self.structure_seed_sequence,
+        )
+        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+
+
+@dataclass(kw_only=True)
+class BayesianSumProductNetworkByValidation(SumProductNetworkByValidation):
+    """
+    Bayesian sum-product networks of :cite:`trapp2019bayesian` with the depth of the
+    tree of regions chosen from a grid.
+    """
+
+    depths: tuple[int, ...] = (1, 2)
+    """
+    The numbers of partitions between the root and an input region the grid search
+    tries.
+    """
+
+    schedule: SamplingSchedule = field(
+        default_factory=lambda: SamplingSchedule(maximum_duration=timedelta(minutes=10))
+    )
+    """
+    The sweeps of the sampler of every depth and the states it keeps.
+    """
+
+    row_sample: RowSample = field(default_factory=lambda: RowSample(most_rows=50000))
+    """
+    The rows the posterior is conditioned on.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.BAYESIAN_SUM_PRODUCT_NETWORK
+
+    def candidates(
+        self, *, dataset: BenchmarkDataset
+    ) -> list[BayesianSumProductNetwork]:
+        learners = a(BayesianSumProductNetwork)(
+            variables=dataset.variables,
+            depth=variable_from(self.depths),
+            schedule=self.schedule,
+            row_sample=self.row_sample,
             seed_sequence=self.structure_seed_sequence,
         )
         return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
@@ -2203,6 +2250,7 @@ class BenchmarkMethods:
             LearnSumProductNetworkByValidation(),
             SoftLearnSumProductNetworkByValidation(),
             MixedSumProductNetworkByValidation(),
+            BayesianSumProductNetworkByValidation(),
             PruningAndGrowingFromHiddenChowLiuTree(),
             RegularizedHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
