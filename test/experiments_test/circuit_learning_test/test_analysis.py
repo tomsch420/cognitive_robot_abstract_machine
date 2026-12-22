@@ -194,6 +194,28 @@ def test_only_the_chosen_configuration_and_its_seeds_are_averaged(results):
     assert sorted(training.test_log_likelihoods) == [-8.0, -6.0]
 
 
+def test_a_run_measured_again_counts_once(results):
+    """
+    A run that an interrupted benchmark measured but did not record is measured again
+    after the restart, and adds neither a seed nor a dataset with exact queries.
+    """
+    repeated = SurveyResults(
+        trainings=results.trainings * 2, exact_queries=results.exact_queries * 2
+    )
+
+    assert {
+        case: len(training.results)
+        for case, training in repeated.repeated_trainings.items()
+    } == {
+        case: len(training.results)
+        for case, training in results.repeated_trainings.items()
+    }
+    assert (
+        SurveyTables(results=repeated).capabilities().cells
+        == SurveyTables(results=results).capabilities().cells
+    )
+
+
 def test_a_method_without_support_for_some_rows_ranks_last(results):
     """
     A likelihood of zero for some test rows counts more than a high mean of the others.

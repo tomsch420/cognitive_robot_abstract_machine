@@ -209,11 +209,11 @@ class SurveyResults:
     def repeated_trainings(self) -> dict[TrainingCase, RepeatedTraining]:
         """
         :return: The trainings of the chosen configuration of every case, in the setting
-            of the search.
+            of the search, of a run that was measured again only the last one.
         """
         repeated: dict[TrainingCase, RepeatedTraining] = {}
-        for training in self.trainings:
-            run = training.run
+        last_trainings = {training.run: training for training in self.trainings}
+        for run, training in last_trainings.items():
             chosen = self.chosen_searches.get(
                 TrainingCase(dataset=run.dataset, method=run.method)
             )
@@ -509,11 +509,12 @@ class SurveyTables:
         """
         cells = []
         for label, method in zip(self.method_labels(), self.results.methods):
-            measured = [
-                result.exact_queries
+            # a dataset whose queries were measured again counts once
+            measured = {
+                result.configuration.dataset: result.exact_queries
                 for result in self.results.exact_queries
                 if result.configuration.learning_method is method
-            ]
+            }.values()
             cells.append(
                 [
                     label,
