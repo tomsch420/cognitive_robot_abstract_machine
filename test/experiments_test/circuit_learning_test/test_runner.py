@@ -22,7 +22,7 @@ from experiments.circuit_learning.exceptions import (
     NoShareForRunError,
     SearchExtendedError,
 )
-from experiments.circuit_learning.methods import LearningMethod
+from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
 from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
 from experiments.circuit_learning.runner import AllocatorVariable, BenchmarkRunner
 from experiments.circuit_learning.settings import ComputationSetting
@@ -68,12 +68,21 @@ def test_runs_without_graphics_processor_stay_on_processor_cores(
     prepared_cache: Path,
 ):
     """
-    Without a share of the GPU, every method trains in a setting on the processor cores.
+    Without a share of the GPU, every method that supports the dataset trains in a
+    setting on the processor cores.
     """
-    runs = runner_without_graphics_processor(cache=prepared_cache).runs()
-    assert {run.method for run in runs if run.kind is RunKind.TRAINING} == set(
-        LearningMethod
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    dataset = PreparedDatasets(cache_directory=prepared_cache).load(
+        name=DatasetName.NLTCS
     )
+
+    runs = runner.runs()
+
+    assert {run.method for run in runs if run.kind is RunKind.TRAINING} == {
+        method.name
+        for method in BenchmarkMethods().methods
+        if method.supports(dataset=dataset)
+    }
     assert not any(run.setting.uses_graphics_processor for run in runs)
 
 
