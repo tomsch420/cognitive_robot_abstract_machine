@@ -5,6 +5,7 @@ Tests of the chunked log-likelihood evaluation of the circuit learning benchmark
 from __future__ import annotations
 
 # %% imports
+import os
 from dataclasses import dataclass
 
 import jax.numpy as jnp
@@ -39,17 +40,24 @@ class FixedFreeMemory(DeviceMemory):
 
 
 @pytest.fixture
-def jax_circuit():
+def host_circuit():
     """
-    :return: A random circuit over four continuous variables, with jax parameters.
+    :return: A random circuit over four continuous variables, with numpy parameters.
     """
     variables = SortedSet([Continuous(name=f"x{index}") for index in range(4)])
     return (
         RegionGraph(variables=variables, depth=1, repetitions=2)
         .create_random_region_graph()
         .to_probabilistic_circuit(input_units=2, sum_units=2)
-        .to_namespace(namespace=jnp)
     )
+
+
+@pytest.fixture
+def jax_circuit(host_circuit):
+    """
+    :return: The random circuit with jax parameters.
+    """
+    return host_circuit.to_namespace(namespace=jnp)
 
 
 # %% jax circuits
@@ -124,3 +132,54 @@ def test_a_memory_without_room_for_one_row_is_refused(jax_circuit):
             rows=np.random.default_rng(0).normal(size=(64, 4)),
             probe_rows=8,
         )
+
+
+# %% host circuits
+
+
+def test_threads_evaluate_the_chunks_of_a_host_circuit_in_order(host_circuit):
+    """
+    Several threads give every row the log-likelihood the circuit gives it at once.
+    """
+    rows = np.random.default_rng(0).normal(size=(50, 4))
+
+    log_likelihoods = ChunkedLogLikelihoodEvaluation(
+        circuit=host_circuit, chunk_rows=3, threads=4
+    ).compute_log_likelihoods(rows=rows)
+
+    np.testing.assert_allclose(
+        log_likelihoods, host_circuit.log_likelihood(events=rows), rtol=1e-12
+    )
+
+
+def test_a_host_circuit_uses_every_processor_core_of_the_process(host_circuit):
+    """
+    With enough memory, every core the process may run on evaluates chunks of the most
+    rows of a host chunk.
+    """
+    evaluation = ChunkedLogLikelihoodEvaluation.fitting_in_memory(
+        circuit=host_circuit,
+        memory=FixedFreeMemory(free=2**62),
+        rows=np.random.default_rng(0).normal(size=(64, 4)),
+        host_chunk_rows=16,
+    )
+
+    assert evaluation.threads == len(os.sched_getaffinity(0))
+    assert evaluation.chunk_rows == 16
+
+
+def test_the_threads_of_a_host_circuit_share_the_free_memory(host_circuit):
+    """
+    The chunks of all threads together hold at most the rows that fit in the memory.
+    """
+    rows = np.random.default_rng(0).normal(size=(256, 4))
+    probe = ChunkedLogLikelihoodEvaluation(circuit=host_circuit, chunk_rows=256)
+    bytes_per_row = probe.chunk_bytes(chunk=rows) / 256
+
+    evaluation = ChunkedLogLikelihoodEvaluation.fitting_in_memory(
+        circuit=host_circuit,
+        memory=FixedFreeMemory(free=int(2 * bytes_per_row)),
+        rows=rows,
+    )
+
+    assert 1 <= evaluation.threads * evaluation.chunk_rows <= 3

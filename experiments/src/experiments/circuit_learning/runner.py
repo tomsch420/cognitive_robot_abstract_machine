@@ -111,6 +111,11 @@ class AllocatorVariable(StrEnum):
     The free bytes from which glibc returns memory to the kernel.
     """
 
+    ARENAS = "MALLOC_ARENA_MAX"
+    """
+    The most arenas of glibc; every arena but the first maps large allocations anew.
+    """
+
     HUGE_PAGES = "NUMPY_MADVISE_HUGEPAGE"
     """
     Whether numpy asks the kernel for huge pages, one or zero.
@@ -542,6 +547,7 @@ class BenchmarkRunner:
         environment[AllocatorVariable.TRIM_THRESHOLD] = str(
             share.host_memory_limit_bytes
         )
+        environment[AllocatorVariable.ARENAS] = str(1)
         environment[AllocatorVariable.HUGE_PAGES] = str(0)
         # autotuning makes compiling a step take minutes on large batches
         options = [CompilerOption.GRAPHICS_PROCESSOR_AUTOTUNE_LEVEL.to_flag(value=0)]

@@ -6,6 +6,9 @@ from __future__ import annotations
 
 # %% imports
 import math
+import os
+import tracemalloc
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import cached_property
@@ -72,6 +75,12 @@ class ChunkedLogLikelihoodEvaluation:
     The number of rows evaluated at once.
     """
 
+    threads: int = 1
+    """
+    The number of chunks evaluated at the same time, more than one only for a circuit
+    with numpy parameters.
+    """
+
     @classmethod
     def fitting_in_memory(
         cls,
@@ -80,6 +89,7 @@ class ChunkedLogLikelihoodEvaluation:
         memory: DeviceMemory,
         rows: HostSampleArray,
         probe_rows: int = 256,
+        host_chunk_rows: int = 512,
     ) -> Self:
         """
         :param circuit: The circuit, of any backend.
@@ -87,6 +97,8 @@ class ChunkedLogLikelihoodEvaluation:
         :param rows: Rows like those that will be evaluated, of which the first are
             evaluated once to measure the memory a chunk needs.
         :param probe_rows: The rows of the chunk the memory is measured on.
+        :param host_chunk_rows: The most rows of a chunk of a circuit with numpy
+            parameters, which one thread per processor core of the process evaluates.
         :return: The evaluation whose chunks fit in the free memory, counting all the
             memory of the measured chunk as growing with its rows, and have at most the
             default :attr:`chunk_rows`.
@@ -106,14 +118,32 @@ class ChunkedLogLikelihoodEvaluation:
             raise ChunkTooLargeForMemoryError(
                 free_bytes=free_bytes, bytes_per_row=bytes_per_row
             )
-        return cls(circuit=circuit, chunk_rows=min(rows_fitting, cls.chunk_rows))
+        if not probe.computes_with_numpy:
+            return cls(circuit=circuit, chunk_rows=min(rows_fitting, cls.chunk_rows))
+        threads = min(len(os.sched_getaffinity(0)), rows_fitting)
+        return cls(
+            circuit=circuit,
+            chunk_rows=min(rows_fitting // threads, host_chunk_rows),
+            threads=threads,
+        )
+
+    @property
+    def computes_with_numpy(self) -> bool:
+        """
+        :return: Whether the parameters of the circuit are numpy arrays.
+        """
+        return (
+            self.compiled_log_likelihood is None
+            and self.recorded_log_likelihood is None
+        )
 
     def chunk_bytes(self, *, chunk: HostSampleArray) -> int:
         """
         :param chunk: At most :attr:`chunk_rows` rows.
         :return: The memory the log-likelihood of the chunk allocates beyond what is in
-            use: as XLA reports it for a circuit with jax parameters, else the peak
-            memory of the device while it is computed.
+            use: as XLA reports it for a circuit with jax parameters, as numpy allocates
+            it for one with numpy parameters, else the peak memory of the device while
+            it is computed.
         """
         if self.compiled_log_likelihood is not None:
             padded = self.padded_jax_chunk(chunk=chunk)
@@ -130,6 +160,12 @@ class ChunkedLogLikelihoodEvaluation:
                 + analysis.output_size_in_bytes
                 - analysis.alias_size_in_bytes
             )
+        if self.computes_with_numpy:
+            tracemalloc.start()
+            self.compute_chunk_log_likelihoods(chunk=chunk)
+            _, peak_bytes = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            return peak_bytes
         memory = self.peak_tracking_memory()
         in_use = memory.in_use_bytes()
         memory.reset_peak()
@@ -170,14 +206,24 @@ class ChunkedLogLikelihoodEvaluation:
         :param rows: Rows whose symbolic values are positions in the domain.
         :return: The log-likelihood of every row, on the host.
         """
-        return np.concatenate(
-            [
-                self.compute_chunk_log_likelihoods(
-                    chunk=rows[start : start + self.chunk_rows]
+        chunks = [
+            rows[start : start + self.chunk_rows]
+            for start in range(0, len(rows), self.chunk_rows)
+        ]
+        if self.threads == 1:
+            # jax settings such as its 64-bit mode may hold for the calling thread alone
+            return np.concatenate(
+                [self.compute_chunk_log_likelihoods(chunk=chunk) for chunk in chunks]
+            )
+        with ThreadPoolExecutor(max_workers=self.threads) as executor:
+            return np.concatenate(
+                list(
+                    executor.map(
+                        lambda chunk: self.compute_chunk_log_likelihoods(chunk=chunk),
+                        chunks,
+                    )
                 )
-                for start in range(0, len(rows), self.chunk_rows)
-            ]
-        )
+            )
 
     def compute_chunk_log_likelihoods(self, *, chunk: np.ndarray) -> np.ndarray:
         """
