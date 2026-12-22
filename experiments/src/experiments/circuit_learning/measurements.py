@@ -28,7 +28,9 @@ from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluati
 from experiments.circuit_learning.methods import (
     BenchmarkMethod,
     TrainingContext,
+    ValidationScore,
 )
+from experiments.circuit_learning.records import BenchmarkRun
 from experiments.circuit_learning.rows import (
     BenchmarkConfiguration,
     ConditioningSpeedResult,
@@ -82,7 +84,12 @@ class MeasuredTraining:
 @dataclass(kw_only=True)
 class TrainingMeasurement:
     """
-    Learns a circuit with a method on a dataset in a setting and measures it.
+    Learns a circuit with a method on a dataset in the setting of a run and measures it.
+    """
+
+    measured_run: BenchmarkRun
+    """
+    The run that is measured.
     """
 
     dataset: BenchmarkDataset
@@ -93,11 +100,6 @@ class TrainingMeasurement:
     method: BenchmarkMethod
     """
     The method.
-    """
-
-    setting: ComputationSetting
-    """
-    The setting to learn in.
     """
 
     context: TrainingContext
@@ -113,28 +115,37 @@ class TrainingMeasurement:
         host_memory.reset_peak()
         start = time.perf_counter()
         learned = self.method.learn(
-            dataset=self.dataset, setting=self.setting, context=self.context
+            dataset=self.dataset,
+            setting=self.measured_run.setting,
+            context=self.context,
         )
         training_duration = timedelta(seconds=time.perf_counter() - start)
         peak_memory_bytes = (
             self.peak_device_memory_bytes()
-            if self.setting.uses_graphics_processor
+            if self.measured_run.setting.uses_graphics_processor
             else host_memory.peak_bytes()
         )
         circuit = learned.circuit
         test_rows = self.dataset.encoded(frame=self.dataset.test)
         log_likelihoods = self.context.log_likelihood_evaluation(
-            circuit=circuit, setting=self.setting, rows=test_rows
+            circuit=circuit, setting=self.measured_run.setting, rows=test_rows
         )
         test = log_likelihoods.compute_log_likelihoods(rows=test_rows)
         train = log_likelihoods.compute_log_likelihoods(
             rows=self.dataset.encoded(frame=self.dataset.train)
         )
+        validation = log_likelihoods.compute_log_likelihoods(
+            rows=self.dataset.encoded(frame=self.dataset.validation)
+        )
         result = TrainingResult(
+            run=self.measured_run,
+            validation_score=ValidationScore.from_log_likelihoods(
+                log_likelihoods=validation
+            ),
             configuration=BenchmarkConfiguration.from_setting(
                 learning_method=self.method.name,
                 dataset=self.dataset.name,
-                setting=self.setting,
+                setting=self.measured_run.setting,
                 seed_sequence=self.method.seed_sequence,
             ),
             training_duration=training_duration,

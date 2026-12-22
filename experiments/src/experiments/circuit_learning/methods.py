@@ -8,6 +8,7 @@ from __future__ import annotations
 
 # %% imports
 import dataclasses
+import itertools
 import time
 from datetime import timedelta
 from abc import ABC, abstractmethod
@@ -18,8 +19,12 @@ import jax
 import numpy as np
 import numpy.typing as npt
 import optax
-import pandas as pd
-from typing_extensions import Self
+from krrood.random_events.variable import Continuous
+from sklearn.mixture import GaussianMixture
+from stepmix.stepmix import StepMix
+from typing_extensions import Any, Generic, Self, TypeVar
+
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.jax_memory import JaxDeviceMemory
 from krrood_compute_resources.memory import BudgetedMemory, DeviceMemory, HostMemory
@@ -110,14 +115,36 @@ from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
     MutualInformationEstimator,
 )
+from krrood.probabilistic_models.learning.structure.gaussian_mixture.covariance_type import (
+    CovarianceType,
+)
+from krrood.probabilistic_models.learning.structure.gaussian_mixture.gaussian_mixture_learning_method import (
+    GaussianMixtureLearningMethod,
+)
+from krrood.probabilistic_models.learning.structure.gaussian_mixture.gaussian_mixture_model import (
+    GaussianMixtureModel,
+)
+from krrood.probabilistic_models.learning.structure.gaussian_mixture.initialization_method import (
+    InitializationMethod,
+)
+from krrood.probabilistic_models.learning.structure.gaussian_mixture.step_mix_model import (
+    StepMixModel,
+)
+from krrood.probabilistic_models.learning.structure.greedy_structure_search import (
+    GreedyStructureSearch,
+)
 from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
+from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.learn_probabilistic_sentential_decision_diagram import (
+    LearnProbabilisticSententialDecisionDiagram,
+)
+from krrood.probabilistic_models.learning.structure.bayesian_sum_product_network.bayesian_sum_product_network import (
+    BayesianSumProductNetwork,
+    SamplingSchedule,
+)
 from krrood.probabilistic_models.learning.structure.cutset_network.cutset_network import (
     CutsetNetworkLearning,
     MixtureOfCutsetNetworks,
     ReducedErrorPruning,
-)
-from krrood.probabilistic_models.learning.structure.jpt.variables import (
-    infer_variables_from_dataframe,
 )
 from krrood.probabilistic_models.learning.structure.region_graph.region_graph import (
     RegionGraph,
@@ -133,6 +160,9 @@ from krrood.probabilistic_models.learning.parameters.tractable_regularization.da
 )
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy_regularization import (
     EntropyRegularization,
+)
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.sharpness_regularization import (
+    SharpnessRegularization,
 )
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
@@ -188,12 +218,15 @@ class LearningMethod(StrEnum):
     LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
     SOFT_LEARN_SUM_PRODUCT_NETWORK = "SoftLearn"
     MIXED_SUM_PRODUCT_NETWORK = "MSPN"
+    BAYESIAN_SUM_PRODUCT_NETWORK = "Bayesian SPN"
     PRUNING_AND_GROWING = "pruning and growing"
     REGULARIZED_HIDDEN_CHOW_LIU_TREE = "regularized hidden Chow-Liu tree"
+    SHARPNESS_AWARE_HIDDEN_CHOW_LIU_TREE = "sharpness-aware hidden Chow-Liu tree"
     RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT = (
         "RAT-SPN, gradient descent with probabilistic dropout"
     )
     STRUDEL = "Strudel"
+    LEARN_PROBABILISTIC_SENTENTIAL_DECISION_DIAGRAM = "LearnPSDD"
     JOINT_PROBABILITY_TREE_BAGGING = f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BAGGING}"
     JOINT_PROBABILITY_TREE_BOOSTING = (
         f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BOOSTING}"
@@ -211,6 +244,8 @@ class LearningMethod(StrEnum):
     CUTSET_NETWORK = "cutset network"
     PRUNED_CUTSET_NETWORK = "pruned cutset network"
     MIXTURE_OF_CUTSET_NETWORKS = "mixture of cutset networks"
+    GAUSSIAN_MIXTURE = "Gaussian mixture"
+    STEP_MIX = "StepMix"
     CUTSET_NETWORK_BAGGING = f"{CUTSET_NETWORK}, {EnsembleKind.BAGGING}"
     CUTSET_NETWORK_BOOSTING = f"{CUTSET_NETWORK}, {EnsembleKind.BOOSTING}"
 
@@ -418,6 +453,12 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
     The regularization of the weights by the entropy of the circuit, none if ``None``.
     """
 
+    sharpness_regularization: SharpnessRegularization | None = None
+    """
+    The regularization of the weights by the sharpness of the log-likelihood, none if
+    ``None``.
+    """
+
     @classmethod
     def mini_batch(cls) -> Self:
         """
@@ -439,6 +480,7 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
                 regularization=self.regularization,
                 data_softening=self.data_softening,
                 entropy_regularization=self.entropy_regularization,
+                sharpness_regularization=self.sharpness_regularization,
                 records_cuda_graphs=True,
             )
         return JaxExpectationMaximization(
@@ -450,6 +492,7 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
             regularization=self.regularization,
             data_softening=self.data_softening,
             entropy_regularization=self.entropy_regularization,
+            sharpness_regularization=self.sharpness_regularization,
         )
 
 
@@ -501,6 +544,31 @@ class BenchmarkMethod(DependsOnSeedSequence, ABC):
         :return: The settings the method can learn in, the one it is measured in
             first leading.
         """
+
+    @property
+    def learns_from_missing_values(self) -> bool:
+        """
+        :return: Whether the method learns from training rows with missing values.
+        """
+        return False
+
+    @abstractmethod
+    def configurations(self) -> list[Self]:
+        """
+        :return: The method in every configuration of its hyperparameters that a search
+            chooses among.
+        """
+        raise NotImplementedError
+
+    def grid(self, **alternatives: tuple[Any, ...]) -> list[Self]:
+        """
+        :param alternatives: The values of every varied field.
+        :return: The method with every combination of these values.
+        """
+        return [
+            dataclasses.replace(self, **dict(zip(alternatives, values)))
+            for values in itertools.product(*alternatives.values())
+        ]
 
     def supports(self, *, dataset: BenchmarkDataset) -> bool:
         """
@@ -637,6 +705,17 @@ class RandomTensorizedSumProductNetworkByGradientDescent(
     def name(self) -> LearningMethod:
         return LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_GRADIENT_DESCENT
 
+    def configurations(self) -> list[Self]:
+        return self.grid(units=(10, 20), learning_rate=(1e-2, 5e-2))
+
+    @property
+    def learns_from_missing_values(self) -> bool:
+        """
+        The likelihood of a row integrates its missing values out, see
+        :attr:`BenchmarkMethod.learns_from_missing_values`.
+        """
+        return True
+
     @property
     def dropout(self) -> ProbabilisticDropout | None:
         """
@@ -713,6 +792,15 @@ class RandomTensorizedSumProductNetworkByProbabilisticDropout(
             LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT
         )
 
+    def configurations(self) -> list[Self]:
+        """
+        Varies the probabilities of the dropout, see
+        :meth:`RandomTensorizedSumProductNetworkByGradientDescent.configurations`.
+        """
+        return self.grid(
+            input_keep_probability=(0.75, 0.9), sum_keep_probability=(0.75, 0.9)
+        )
+
     @property
     def dropout(self) -> ProbabilisticDropout:
         """
@@ -769,10 +857,24 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
     def name(self) -> LearningMethod:
         return LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_EXPECTATION_MAXIMIZATION
 
+    def configurations(self) -> list[Self]:
+        return self.grid(units=(10, 20), repetitions=(10, 20))
+
+    @property
+    def learns_from_missing_values(self) -> bool:
+        """
+        The tensorized training integrates the missing values of a row out, the host one
+        does not, see :attr:`BenchmarkMethod.learns_from_missing_values`.
+        """
+        return True
+
     def settings(self) -> list[ComputationSetting]:
-        return [ComputationSetting.host()] + ComputationSetting.grid(
-            array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
-        )
+        return [
+            *ComputationSetting.grid(
+                array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
+            ),
+            ComputationSetting.host(),
+        ]
 
     def learner(
         self, *, root: Layer, setting: ComputationSetting
@@ -850,6 +952,13 @@ class RandomTensorizedSumProductNetworkByOnlineExpectationMaximization(
         """
         return LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_ONLINE_EXPECTATION_MAXIMIZATION
 
+    def configurations(self) -> list[Self]:
+        """
+        Varies the units and the step size, see :meth:`RandomTensorizedSumProductNetwork
+        ByExpectationMaximization.configurations`.
+        """
+        return self.grid(units=(10, 20), step_size=(0.05, 0.5))
+
     def settings(self) -> list[ComputationSetting]:
         """
         The tensorized settings alone, since the host learns all rows in one batch, see
@@ -900,6 +1009,13 @@ class RandomTensorizedSumProductNetworkByAnemone(
         """
         return LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_ANEMONE
 
+    def configurations(self) -> list[Self]:
+        """
+        Varies smaller step sizes, which it scales per node, see :meth:`RandomTensorized
+        SumProductNetworkByOnlineExpectationMaximization.configurations`.
+        """
+        return self.grid(units=(10, 20), step_size=(0.1, 0.4))
+
 
 @dataclass(kw_only=True)
 class JointProbabilityTreeBaseline(BenchmarkMethod):
@@ -916,6 +1032,9 @@ class JointProbabilityTreeBaseline(BenchmarkMethod):
     def name(self) -> LearningMethod:
         return LearningMethod.JOINT_PROBABILITY_TREE
 
+    def configurations(self) -> list[Self]:
+        return self.grid(minimum_samples_per_leaf=(0.1, 0.05, 0.02, 0.01))
+
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
 
@@ -926,12 +1045,9 @@ class JointProbabilityTreeBaseline(BenchmarkMethod):
         setting: ComputationSetting,
         context: TrainingContext,
     ) -> LearnedCircuit:
-        variables = infer_variables_from_dataframe(
-            pd.concat([dataset.train, dataset.validation, dataset.test])
-        )
         tree = JointProbabilityTree(
             minimum_samples_per_leaf=self.minimum_samples_per_leaf
-        ).fit(data=dataset.train, variables=variables)
+        ).fit(data=dataset.train, variables=dataset.annotated_variables)
         return LearnedCircuit(
             circuit=setting.placed(
                 circuit=CircuitRepresentations().convert(
@@ -1035,6 +1151,17 @@ class HiddenChowLiuTreeByExpectationMaximization(
     def name(self) -> LearningMethod:
         return LearningMethod.HIDDEN_CHOW_LIU_TREE
 
+    def configurations(self) -> list[Self]:
+        return self.grid(hidden_states=(8, 12, 16, 32))
+
+    @property
+    def learns_from_missing_values(self) -> bool:
+        """
+        The likelihood of a row integrates its missing values out, see
+        :attr:`BenchmarkMethod.learns_from_missing_values`.
+        """
+        return True
+
     def settings(self) -> list[ComputationSetting]:
         return ComputationSetting.grid(
             array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
@@ -1125,6 +1252,70 @@ class RegularizedHiddenChowLiuTree(HiddenChowLiuTreeByExpectationMaximization):
         """
         return LearningMethod.REGULARIZED_HIDDEN_CHOW_LIU_TREE
 
+    def configurations(self) -> list[Self]:
+        """
+        Varies the softening and the strength of the entropy regularization, see
+        :meth:`HiddenChowLiuTreeByExpectationMaximization.configurations`.
+        """
+        return self.grid(
+            data_softening=(
+                DataSoftening(keep_probability=0.99),
+                DataSoftening(keep_probability=0.999),
+            ),
+            entropy_regularization=(
+                EntropyRegularization(strength=0.01),
+                EntropyRegularization(strength=0.1),
+            ),
+        )
+
+
+@dataclass(kw_only=True)
+class SharpnessAwareHiddenChowLiuTree(HiddenChowLiuTreeByExpectationMaximization):
+    """
+    The hidden Chow-Liu tree of :class:`HiddenChowLiuTreeByExpectationMaximization`,
+    every phase trained with the sharpness-aware maximization step of
+    :cite:`suresh2025sharpness`.
+    """
+
+    sharpness_regularization: SharpnessRegularization = field(
+        default_factory=lambda: SharpnessRegularization(strength=0.1)
+    )
+    """
+    The sharpness regularization of every phase, by default the middle of the paper's
+    search grid.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Regularize the sharpness in every phase.
+        """
+        self.phases = [
+            dataclasses.replace(
+                phase, sharpness_regularization=self.sharpness_regularization
+            )
+            for phase in self.phases
+        ]
+
+    @property
+    def name(self) -> LearningMethod:
+        """
+        :attr:`HiddenChowLiuTreeByExpectationMaximization.name` of the sharpness-aware
+        method.
+        """
+        return LearningMethod.SHARPNESS_AWARE_HIDDEN_CHOW_LIU_TREE
+
+    def configurations(self) -> list[Self]:
+        """
+        Varies the strength of the regularization, see
+        :meth:`HiddenChowLiuTreeByExpectationMaximization.configurations`.
+        """
+        return self.grid(
+            sharpness_regularization=tuple(
+                SharpnessRegularization(strength=strength)
+                for strength in (0.01, 0.1, 0.5, 1.0)
+            )
+        )
+
 
 @dataclass(kw_only=True)
 class LatentVariableDistillationByExpectationMaximization(
@@ -1150,6 +1341,14 @@ class LatentVariableDistillationByExpectationMaximization(
             :meth:`HiddenChowLiuTreeByExpectationMaximization.name`.
         """
         return LearningMethod.LATENT_VARIABLE_DISTILLATION
+
+    @property
+    def learns_from_missing_values(self) -> bool:
+        """
+        A step besides the training of the tree needs complete rows, see
+        :attr:`HiddenChowLiuTreeByExpectationMaximization.learns_from_missing_values`.
+        """
+        return False
 
     def distillation(
         self, *, dataset: BenchmarkDataset, setting: ComputationSetting
@@ -1226,7 +1425,7 @@ class SumProductNetworkByValidation(BenchmarkMethod, ABC):
     @abstractmethod
     def candidates(
         self, *, dataset: BenchmarkDataset
-    ) -> list[SumProductNetworkLearning]:
+    ) -> list[SumProductNetworkLearning | BayesianSumProductNetwork]:
         """
         :param dataset: The dataset.
         :return: One learner per point of the grid.
@@ -1283,6 +1482,12 @@ class LearnSumProductNetworkByValidation(SumProductNetworkByValidation):
     def name(self) -> LearningMethod:
         return LearningMethod.LEARN_SUM_PRODUCT_NETWORK
 
+    def configurations(self) -> list[Self]:
+        return self.grid(
+            cluster_penalties=((0.2,), (0.4,)),
+            significance_levels=((0.0015,), (0.0001,)),
+        )
+
     def candidates(self, *, dataset: BenchmarkDataset) -> list[LearnSumProductNetwork]:
         learners = a(LearnSumProductNetwork)(
             variables=dataset.variables,
@@ -1325,6 +1530,12 @@ class SoftLearnSumProductNetworkByValidation(SumProductNetworkByValidation):
     @property
     def name(self) -> LearningMethod:
         return LearningMethod.SOFT_LEARN_SUM_PRODUCT_NETWORK
+
+    def configurations(self) -> list[Self]:
+        return self.grid(
+            clusterings=tuple((clustering,) for clustering in self.clusterings),
+            significance_levels=((0.01,), (0.001,)),
+        )
 
     def candidates(
         self, *, dataset: BenchmarkDataset
@@ -1369,6 +1580,11 @@ class MixedSumProductNetworkByValidation(SumProductNetworkByValidation):
     def name(self) -> LearningMethod:
         return LearningMethod.MIXED_SUM_PRODUCT_NETWORK
 
+    def configurations(self) -> list[Self]:
+        return self.grid(
+            dependence_thresholds=((0.1,), (0.3,)), minimum_rows=(200, 1000)
+        )
+
     def candidates(self, *, dataset: BenchmarkDataset) -> list[MixedSumProductNetwork]:
         learners = a(MixedSumProductNetwork)(
             variables=dataset.variables,
@@ -1378,6 +1594,65 @@ class MixedSumProductNetworkByValidation(SumProductNetworkByValidation):
             ),
             clustering=RandomFeatureKMeans(row_sample=self.row_sample),
             minimum_rows=self.minimum_rows,
+            seed_sequence=self.structure_seed_sequence,
+        )
+        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+
+
+@dataclass(kw_only=True)
+class BayesianSumProductNetworkByValidation(SumProductNetworkByValidation):
+    """
+    Bayesian sum-product networks of :cite:`trapp2019bayesian` with the depth of the
+    tree of regions chosen from a grid.
+    """
+
+    depths: tuple[int, ...] = (1, 2)
+    """
+    The numbers of partitions between the root and an input region the grid search
+    tries.
+    """
+
+    input_units: int = 10
+    """
+    The number of units of every input region.
+    """
+
+    schedule: SamplingSchedule = field(
+        default_factory=lambda: SamplingSchedule(maximum_duration=timedelta(minutes=10))
+    )
+    """
+    The sweeps of the sampler of every depth and the states it keeps.
+    """
+
+    row_sample: RowSample = field(default_factory=lambda: RowSample(most_rows=50000))
+    """
+    The rows the posterior is conditioned on.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.BAYESIAN_SUM_PRODUCT_NETWORK
+
+    def configurations(self) -> list[Self]:
+        return self.grid(depths=((1,), (2,)), input_units=(10, 20))
+
+    @property
+    def learns_from_missing_values(self) -> bool:
+        """
+        The likelihood of a row integrates its missing values out, see
+        :attr:`BenchmarkMethod.learns_from_missing_values`.
+        """
+        return True
+
+    def candidates(
+        self, *, dataset: BenchmarkDataset
+    ) -> list[BayesianSumProductNetwork]:
+        learners = a(BayesianSumProductNetwork)(
+            variables=dataset.variables,
+            depth=variable_from(self.depths),
+            input_units=self.input_units,
+            schedule=self.schedule,
+            row_sample=self.row_sample,
             seed_sequence=self.structure_seed_sequence,
         )
         return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
@@ -1498,6 +1773,14 @@ class PruningAndGrowingFromHiddenChowLiuTree(
         """
         return LearningMethod.PRUNING_AND_GROWING
 
+    @property
+    def learns_from_missing_values(self) -> bool:
+        """
+        A step besides the training of the tree needs complete rows, see
+        :attr:`HiddenChowLiuTreeByExpectationMaximization.learns_from_missing_values`.
+        """
+        return False
+
     def learn(
         self,
         *,
@@ -1529,24 +1812,26 @@ class PruningAndGrowingFromHiddenChowLiuTree(
         )
 
 
-# %% Strudel
+# %% greedy structure searches
+
+GreedyStructureSearchType = TypeVar(
+    "GreedyStructureSearchType", bound=GreedyStructureSearch
+)
 
 
 @dataclass(kw_only=True)
-class StrudelByValidation(BenchmarkMethod):
+class GreedyStructureSearchByValidation(
+    Generic[GreedyStructureSearchType], SubClassSafeGeneric, BenchmarkMethod, ABC
+):
     """
-    One deterministic circuit learned by Strudel :cite:`dang2020strudel`, the circuit
-    after the split with the best validation log-likelihood.
+    One deterministic circuit learned by a greedy structure search, the circuit after
+    the operation with the best validation log-likelihood.
     """
 
-    search: Strudel = field(default_factory=Strudel)
+    search: GreedyStructureSearchType
     """
     The search, whose time limit the training context sets.
     """
-
-    @property
-    def name(self) -> LearningMethod:
-        return LearningMethod.STRUDEL
 
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
@@ -1568,6 +1853,67 @@ class StrudelByValidation(BenchmarkMethod):
         return LearnedCircuit(circuit=setting.placed(circuit=run.circuit), history=None)
 
 
+@dataclass(kw_only=True)
+class StrudelByValidation(GreedyStructureSearchByValidation[Strudel]):
+    """
+    One deterministic circuit learned by Strudel :cite:`dang2020strudel`, the circuit
+    after the split with the best validation log-likelihood.
+    """
+
+    search: Strudel = field(default_factory=Strudel)
+    """
+    The search, whose time limit the training context sets.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.STRUDEL
+
+    def configurations(self) -> list[Self]:
+        return self.grid(
+            search=tuple(
+                dataclasses.replace(
+                    self.search, pseudocount=pseudocount, copy_depth=copy_depth
+                )
+                for pseudocount in (0.1, 1.0)
+                for copy_depth in (1, 2)
+            )
+        )
+
+
+@dataclass(kw_only=True)
+class LearnProbabilisticSententialDecisionDiagramByValidation(
+    GreedyStructureSearchByValidation[LearnProbabilisticSententialDecisionDiagram]
+):
+    """
+    One probabilistic sentential decision diagram learned by LearnPSDD
+    :cite:`liang2017learning`, the circuit after the operation with the best validation
+    log-likelihood.
+    """
+
+    search: LearnProbabilisticSententialDecisionDiagram = field(
+        default_factory=LearnProbabilisticSententialDecisionDiagram
+    )
+    """
+    The search, whose time limit the training context sets.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.LEARN_PROBABILISTIC_SENTENTIAL_DECISION_DIAGRAM
+
+    def configurations(self) -> list[Self]:
+        return self.grid(
+            search=tuple(
+                dataclasses.replace(
+                    self.search, pseudocount=pseudocount, copy_depth=copy_depth
+                )
+                for pseudocount in (0.1, 1.0)
+                for copy_depth in (1, 3)
+            )
+        )
+
+
 # %% cutset networks
 
 
@@ -1586,6 +1932,19 @@ class CutsetNetworkByStoppedSplitting(BenchmarkMethod):
     @property
     def name(self) -> LearningMethod:
         return LearningMethod.CUTSET_NETWORK
+
+    def configurations(self) -> list[Self]:
+        return self.grid(
+            learning=tuple(
+                dataclasses.replace(
+                    self.learning,
+                    minimum_rows_to_split=rows,
+                    minimum_mean_entropy=entropy,
+                )
+                for rows in (10.0, 100.0)
+                for entropy in (0.01, 0.1)
+            )
+        )
 
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
@@ -1624,6 +1983,17 @@ class CutsetNetworkByReducedErrorPruning(BenchmarkMethod):
     @property
     def name(self) -> LearningMethod:
         return LearningMethod.PRUNED_CUTSET_NETWORK
+
+    def configurations(self) -> list[Self]:
+        return self.grid(
+            learning=tuple(
+                dataclasses.replace(
+                    self.learning, minimum_rows_to_split=rows, pseudocount=pseudocount
+                )
+                for rows in (6.0, 20.0)
+                for pseudocount in (0.1, 1.0)
+            )
+        )
 
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
@@ -1687,6 +2057,13 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
     @property
     def name(self) -> LearningMethod:
         return LearningMethod.MIXTURE_OF_CUTSET_NETWORKS
+
+    def configurations(self) -> list[Self]:
+        return self.grid(
+            numbers_of_components=tuple(
+                (number,) for number in self.numbers_of_components
+            )
+        )
 
     def settings(self) -> list[ComputationSetting]:
         return ComputationSetting.grid(
@@ -1765,6 +2142,118 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
         )
 
 
+# %% mixtures
+
+
+@dataclass(kw_only=True)
+class MixtureByExpectationMaximization(BenchmarkMethod, ABC):
+    """
+    One mixture whose components are Gaussians over the continuous variables times one
+    categorical distribution per symbolic variable, started from k-means clusters.
+    """
+
+    number_of_components: int = 10
+    """
+    The number of components.
+    """
+
+    covariance_type: CovarianceType = CovarianceType.FULL
+    """
+    The shape of the covariances of the components.
+    """
+
+    def settings(self) -> list[ComputationSetting]:
+        return [ComputationSetting.host()]
+
+    @abstractmethod
+    def mixture_learning(self) -> GaussianMixtureLearningMethod:
+        """
+        :return: The learning of the mixture.
+        """
+        raise NotImplementedError
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        mixture = self.mixture_learning().fit(
+            data=dataset.train,
+            variables=dataset.annotated_variables,
+        )
+        return LearnedCircuit(
+            circuit=setting.placed(
+                circuit=CircuitRepresentations().convert(
+                    circuit=mixture, representation=LayeredProbabilisticCircuit
+                )
+            ),
+            history=None,
+        )
+
+
+@dataclass(kw_only=True)
+class GaussianMixtureOfScikitLearn(MixtureByExpectationMaximization):
+    """
+    The Gaussian mixture of scikit-learn.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.GAUSSIAN_MIXTURE
+
+    def configurations(self) -> list[Self]:
+        return self.grid(number_of_components=(10, 20, 50, 100))
+
+    def supports(self, *, dataset: BenchmarkDataset) -> bool:
+        """
+        Datasets of continuous variables alone, see :meth:`BenchmarkMethod.supports`.
+        """
+        return all(isinstance(variable, Continuous) for variable in dataset.variables)
+
+    def mixture_learning(self) -> GaussianMixtureModel:
+        return GaussianMixtureModel(
+            model=GaussianMixture(
+                n_components=self.number_of_components,
+                covariance_type=self.covariance_type,
+                random_state=self.structure_seed_sequence.integer_seed(),
+            )
+        )
+
+
+@dataclass(kw_only=True)
+class MixtureOfStepMix(MixtureByExpectationMaximization):
+    """
+    The mixture of Gaussians and categorical distributions of StepMix.
+    """
+
+    maximum_iterations: int = 100
+    """
+    The most iterations of expectation maximization, as many as scikit-learn makes.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.STEP_MIX
+
+    def configurations(self) -> list[Self]:
+        return self.grid(number_of_components=(5, 10, 20, 50))
+
+    def mixture_learning(self) -> StepMixModel:
+        return StepMixModel(
+            model=StepMix(
+                n_components=self.number_of_components,
+                init_params=InitializationMethod.K_MEANS,
+                max_iter=self.maximum_iterations,
+                random_state=self.structure_seed_sequence.integer_seed(),
+                verbose=0,
+                progress_bar=0,
+            ),
+            covariance_type=self.covariance_type,
+        )
+
+
 # %% ensembles
 
 
@@ -1809,6 +2298,13 @@ class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
     @property
     def name(self) -> LearningMethod:
         return LearningMethod(self.name_text)
+
+    def configurations(self) -> list[Self]:
+        """
+        The ensemble of every configuration of its :attr:`method`, see
+        :meth:`BenchmarkMethod.configurations`.
+        """
+        return self.grid(method=tuple(self.method.configurations()))
 
     def settings(self) -> list[ComputationSetting]:
         return self.method.settings()
@@ -2153,13 +2649,18 @@ class BenchmarkMethods:
             LearnSumProductNetworkByValidation(),
             SoftLearnSumProductNetworkByValidation(),
             MixedSumProductNetworkByValidation(),
+            BayesianSumProductNetworkByValidation(),
             PruningAndGrowingFromHiddenChowLiuTree(),
             RegularizedHiddenChowLiuTree(),
+            SharpnessAwareHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
             StrudelByValidation(),
+            LearnProbabilisticSententialDecisionDiagramByValidation(),
             CutsetNetworkByStoppedSplitting(),
             CutsetNetworkByReducedErrorPruning(),
             MixtureOfCutsetNetworksByExpectationMaximization(),
+            GaussianMixtureOfScikitLearn(),
+            MixtureOfStepMix(),
             *[
                 ensemble_type(method=method)
                 for method in (

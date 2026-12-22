@@ -93,3 +93,22 @@ class NegativeEntropyStrengthError(ProbabilisticModelException, ValueError):
 
     def suggest_correction(self) -> str:
         return "Regularize with a strength of zero or more."
+
+
+@dataclass(kw_only=True)
+class NegativeSharpnessStrengthError(ProbabilisticModelException, ValueError):
+    """
+    Exception raised when the weight of the sharpness in a regularized objective is
+    negative.
+    """
+
+    strength: float
+    """
+    The weight that was given.
+    """
+
+    def error_message(self) -> str:
+        return f"The weight of the sharpness is {self.strength}, which is negative."
+
+    def suggest_correction(self) -> str:
+        return "Regularize with a strength of zero or more."

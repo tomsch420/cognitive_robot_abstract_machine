@@ -41,6 +41,54 @@ class NoShareForRunError(DataclassException, RuntimeError):
 
 
 @dataclass(kw_only=True)
+class NoConfigurationLearnedError(DataclassException, LookupError):
+    """
+    Exception raised when a run needs the chosen configuration of a method, but no
+    configuration learned a circuit in the search.
+    """
+
+    run: BenchmarkRun
+    """
+    The run that needs the configuration.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"No configuration of {self.run.method} learned a circuit on "
+            f"{self.run.dataset} in the search."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Read the logs of the search runs, or raise the limits of the runs."
+
+
+@dataclass(kw_only=True)
+class SearchExtendedError(DataclassException, ValueError):
+    """
+    Exception raised when a benchmark is resumed with a larger search than the one its
+    finished runs chose their configuration by, which would mix two configurations.
+    """
+
+    runs: list[BenchmarkRun]
+    """
+    The finished runs of a configuration chosen by a smaller search.
+    """
+
+    def error_message(self) -> str:
+        keys = ", ".join(run.key for run in self.runs)
+        return (
+            f"The configuration of the finished runs {keys} was chosen before every "
+            f"configuration of the search was trained."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Resume with the number of configurations and the first seed the benchmark "
+            "was started with, or write to a new output directory."
+        )
+
+
+@dataclass(kw_only=True)
 class UnnamedEnsembleError(DataclassException, ValueError):
     """
     Exception raised when an ensemble wraps a method for whose ensembles of that kind
