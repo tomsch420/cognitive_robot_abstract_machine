@@ -18,7 +18,6 @@ import jax
 import numpy as np
 import numpy.typing as npt
 import optax
-import pandas as pd
 from typing_extensions import Generic, Self, TypeVar
 
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
@@ -123,9 +122,6 @@ from krrood.probabilistic_models.learning.structure.cutset_network.cutset_networ
     CutsetNetworkLearning,
     MixtureOfCutsetNetworks,
     ReducedErrorPruning,
-)
-from krrood.probabilistic_models.learning.structure.jpt.variables import (
-    infer_variables_from_dataframe,
 )
 from krrood.probabilistic_models.learning.structure.region_graph.region_graph import (
     RegionGraph,
@@ -935,12 +931,9 @@ class JointProbabilityTreeBaseline(BenchmarkMethod):
         setting: ComputationSetting,
         context: TrainingContext,
     ) -> LearnedCircuit:
-        variables = infer_variables_from_dataframe(
-            pd.concat([dataset.train, dataset.validation, dataset.test])
-        )
         tree = JointProbabilityTree(
             minimum_samples_per_leaf=self.minimum_samples_per_leaf
-        ).fit(data=dataset.train, variables=variables)
+        ).fit(data=dataset.train, variables=dataset.annotated_variables)
         return LearnedCircuit(
             circuit=setting.placed(
                 circuit=CircuitRepresentations().convert(
