@@ -301,3 +301,32 @@ def test_a_gaussian_mixture_learns_from_continuous_variables_alone(
         for method in methods
     ]
     assert gaussian_mixture == pytest.approx(step_mix, abs=0.05)
+
+
+def test_step_mix_does_not_depend_on_the_symbolic_value_the_rows_begin_with(
+    dataset, context
+):
+    """
+    Learned from the same rows in two orders, StepMix gives the test rows the same mean
+    likelihood up to where its iterations stop.
+    """
+    setting = ComputationSetting.host()
+    rows = dataset.encoded(frame=dataset.test)
+    method = dataclasses.replace(
+        BenchmarkMethods().find(name=LearningMethod.STEP_MIX), number_of_components=2
+    )
+
+    ascending, descending = [
+        method.learn(
+            dataset=dataclasses.replace(
+                dataset, train=dataset.train.sort_values("c", ascending=is_ascending)
+            ),
+            setting=setting,
+            context=context,
+        )
+        .circuit.log_likelihood(events=rows)
+        .mean()
+        for is_ascending in (True, False)
+    ]
+
+    assert descending == pytest.approx(ascending, abs=0.05)

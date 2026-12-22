@@ -23,6 +23,10 @@ from pathlib import Path
 import h5py
 import numpy as np
 import pandas as pd
+from krrood.probabilistic_models.learning.structure.jpt.variables import (
+    AnnotatedVariable,
+    infer_variables_from_dataframe,
+)
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic, Variable
 from sklearn.datasets import fetch_openml
@@ -115,6 +119,21 @@ class BenchmarkDataset:
                 Symbolic(name=column, domain=Set.from_iterable(iterable=values))
             )
         return SortedSet(variables)
+
+    @property
+    def annotated_variables(self) -> list[AnnotatedVariable]:
+        """
+        :return: The :attr:`variables` with the statistics of the rows of all splits,
+            for learners that take the rows as a frame. The domains are those that
+            :meth:`encoded` takes the positions of the values from.
+        """
+        variables = {variable.name: variable for variable in self.variables}
+        return [
+            dataclasses.replace(annotated, variable=variables[annotated.variable.name])
+            for annotated in infer_variables_from_dataframe(
+                pd.concat([self.train, self.validation, self.test])
+            )
+        ]
 
     @property
     def is_symbolic(self) -> bool:
