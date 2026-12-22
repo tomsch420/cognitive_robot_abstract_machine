@@ -49,6 +49,15 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.structure_dist
 )
 from krrood_compute_resources.exceptions import NotEnoughMemoryForWorkers
 from krrood_compute_resources.workers import WorkerPool
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
+from krrood.probabilistic_models.learning.structure.region_graph.random_region_graph_learning import (
+    RandomRegionGraphLearning,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
+    PartLearningMethods,
+)
 from ..dataset.throwing_trials import (
     CatchStructureSpace,
     ClapThenGrabHolds,
@@ -1152,6 +1161,67 @@ def test_drawing_from_the_successes_finds_a_structure_of_steps_without_parameter
         tuple(type(step) for step in parameters.steps)
         for parameters in source.parameters_to_try()
     } == {(Clap, Grab)}
+
+
+# %% drawing from RAT-SPNs
+
+
+@pytest.fixture(scope="module")
+def random_sum_product_network_model(explored_throws) -> ModelOfThrowsWithSteps:
+    """
+    The model of the explored throws whose class and part circuits are RAT-SPNs.
+    """
+    method = RandomRegionGraphLearning(convergence=Convergence(maximum_epochs=30))
+    return ModelOfThrowsWithSteps(
+        trials=explored_throws,
+        learning_method=method,
+        part_learning_methods=PartLearningMethods(default=method),
+    )
+
+
+def test_a_relational_circuit_of_random_sum_product_networks_gives_the_orders_of_its_trials(
+    explored_throws, random_sum_product_network_model
+):
+    orders_of_trials = {
+        tuple(type(step) for step in trial.steps) for trial in explored_throws
+    }
+    orders = orders_of_steps(random_sum_product_network_model.circuit)
+    assert orders_of_trials <= orders
+    assert max(map(len, orders)) == max(map(len, orders_of_trials))
+
+
+def test_random_sum_product_networks_ground_the_variables_joint_probability_trees_ground(
+    explored_throws, random_sum_product_network_model
+):
+    def statement() -> Match[ThrowWithSteps]:
+        query = a(ThrowWithSteps)(steps=[a(WindUp)(), a(Release)()])
+        query.resolve()
+        return query
+
+    def variable_names(circuit: RelationalProbabilisticCircuit) -> list[str]:
+        return sorted(
+            variable.name for variable in circuit.ground(query=statement()).variables
+        )
+
+    assert variable_names(random_sum_product_network_model.circuit) == variable_names(
+        ModelOfThrowsWithSteps(trials=explored_throws).circuit
+    )
+
+
+def test_drawing_from_random_sum_product_networks_finds_the_structure_that_works(
+    random_sum_product_network_model,
+):
+    source = StructureThenParameters(
+        structure_space=steep_structure_space(),
+        trial_model=random_sum_product_network_model,
+        number_of_draws=50,
+        exploration_share=0.0,
+    )
+    drawn = source.parameters_to_try()
+    structures = Counter(
+        tuple(type(step) for step in parameters.steps) for parameters in drawn
+    )
+    assert structures.most_common(1)[0][0] == (WindUp, Release)
 
 
 def test_a_campaign_tries_the_structures_its_source_draws(database_url, court_id):
