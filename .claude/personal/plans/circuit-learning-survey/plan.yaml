@@ -45,8 +45,11 @@ items:
   difficulty: intricate
   title: Bayesian learning of sum-product networks
   track: parameter-learning
+  branch: bayesian-sum-product-network
+  pull_request_number: 99
+  session: b501974d-25e3-4176-bffe-930a046c93c9
   depends_on: []
-  status: not started
+  status: in progress
   kind: feature
   notes: 'Trapp et al., NeurIPS 2019: structure and parameters inferred jointly by Gibbs sampling
     over a computational graph. Covers Bayesian parameter learning for the survey; no new
