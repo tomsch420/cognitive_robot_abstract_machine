@@ -123,5 +123,37 @@ items:
     survey-analysis. Deferred methods are left out and named in the survey.
 
     '
+
+- id: backend-starts-with-mode
+  difficulty: routine
+  title: Probabilistic backend that starts its answers with the mode
+  track: protocol
+  branch: backend-starts-with-mode
+  pull_request_number: 105
+  session: b501974d-25e3-4176-bffe-930a046c93c9
+  depends_on: []
+  status: in progress
+  kind: feature
+  notes: 'A field of ProbabilisticBackend: the first answer is a point of the mode of the
+    conditioned and truncated model where that is tractable, else the model is only sampled.
+
+    '
+
+- id: decision-cycle
+  difficulty: design
+  title: Benchmark of the decision cycle of an agent
+  track: protocol
+  depends_on:
+  - survey-protocol
+  - backend-starts-with-mode
+  status: not started
+  kind: feature
+  notes: 'Requests through the ProbabilisticBackend on learned circuits: time of every step,
+    requests without a solution, quality of the first answer, and best of 50 samples against the
+    mode. The application example is the developer''s own data; the pilot uses the oven door
+    trials. Decided on 2026-12-23: work with a small dataset and a small evaluation until the
+    method is sound, then repeat the entire benchmark.
+
+    '
 tracking_issue: 84
 landed_item_count: 6
