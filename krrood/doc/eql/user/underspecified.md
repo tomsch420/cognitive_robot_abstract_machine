@@ -241,11 +241,16 @@ for p in positions:
 ### Example: starting with the most likely answer
 
 The answers are ordered by likelihood, but the first one is only the best of the samples
-drawn. With `starts_with_mode=True` the first answer is a point of the mode of the model,
-after it was restricted to the conditions of the query, so no other answer is more likely.
+drawn. With `starts_with_mode=True` a point of the mode of the model, after it was
+restricted to the conditions of the query, is added to the samples. No other answer is
+more likely, unless a condition on something the model does not cover, such as a property,
+rejects this one.
+
 This needs a model whose mode is tractable, such as a deterministic circuit; any other
-model is only sampled. The backend checks this once per model, with the first query it
-answers, which can take many seconds for a large circuit.
+model is only sampled. The backend checks this once for every model object the registry
+returns, which can take many seconds for a large circuit. A registry that builds a new
+model for every query, such as one that grounds a relational circuit, needs the check for
+every query.
 
 ```python
 backend = ProbabilisticBackend(number_of_samples=5, starts_with_mode=True)
