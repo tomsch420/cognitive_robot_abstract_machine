@@ -145,4 +145,21 @@ items:
     demo merge): GNC against SBArchOpt NSGA-II (c6cc0c1aa4, sb-arch-opt extra) and PartNet-Mobility
     storage furniture (31436ff327..39aa457066: reader, front-sequence and room-sharing encodings,
     rejection, cross-validated measures). Data stays outside the repository.'
+
+- id: length-independent-part-sequences
+  title: Model sequences of part classes independent of their length
+  branch: null
+  track: relational-structure
+  depends_on:
+  - relational-structure-queries
+  status: not started
+  difficulty: design
+  kind: feature
+  notes: 'With JPT, a part class sequence not in the training data gets probability zero, so
+    grounding leaves the relation unconditioned (cram2#1305). Learn a start and a transition
+    distribution over part classes, unrolled to the query''s length. #76 had this as
+    PartClassChain (60347ddaa9, replaced by positions in 9b8e01d74c), fitted apart from the
+    owner''s attributes: decide how to join them and whether positions stay. part-chains (#97)
+    chains the parts'' fields, not their classes. Success: unseen and longer sequences keep a
+    probability and condition the owner.'
 landed_item_count: 4
