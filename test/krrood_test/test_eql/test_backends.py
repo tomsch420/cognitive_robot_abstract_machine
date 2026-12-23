@@ -19,6 +19,13 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     SumUnit,
     leaf,
 )
+from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
+    RustworkxCircuitToLayeredCircuitConverter,
+)
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+    LayeredProbabilisticCircuit,
+)
 from krrood.random_events.variable import Continuous
 
 from ..dataset.derived_attributes import Rectangle
@@ -54,7 +61,7 @@ from krrood.entity_query_language.core.variable import Variable as KRROODVariabl
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.patterns.role import Role
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from krrood.random_events.interval import reals
+from krrood.random_events.interval import Interval, closed, reals
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Symbolic
 from ..dataset.example_classes import (
@@ -745,3 +752,83 @@ def test_a_sampled_row_is_a_role_of_the_operation_result_of_its_bindings(
     assert Role.roles_for(
         role_taker=row.associated_object, role_type=ProbabilisticOperationResult
     ) == [row]
+
+
+# %% answers that start with the mode of the model
+
+
+def model_of_a_narrow_and_a_wide_width(
+    *, wide_interval: Interval
+) -> ProbabilisticCircuit:
+    """
+    :param wide_interval: The widths of the wide component.
+    :return: A model over the sides of a rectangle whose likeliest widths lie between 0
+        and 0.001, although a sample has such a width with a probability of only 0.01.
+    """
+    width = Continuous(name="Rectangle.width")
+    height = Continuous(name="Rectangle.height")
+    model = ProbabilisticCircuit()
+    root = SumUnit(probabilistic_circuit=model)
+    for probability, widths in [(0.01, closed(0, 0.001)), (0.99, wide_interval)]:
+        sides = ProductUnit(probabilistic_circuit=model)
+        for side, interval in [(width, widths), (height, closed(0, 1))]:
+            sides.add_subcircuit(
+                subcircuit=leaf(
+                    UniformDistribution(
+                        variable=side, interval=interval.simple_sets[0]
+                    ),
+                    model,
+                )
+            )
+        root.add_subcircuit(subcircuit=sides, log_weight=np.log(probability))
+    return model
+
+
+@pytest.mark.parametrize(
+    "representation", [ProbabilisticCircuit, LayeredProbabilisticCircuit]
+)
+def test_an_answer_starting_with_the_mode_is_the_most_likely_one(representation):
+    model = model_of_a_narrow_and_a_wide_width(wide_interval=closed(2, 3))
+    if representation is LayeredProbabilisticCircuit:
+        model = RustworkxCircuitToLayeredCircuitConverter.convert(data=model)
+    query = a(Rectangle)
+    backend = ProbabilisticBackend(
+        number_of_samples=5,
+        starts_with_mode=True,
+        model_registry=DictRegistry(models={Rectangle: model}),
+    )
+    rows = list(backend.sample_bindings(expression=query))
+    assert len(rows) == backend.number_of_samples
+    assert rows[0].log_likelihood == pytest.approx(model.log_mode().log_likelihood)
+
+
+def test_the_mode_an_answer_starts_with_satisfies_the_conditions_of_the_match():
+    """
+    The condition excludes the mode of the whole model, so the answer starts with the
+    mode of what is left.
+    """
+    model = model_of_a_narrow_and_a_wide_width(wide_interval=closed(2, 3))
+    query = a(Rectangle)
+    query = query.where(query.width > 1)
+    backend = ProbabilisticBackend(
+        number_of_samples=1,
+        starts_with_mode=True,
+        model_registry=DictRegistry(models={Rectangle: model}),
+    )
+    [rectangle] = query.evaluate(backend=backend)
+    assert rectangle.width in closed(2, 3)
+
+
+def test_a_model_without_a_tractable_mode_is_only_sampled():
+    """
+    The widths of both components overlap, so the model is not deterministic.
+    """
+    model = model_of_a_narrow_and_a_wide_width(wide_interval=closed(0, 3))
+    query = a(Rectangle)
+    backend = ProbabilisticBackend(
+        number_of_samples=5,
+        starts_with_mode=True,
+        model_registry=DictRegistry(models={Rectangle: model}),
+    )
+    assert not model.has_tractable_mode()
+    assert len(list(backend.sample_bindings(expression=query))) == 5

@@ -261,6 +261,13 @@ class ProbabilisticModel(Interface):
         :return: The mode and its log-likelihood.
         """
 
+    def has_tractable_mode(self) -> bool:
+        """
+        :return: Whether :meth:`log_mode` can compute the mode instead of raising an
+            :class:`~krrood.probabilistic_models.exceptions.IntractableError`.
+        """
+        return True
+
     def marginal(self, *, variables: Iterable[Variable]) -> Self | None:
         """
         Calculate the marginal distribution of a set of variables.

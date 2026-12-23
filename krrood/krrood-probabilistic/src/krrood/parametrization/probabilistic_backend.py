@@ -8,6 +8,9 @@ import copy
 from dataclasses import dataclass, field
 from typing_extensions import Iterable, Iterator, TypeVar
 
+import numpy as np
+import numpy.typing as npt
+
 import krrood.random_events.variable
 from krrood.random_events.product_algebra import Event
 
@@ -55,6 +58,9 @@ from krrood.parametrization.model_registries import (
 from krrood.parametrization.model_query_parameters import SelectedAttributesParameters
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.random_variable_generation import RandomVariableGeneration
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.factories import (
+    uniform_measure_of_simple_event,
+)
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 from krrood.probabilistic_models.causal_structure.graph import (
     EdgeMarkedGraph,
@@ -97,6 +103,14 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     The number of samples to generate.
 
     This is only used if the query does not specify a limit.
+    """
+
+    starts_with_mode: bool = field(kw_only=True, default=False)
+    """
+    Whether the first sample is a point of the mode of the conditioned and truncated
+    model, so that the most likely answer comes first.
+
+    A model without a tractable mode is only sampled.
     """
 
     causal_structures: dict[type, LearnedCausalStructure] = field(
@@ -217,7 +231,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             expression._get_expression_()._limit_ or self.number_of_samples
         )
 
-        samples = model.sample(amount=number_of_samples)
+        samples = self._samples_of_model(model=model, amount=number_of_samples)
         log_likelihoods = model.log_likelihood(events=samples)
         most_likely_first = log_likelihoods.argsort()[::-1]
         for bindings, log_likelihood in zip(
@@ -230,6 +244,24 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
                 associated_object=OperationResult(bindings=bindings),
                 log_likelihood=float(log_likelihood),
             )
+
+    def _samples_of_model(
+        self, *, model: ProbabilisticModel, amount: int
+    ) -> npt.NDArray[np.float64]:
+        """
+        :param model: The model to sample.
+        :param amount: The number of samples.
+        :return: The samples, the first one from the mode of the model if
+            :attr:`starts_with_mode` asks for it and the model can compute it.
+        """
+        samples = model.sample(amount=amount)
+        if not self.starts_with_mode or not model.has_tractable_mode():
+            return samples
+        most_likely_box = model.log_mode().event.simple_sets[0]
+        most_likely_sample = uniform_measure_of_simple_event(most_likely_box).sample(
+            amount=1
+        )
+        return np.concatenate([most_likely_sample, samples[1:]])
 
     def compute_log_likelihood(
         self, *, expression: Match[T], bindings: Bindings

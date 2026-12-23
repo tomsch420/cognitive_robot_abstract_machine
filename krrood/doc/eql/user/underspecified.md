@@ -238,6 +238,19 @@ for p in positions:
     print(p)
 ```
 
+### Example: starting with the most likely answer
+
+The answers are ordered by likelihood, but the first one is only the best of the samples
+drawn. With `starts_with_mode=True` the first answer is a point of the mode of the model,
+after it was restricted to the conditions of the query, so no other answer is more likely.
+This needs a model whose mode is tractable, such as a deterministic circuit; any other
+model is only sampled.
+
+```python
+backend = ProbabilisticBackend(number_of_samples=5, starts_with_mode=True)
+most_likely_position = next(iter(a(Position).evaluate(backend=backend)))
+```
+
 ### Example: conditioning on a literal
 
 ```python
