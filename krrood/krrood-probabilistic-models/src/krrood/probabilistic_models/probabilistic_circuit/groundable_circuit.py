@@ -104,6 +104,20 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def is_deterministic(self) -> bool:
+        """
+        :return: Whether the children of every sum have pairwise disjoint supports.
+        """
+        raise NotImplementedError
+
+    def has_tractable_mode(self) -> bool:
+        """
+        :meth:`~krrood.probabilistic_models.probabilistic_model.ProbabilisticModel.has_tractable_mode`
+        of a circuit, which holds if it is deterministic.
+        """
+        return self.is_deterministic()
+
+    @abstractmethod
     def marginal_in_place(self, *, variables: Iterable[Variable]) -> Self | None:
         """
         Marginalize the circuit to the variables in place.
