@@ -832,3 +832,41 @@ def test_a_model_without_a_tractable_mode_is_only_sampled():
     )
     assert not model.has_tractable_mode()
     assert len(list(backend.sample_bindings(expression=query))) == 5
+
+
+def test_a_backend_checks_the_determinism_of_a_model_once(monkeypatch):
+    model = model_of_a_narrow_and_a_wide_width(wide_interval=closed(2, 3))
+    checked_circuits = []
+    is_deterministic = ProbabilisticCircuit.is_deterministic
+
+    def record_check(circuit: ProbabilisticCircuit) -> bool:
+        """
+        :param circuit: The circuit whose determinism is checked.
+        :return: Whether it is deterministic.
+        """
+        checked_circuits.append(circuit)
+        return is_deterministic(circuit)
+
+    monkeypatch.setattr(ProbabilisticCircuit, "is_deterministic", record_check)
+    backend = ProbabilisticBackend(
+        number_of_samples=1,
+        starts_with_mode=True,
+        model_registry=DictRegistry(models={Rectangle: model}),
+    )
+    for minimum_width in (0, 1):
+        query = a(Rectangle)
+        list(query.where(query.width > minimum_width).evaluate(backend=backend))
+    [checked_circuit] = checked_circuits
+    assert checked_circuit is model
+
+
+def test_a_backend_checks_the_determinism_of_a_replaced_model():
+    deterministic = model_of_a_narrow_and_a_wide_width(wide_interval=closed(2, 3))
+    overlapping = model_of_a_narrow_and_a_wide_width(wide_interval=closed(0, 3))
+    registry = DictRegistry(models={Rectangle: deterministic})
+    backend = ProbabilisticBackend(starts_with_mode=True, model_registry=registry)
+    list(a(Rectangle).evaluate(backend=backend))
+    assert backend.mode_tractability_of_classes[Rectangle].is_tractable
+    registry.models[Rectangle] = overlapping
+    list(a(Rectangle).evaluate(backend=backend))
+    assert not backend.mode_tractability_of_classes[Rectangle].is_tractable

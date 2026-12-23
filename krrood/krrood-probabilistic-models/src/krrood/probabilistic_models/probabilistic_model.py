@@ -268,6 +268,17 @@ class ProbabilisticModel(Interface):
         """
         return True
 
+    def log_mode_unchecked(self) -> LogMode:
+        """
+        Calculate the mode without checking that it is tractable.
+
+        .. warning::
+            The result is only the mode if :meth:`has_tractable_mode` holds.
+
+        :return: The mode and its log-likelihood.
+        """
+        return self.log_mode()
+
     def marginal(self, *, variables: Iterable[Variable]) -> Self | None:
         """
         Calculate the marginal distribution of a set of variables.

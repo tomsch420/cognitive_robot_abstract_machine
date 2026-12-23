@@ -80,6 +80,46 @@ from krrood.entity_query_language.backends import GenerativeBackend
 
 T = TypeVar("T")
 
+# %% models of a match
+
+
+@dataclass(kw_only=True)
+class ModelOfMatch:
+    """
+    The model that answers a match.
+    """
+
+    model: ProbabilisticModel
+    """
+    The model after the conditions of the match were applied.
+    """
+
+    origin: ProbabilisticModel
+    """
+    The model it was conditioned and truncated from, or the model itself.
+
+    Both only remove support, so the mode is tractable if that of the origin is.
+    """
+
+
+@dataclass(kw_only=True)
+class ModeTractability:
+    """
+    Whether the mode of a model is tractable.
+    """
+
+    model: ProbabilisticModel
+    """
+    The model that was checked.
+    """
+
+    is_tractable: bool
+    """
+    What :meth:`~krrood.probabilistic_models.probabilistic_model.ProbabilisticModel.has_
+    tractable_mode` answered.
+    """
+
+
 # %% probabilistic backend
 
 
@@ -110,7 +150,19 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     Whether the first sample is a point of the mode of the conditioned and truncated
     model, so that the most likely answer comes first.
 
-    A model without a tractable mode is only sampled.
+    A match is only sampled if the mode of the model the registry provides for it is not
+    tractable.
+    """
+
+    mode_tractability_of_classes: dict[type, ModeTractability] = field(
+        init=False, repr=False, default_factory=dict
+    )
+    """
+    Whether the mode of the last model of each queried class is tractable, checked once
+    per model.
+
+    .. warning::
+        A model that is changed in place afterwards is not checked again.
     """
 
     causal_structures: dict[type, LearnedCausalStructure] = field(
@@ -224,14 +276,19 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         parameters = UnderspecifiedParameters(
             statement=expression, field_generation=self
         )
-        model = self._resolve_model_to_sample(
+        model_of_match = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
+        model = model_of_match.model
         number_of_samples = (
             expression._get_expression_()._limit_ or self.number_of_samples
         )
 
-        samples = self._samples_of_model(model=model, amount=number_of_samples)
+        samples = model.sample(amount=number_of_samples)
+        if self.starts_with_mode and self._has_tractable_mode(
+            model=model_of_match.origin, queried_class=parameters.queried_class
+        ):
+            samples = np.concatenate([self._sample_of_mode(model=model), samples[1:]])
         log_likelihoods = model.log_likelihood(events=samples)
         most_likely_first = log_likelihoods.argsort()[::-1]
         for bindings, log_likelihood in zip(
@@ -245,23 +302,31 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
                 log_likelihood=float(log_likelihood),
             )
 
-    def _samples_of_model(
-        self, *, model: ProbabilisticModel, amount: int
-    ) -> npt.NDArray[np.float64]:
+    @staticmethod
+    def _sample_of_mode(*, model: ProbabilisticModel) -> npt.NDArray[np.float64]:
         """
-        :param model: The model to sample.
-        :param amount: The number of samples.
-        :return: The samples, the first one from the mode of the model if
-            :attr:`starts_with_mode` asks for it and the model can compute it.
+        :param model: A model with a tractable mode.
+        :return: One sample, drawn uniformly from the first box of the mode.
         """
-        samples = model.sample(amount=amount)
-        if not self.starts_with_mode or not model.has_tractable_mode():
-            return samples
-        most_likely_box = model.log_mode().event.simple_sets[0]
-        most_likely_sample = uniform_measure_of_simple_event(most_likely_box).sample(
-            amount=1
-        )
-        return np.concatenate([most_likely_sample, samples[1:]])
+        most_likely_box = model.log_mode_unchecked().event.simple_sets[0]
+        return uniform_measure_of_simple_event(most_likely_box).sample(amount=1)
+
+    def _has_tractable_mode(
+        self, *, model: ProbabilisticModel, queried_class: type
+    ) -> bool:
+        """
+        :param model: The model to check.
+        :param queried_class: The class the model answers a match of.
+        :return: Whether the mode of the model is tractable, from
+            :attr:`mode_tractability_of_classes` if it is the last one checked.
+        """
+        known = self.mode_tractability_of_classes.get(queried_class)
+        if known is None or known.model is not model:
+            known = ModeTractability(
+                model=model, is_tractable=model.has_tractable_mode()
+            )
+            self.mode_tractability_of_classes[queried_class] = known
+        return known.is_tractable
 
     def compute_log_likelihood(
         self, *, expression: Match[T], bindings: Bindings
@@ -281,9 +346,10 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         parameters = UnderspecifiedParameters(
             statement=expression, field_generation=self
         )
-        model = self._resolve_model_to_sample(
+        model_of_match = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
+        model = model_of_match.model
         [log_likelihood] = model.log_likelihood(
             events=parameters.model_sample_from_bindings(
                 variables=model.variables, bindings=bindings
@@ -296,12 +362,13 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
 
     def _resolve_model_to_sample(
         self, *, parameters: UnderspecifiedParameters, expression: Match[T]
-    ) -> ProbabilisticModel:
+    ) -> ModelOfMatch:
         """
         :param parameters: The parameters extracted from *expression*.
         :param expression: The match being evaluated.
         :return: The model of the match's class, conditioned and truncated on the
-            match, and narrowed to the region of its primary cause if it searches one.
+            match, and narrowed to the region of its primary cause if it searches one,
+            which is then its own origin.
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
         """
         self.choose_adjustment_sets(parameters=parameters, expression=expression)
@@ -331,7 +398,10 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
 
         if truncated is None:
             raise NoSolutionFound(expression=expression._get_expression_())
-        return truncated
+        return ModelOfMatch(
+            model=truncated,
+            origin=truncated if parameters.search_cause_variables else model,
+        )
 
     @staticmethod
     def _resolve_cause_and_effect_variables(
