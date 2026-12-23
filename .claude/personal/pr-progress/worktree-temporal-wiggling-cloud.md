@@ -9,6 +9,7 @@ Done
 - Part pieces (cbdf59dcfb), per-category circuits in learn_partnet_part_pieces.py; smoke runs pass.
 
 Next
-- Read the full runs: body pieces (/root/runs/learn_pieces.log), part pieces + per-category circuits (/root/runs/learn_part_pieces.log); show sheets.
+- Part-pieces full run done (/root/runs/partnet-part-pieces): per-category RAT-SPN parts TV 0.46 vs 0.73 as one circuit; JPT per category 0.44 but 6719 s fit.
+- Read the rest of the body-pieces run (/root/runs/learn_pieces.log; JPT independent done: parts TV 0.46, pieces TV 0.47, draw 7216 s).
 - Push decision for local branch parts-given-owner-attributes (71e96ce84f, 93793d2aaf off part-chains).
 - Ask before moving the commits onto part-chains (#97) or pushing.
