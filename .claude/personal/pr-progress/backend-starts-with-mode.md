@@ -2,7 +2,8 @@
 - Field starts_with_mode on ProbabilisticBackend, needed by the decision-cycle item
 
 ## Done
-- Implemented, documented, tested, draft PR #105
+- Field, documentation, tests, draft PR #105
+- Determinism is checked once per model instead of for every query
 
 ## Next
-- Review by the user
+- Code review of the branch, then review by the user
