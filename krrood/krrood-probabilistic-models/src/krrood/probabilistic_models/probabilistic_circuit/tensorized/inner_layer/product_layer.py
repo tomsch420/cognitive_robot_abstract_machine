@@ -4,9 +4,11 @@ The layer of product units of a layered probabilistic circuit.
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 
 import numpy as np
+import numpy.typing as npt
 from array_api_compat import array_namespace
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from sortedcontainers import SortedSet
@@ -486,31 +488,37 @@ class ProductLayer(InnerLayer):
         return [Event() if support is None else support for support in result]
 
     @memoized
-    def log_mode_of_nodes(
+    def log_likelihoods_of_modes(
         self, *, variables: SortedSet, cache: QueryCache | None = None
-    ) -> tuple[list[Event], NodeValues]:
-        child_modes = [
-            child_layer.log_mode_of_nodes(variables=variables, cache=cache)
-            for child_layer in self.child_layers
-        ]
+    ) -> NodeValues:
+        return self.combine_factors(
+            child_results=[
+                child_layer.log_likelihoods_of_modes(variables=variables, cache=cache)[
+                    None, :
+                ]
+                for child_layer in self.child_layers
+            ],
+            reduction=RowReduction.SUM,
+        )[0]
 
-        own_variables = {variables[index] for index in self.variables}
-        events: list[Event | None] = [None] * self.number_of_nodes
-        values = np.zeros(self.number_of_nodes)
+    def edges_reaching_mode_of_node(
+        self, *, node: int, variables: SortedSet, cache: QueryCache
+    ) -> npt.NDArray[np.int64]:
+        return self.edges_of_node(node=node)
 
-        for edge in self.iterate_edges():
-            child_event = child_modes[edge.child_layer_index][0][edge.child_node]
-            values[edge.node] += child_modes[edge.child_layer_index][1][edge.child_node]
-            if events[edge.node] is None:
-                events[edge.node] = child_event.fill_missing_variables_pure(
-                    variables=own_variables
-                )
-            else:
-                events[edge.node] = events[edge.node].intersection_with(
-                    other=child_event
-                )
-
-        return [Event() if event is None else event for event in events], values
+    def combine_modes_of_children(
+        self, *, modes: list[Event], variables: SortedSet
+    ) -> Event:
+        if not modes:
+            return Event()
+        first_mode, *other_modes = modes
+        return functools.reduce(
+            Event.__and__,
+            other_modes,
+            first_mode.fill_missing_variables_pure(
+                variables={variables[index] for index in self.variables}
+            ),
+        )
 
     @memoized
     def moment_of_nodes(

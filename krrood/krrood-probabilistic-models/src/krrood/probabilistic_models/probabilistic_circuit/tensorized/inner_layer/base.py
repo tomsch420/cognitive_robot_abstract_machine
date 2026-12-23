@@ -59,6 +59,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.stacked_copies
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
     QueryCache,
+    QueryCacheKey,
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
@@ -438,6 +439,29 @@ class Layer(DataclassDeepcopyMixin, Interface):
         :param variables: The variables of the circuit.
         :param cache: The shared cache of the current query.
         :return: One event per node and the log-likelihoods of the modes.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def log_likelihoods_of_modes(
+        self, *, variables: SortedSet, cache: QueryCache | None = None
+    ) -> NodeValues:
+        """
+        :param variables: The variables of the circuit.
+        :param cache: The shared cache of the current query.
+        :return: The log-likelihood of the mode of every node of this layer.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def mode_of_node(
+        self, *, node: int, variables: SortedSet, cache: QueryCache
+    ) -> Event:
+        """
+        :param node: The index of a node of this layer.
+        :param variables: The variables of the circuit.
+        :param cache: The shared cache of the current query.
+        :return: The mode of the node.
         """
         raise NotImplementedError
 
@@ -998,6 +1022,72 @@ class InnerLayer(Layer, ABC):
         """
         return iter(self.inner_layer_edges)
 
+    # %% mode
+
+    @memoized
+    def log_mode_of_nodes(
+        self, *, variables: SortedSet, cache: QueryCache | None = None
+    ) -> tuple[list[Event], NodeValues]:
+        modes = [
+            self.mode_of_node(node=node, variables=variables, cache=cache)
+            for node in range(self.number_of_nodes)
+        ]
+        return modes, self.log_likelihoods_of_modes(variables=variables, cache=cache)
+
+    def mode_of_node(
+        self, *, node: int, variables: SortedSet, cache: QueryCache
+    ) -> Event:
+        key = QueryCacheKey(query=InnerLayer.mode_of_node, layer_id=id(self), node=node)
+        if key not in cache.results:
+            edges = self.inner_layer_edges
+            cache.results[key] = self.combine_modes_of_children(
+                modes=[
+                    self.child_layers[edges.child_layer_indices[position]].mode_of_node(
+                        node=int(edges.child_nodes[position]),
+                        variables=variables,
+                        cache=cache,
+                    )
+                    for position in self.edges_reaching_mode_of_node(
+                        node=node, variables=variables, cache=cache
+                    )
+                ],
+                variables=variables,
+            )
+        return cache.results[key]
+
+    def edges_of_node(self, *, node: int) -> npt.NDArray[np.int64]:
+        """
+        :param node: The index of a node of this layer.
+        :return: The positions of its edges in :attr:`inner_layer_edges`.
+        """
+        positions = self.edges.gather[node]
+        return positions[positions < self.edges.number_of_edges]
+
+    @abstractmethod
+    def edges_reaching_mode_of_node(
+        self, *, node: int, variables: SortedSet, cache: QueryCache
+    ) -> npt.NDArray[np.int64]:
+        """
+        :param node: The index of a node of this layer.
+        :param variables: The variables of the circuit.
+        :param cache: The shared cache of the current query.
+        :return: The positions in :attr:`inner_layer_edges` of the edges to the children
+            whose modes make up the mode of the node.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def combine_modes_of_children(
+        self, *, modes: list[Event], variables: SortedSet
+    ) -> Event:
+        """
+        :param modes: The modes of the children :meth:`edges_reaching_mode_of_node`
+            leads to.
+        :param variables: The variables of the circuit.
+        :return: The mode of the node, empty without children.
+        """
+        raise NotImplementedError
+
     def nodes_with_child_in(self, *, nodes_of_layers: dict[int, NodeMask]) -> NodeMask:
         edges = self.inner_layer_edges
         child_in = np.zeros(len(edges.nodes), dtype=bool)
@@ -1027,6 +1117,19 @@ class LeafLayer(Layer, ABC):
 
     def copy_with_child_layers(self, *, child_layers: list[Layer]) -> Self:
         return self
+
+    @memoized
+    def log_likelihoods_of_modes(
+        self, *, variables: SortedSet, cache: QueryCache | None = None
+    ) -> NodeValues:
+        _, log_likelihoods = self.log_mode_of_nodes(variables=variables, cache=cache)
+        return log_likelihoods
+
+    def mode_of_node(
+        self, *, node: int, variables: SortedSet, cache: QueryCache
+    ) -> Event:
+        modes, _ = self.log_mode_of_nodes(variables=variables, cache=cache)
+        return modes[node]
 
     @classmethod
     def stacked(
