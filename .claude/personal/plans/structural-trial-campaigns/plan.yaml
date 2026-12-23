@@ -35,36 +35,18 @@ tracks:
   name: Realistic benchmarks
   wave: evaluation
 items:
-- id: relation-and-entity-features
-  title: Features of relations, mixin parts and world entities
-  track: relational-structure
-  status: in progress
-  kind: feature
-  recommended_model: opus
-  branch: relation-and-entity-features
-  pull_request_number: 89
-  session: local Claude Code session 1e11d926-51ea-49a0-bfac-8ffdb1479826
-  depends_on: []
-  notes: 'Upstream cram2#1241, based on main; api-break (collection_association, FeatureDefinition
-    replaces AggregationStatistic). Collection associations, mixin part fields, type-valued
-    features, one-part relations, mapped classes, FeatureDefinition, choosing world objects
-    for a field (DomainObjectChoice, implies), access-path value caching. Entity notion removed;
-    GripperStateConfigurationMapping and semantic_digital_twin changes wait for the part that
-    draws a gripper configuration. Has cram2#1264 (open) merged in. About 5.3k lines.'
 - id: relation-structure-learning
   title: Learn the structure of relations
   track: relational-structure
   status: not started
   kind: feature
   recommended_model: opus
-  depends_on:
-  - relation-and-entity-features
-  notes: 'Stacks on relation-and-entity-features. From #76:
-    successions of part classes of ordered relations (replacing the markov_chain tests), nested
-    ordered relations, the class circuit learning relation structure, layered chain circuits,
-    relational_probabilistic_circuit.py, rx circuit additions. Tests: test_ordered_and_unordered_relations.py,
-    test_relational_probabilistic_circuit.py, test_relational_structure_learning.py. About
-    2k lines.'
+  depends_on: []
+  notes: 'Stacks on relation-and-entity-features. From #76: successions of part classes of
+    ordered relations (replacing the markov_chain tests), nested ordered relations, the class
+    circuit learning relation structure, layered chain circuits, relational_probabilistic_circuit.py,
+    rx circuit additions. Tests: test_ordered_and_unordered_relations.py, test_relational_probabilistic_circuit.py,
+    test_relational_structure_learning.py. About 2k lines.'
 - id: relational-structure-queries
   title: Query and draw relational structures
   track: relational-structure
@@ -73,11 +55,11 @@ items:
   recommended_model: opus
   depends_on:
   - relation-structure-learning
-  notes: 'Stacks on relation-structure-learning; api-break. From #76:
-    structure_distribution, structure_conditions, open_structure_limits, relational/exchangeable
-    grounding, parameterizer and probabilistic_backend (drawing structures, choosing entities
-    for the parts of a relation, grounding speed-ups; choosing world objects for a field already
-    came with relation-and-entity-features), probabilistic-query docs, causal test updates. Tests: test_structure_distribution.py,
+  notes: 'Stacks on relation-structure-learning; api-break. From #76: structure_distribution,
+    structure_conditions, open_structure_limits, relational/exchangeable grounding, parameterizer
+    and probabilistic_backend (drawing structures, choosing entities for the parts of a relation,
+    grounding speed-ups; choosing world objects for a field already came with relation-and-entity-features),
+    probabilistic-query docs, causal test updates. Tests: test_structure_distribution.py,
     test_plan_steps.py, test_open_collections.py, test_probabilistic_queries/, test_causal/.
     About 4k lines.'
 - id: structure-trial-campaigns
@@ -130,9 +112,8 @@ items:
   notes: 'Fork #78, stacked on #77. Benchmark data stays outside the repository; robosuite
     and NAS-Bench-201 are optional extras of experiments. Retarget once its bases are the
     split parts.'
-
 - id: part-chains
-  title: "Chain the parts of ordered relations"
+  title: Chain the parts of ordered relations
   branch: part-chains
   track: relational-structure
   pull_request_number: 97
@@ -142,10 +123,14 @@ items:
   status: in progress
   difficulty: design
   kind: feature
-  notes: 'Parts of a relation are i.i.d. given the owner: a part''s training row (relational_probabilistic_circuit.py) holds no fields of the part before it. Learn each part of an ordered relation conditioned on its predecessor and draw them in order (relational_grounding.py, structure_distribution.py); unordered stay exchangeable. Decide: exact inference over the chain (as Dynamic SPNs) or drawing only. Success: PartNet-Mobility front energy distance from 0.17 towards 0.02, fit near 96 %.'
-
+  notes: 'Parts of a relation are i.i.d. given the owner: a part''s training row (relational_probabilistic_circuit.py)
+    holds no fields of the part before it. Learn each part of an ordered relation conditioned
+    on its predecessor and draw them in order (relational_grounding.py, structure_distribution.py);
+    unordered stay exchangeable. Decide: exact inference over the chain (as Dynamic SPNs)
+    or drawing only. Success: PartNet-Mobility front energy distance from 0.17 towards 0.02,
+    fit near 96 %.'
 - id: architecture-and-furniture-benchmarks
-  title: "Structure benchmarks on system architectures and articulated furniture"
+  title: Structure benchmarks on system architectures and articulated furniture
   branch: null
   track: benchmarks
   depends_on:
@@ -153,5 +138,8 @@ items:
   status: not started
   difficulty: routine
   kind: feature
-  notes: 'Port, not cherry-pick, from local scratch branch scratch-nas-rat-spn (based on a demo merge): GNC against SBArchOpt NSGA-II (c6cc0c1aa4, sb-arch-opt extra) and PartNet-Mobility storage furniture (31436ff327..39aa457066: reader, front-sequence and room-sharing encodings, rejection, cross-validated measures). Data stays outside the repository.'
-landed_item_count: 3
+  notes: 'Port, not cherry-pick, from local scratch branch scratch-nas-rat-spn (based on a
+    demo merge): GNC against SBArchOpt NSGA-II (c6cc0c1aa4, sb-arch-opt extra) and PartNet-Mobility
+    storage furniture (31436ff327..39aa457066: reader, front-sequence and room-sharing encodings,
+    rejection, cross-validated measures). Data stays outside the repository.'
+landed_item_count: 4
