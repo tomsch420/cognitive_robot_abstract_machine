@@ -3,6 +3,8 @@ Answering entity queries with each backend.
 """
 
 import gc
+import math
+from dataclasses import dataclass
 from datetime import datetime
 from types import EllipsisType
 
@@ -22,7 +24,12 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
     RustworkxCircuitToLayeredCircuitConverter,
 )
+from krrood.probabilistic_models.distributions.multivariate_gaussian import (
+    Covariance,
+    MultivariateGaussianDistribution,
+)
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.rx.helper import fully_factorized
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
@@ -798,7 +805,7 @@ def test_an_answer_starting_with_the_mode_is_the_most_likely_one(representation)
         model_registry=DictRegistry(models={Rectangle: model}),
     )
     rows = list(backend.sample_bindings(expression=query))
-    assert len(rows) == backend.number_of_samples
+    assert len(rows) == backend.number_of_samples + 1
     assert rows[0].log_likelihood == pytest.approx(model.log_mode().log_likelihood)
 
 
@@ -815,7 +822,7 @@ def test_the_mode_an_answer_starts_with_satisfies_the_conditions_of_the_match():
         starts_with_mode=True,
         model_registry=DictRegistry(models={Rectangle: model}),
     )
-    [rectangle] = query.evaluate(backend=backend)
+    rectangle, *_ = query.evaluate(backend=backend)
     assert rectangle.width in closed(2, 3)
 
 
@@ -870,3 +877,108 @@ def test_a_backend_checks_the_determinism_of_a_replaced_model():
     registry.models[Rectangle] = overlapping
     list(a(Rectangle).evaluate(backend=backend))
     assert not backend.mode_tractability_of_classes[Rectangle].is_tractable
+
+
+# %% starting with modes that are hard to sample
+
+
+@dataclass(kw_only=True)
+class ShelfWithBooks:
+    """
+    An object with an integer attribute.
+    """
+
+    number_of_books: int
+    """
+    The number of books on the shelf.
+    """
+
+    height: float
+    """
+    The height of the shelf.
+    """
+
+
+def test_a_mode_next_to_an_excluded_integer_becomes_the_next_integer():
+    query = a(ShelfWithBooks)
+    query = query.where(query.number_of_books > 2)
+    backend = ProbabilisticBackend(number_of_samples=1, starts_with_mode=True)
+    most_likely, *_ = backend.sample_bindings(expression=query)
+    assert math.isfinite(most_likely.log_likelihood)
+    first_answer, *_ = query.evaluate(backend=backend)
+    assert first_answer == ShelfWithBooks(number_of_books=3, height=0.0)
+
+
+def test_a_mode_keeps_the_order_of_the_variables_of_its_model():
+    mean = {"y": 5.0, "x": -5.0, "z": 0.0}
+    model = MultivariateGaussianDistribution(
+        variables=[Continuous(name=f"KRROODPosition.{name}") for name in mean],
+        mean=np.array(list(mean.values())),
+        covariance=Covariance.from_matrix(matrix=np.eye(3)),
+    )
+    backend = ProbabilisticBackend(
+        number_of_samples=1,
+        starts_with_mode=True,
+        model_registry=DictRegistry(models={KRROODPosition: model}),
+    )
+    first_answer, *_ = a(KRROODPosition)(z=mean["z"]).evaluate(backend=backend)
+    assert (first_answer.x, first_answer.y) == (mean["x"], mean["y"])
+
+
+def test_a_mode_next_to_an_excluded_bound_is_possible_in_single_precision():
+    [width, height] = [
+        Continuous(name=f"Rectangle.{name}") for name in ("width", "height")
+    ]
+    model = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=fully_factorized([width, height])
+    ).to_namespace(namespace=np, floating_point_type=np.float32)
+    query = a(Rectangle)
+    query = query.where(query.width > 1)
+    backend = ProbabilisticBackend(
+        number_of_samples=1,
+        starts_with_mode=True,
+        model_registry=DictRegistry(models={Rectangle: model}),
+    )
+    first_answer, *_ = query.evaluate(backend=backend)
+    assert first_answer.width == np.nextafter(np.float32(1), np.float32(2))
+
+
+def test_a_mode_that_a_condition_outside_the_model_rejects_costs_no_answer():
+    query = a(Rectangle)
+    query = query.where(query.area > 0)
+    backend = ProbabilisticBackend(number_of_samples=50, starts_with_mode=True)
+    answers = list(query.evaluate(backend=backend))
+    assert answers
+    assert all(answer.area > 0 for answer in answers)
+
+
+def test_a_mode_of_a_point_and_an_interval_starts_with_the_point():
+    width, height = (
+        Continuous(name="Rectangle.width"),
+        Continuous(name="Rectangle.height"),
+    )
+    model = ProbabilisticCircuit()
+    root = SumUnit(probabilistic_circuit=model)
+    for distribution in (
+        DiracDeltaDistribution(variable=width, location=0.0, density_cap=1.0),
+        UniformDistribution(variable=width, interval=closed(2, 3).simple_sets[0]),
+    ):
+        sides = ProductUnit(probabilistic_circuit=model)
+        for side in (
+            distribution,
+            UniformDistribution(variable=height, interval=closed(0, 1).simple_sets[0]),
+        ):
+            sides.add_subcircuit(subcircuit=leaf(side, model))
+        root.add_subcircuit(subcircuit=sides, log_weight=np.log(0.5))
+    backend = ProbabilisticBackend(
+        number_of_samples=1,
+        starts_with_mode=True,
+        model_registry=DictRegistry(models={Rectangle: model}),
+    )
+    most_likely, *_ = backend.sample_bindings(expression=a(Rectangle))
+    assert most_likely.log_likelihood == pytest.approx(model.log_mode().log_likelihood)
+
+
+def test_the_mode_counts_towards_the_limit_of_a_query():
+    backend = ProbabilisticBackend(starts_with_mode=True)
+    assert len(list(a(Rectangle).limit(n=2).evaluate(backend=backend))) == 2
