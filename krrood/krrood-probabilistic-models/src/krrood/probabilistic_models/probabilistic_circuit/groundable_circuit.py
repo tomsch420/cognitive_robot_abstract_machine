@@ -117,6 +117,13 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
         """
         return self.is_deterministic()
 
+    def log_mode_unchecked(self) -> LogMode:
+        """
+        :meth:`~krrood.probabilistic_models.probabilistic_model.ProbabilisticModel.log_mode_unchecked`
+        of a circuit, which skips the check that it is deterministic.
+        """
+        return self.log_mode(check_determinism=False)
+
     @abstractmethod
     def marginal_in_place(self, *, variables: Iterable[Variable]) -> Self | None:
         """
