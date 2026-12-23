@@ -42,7 +42,7 @@ items:
   kind: feature
   recommended_model: opus
   depends_on: []
-  notes: 'Stacks on relation-and-entity-features. From #76: successions of part classes of
+  notes: 'Based on cram2 main, which holds relation-and-entity-features since cram2#1241 merged. From #76: successions of part classes of
     ordered relations (replacing the markov_chain tests), nested ordered relations, the class
     circuit learning relation structure, layered chain circuits, relational_probabilistic_circuit.py,
     rx circuit additions. Tests: test_ordered_and_unordered_relations.py, test_relational_probabilistic_circuit.py,
