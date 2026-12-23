@@ -1,10 +1,9 @@
 **Plan**
 - Cut positions and successions of part classes from #76 onto cram2 main, with grounding conditioned on them.
-- Leave open relations, structure distributions and the `relational_grounding` rename to relational-structure-queries.
 
 **Done**
-- Fork draft #106; cut committed; pre-commit clean; the 15 new relation tests pass on neem-4.
+- Fork draft #106 and upstream draft cram2#1305 at 646f63f9c6; code review fixes in; suites match main on neem-4.
 
 **Next**
-- Read the krrood_test, krrood_probabilistic_models_test and experiments suites (neem-4, /root/relation-structure-learning).
-- Code review, then the draft pull request to cram2 main.
+- Read CI on the upstream draft (coraplex was not run locally).
+- Discuss the API break with the code owners before asking for review.
