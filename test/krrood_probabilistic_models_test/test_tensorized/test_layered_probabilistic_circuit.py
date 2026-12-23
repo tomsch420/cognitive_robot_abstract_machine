@@ -668,6 +668,26 @@ def test_mode_of_a_non_deterministic_circuit_is_intractable(overlapping_mixture)
         ).log_mode()
 
 
+@pytest.mark.parametrize("is_layered", [False, True], ids=["rustworkx", "layered"])
+def test_a_deterministic_circuit_stays_deterministic_when_conditioned_or_truncated(
+    deterministic_mixture, x, y, is_layered
+):
+    circuit = deterministic_mixture
+    if is_layered:
+        circuit = RustworkxCircuitToLayeredCircuitConverter.convert(data=circuit)
+    [first_box, *_] = circuit.support.simple_sets
+    value = first_box[y].simple_sets[0].center()
+    several_boxes = (
+        SimpleEvent.from_data({x: closed(0.25, 0.5)}).as_composite_set()
+        | SimpleEvent.from_data({y: closed(0.25, 0.5)}).as_composite_set()
+    )
+    several_boxes.fill_missing_variables(variables=circuit.variables)
+    conditioned = circuit.conditional(point=VariableMap({y: value})).distribution
+    truncated = circuit.truncated(event=several_boxes).distribution
+    assert conditioned.is_deterministic()
+    assert truncated.is_deterministic()
+
+
 def test_determinism_matches_the_rustworkx_answer(any_circuit):
     assert (
         RustworkxCircuitToLayeredCircuitConverter.convert(
