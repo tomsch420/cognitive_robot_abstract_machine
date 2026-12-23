@@ -6,7 +6,9 @@ Done
 - Owner attributes implemented and tested; chained grounding fixed for several sampled owner values.
 - Small reruns: JPT chained fit 0.91 / TV 0.46; RAT-SPN chained fit 0.83 / TV 0.68.
 - Body pieces: reader, ORM regenerated in furn-tree, cache /root/runs/articulated_objects_pieces.pkl, real renders /root/runs/mesh-vs-pieces.
+- Part pieces (cbdf59dcfb), per-category circuits in learn_partnet_part_pieces.py; smoke runs pass.
 
 Next
-- Read the full body-pieces run (/root/runs/learn_pieces.log, /root/runs/partnet-pieces) and show its sheets.
+- Read the full runs: body pieces (/root/runs/learn_pieces.log), part pieces + per-category circuits (/root/runs/learn_part_pieces.log); show sheets.
+- Push decision for local branch parts-given-owner-attributes (71e96ce84f, 93793d2aaf off part-chains).
 - Ask before moving the commits onto part-chains (#97) or pushing.
