@@ -482,8 +482,12 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         host = self.copy_on_host()
         if check_determinism and not host.is_deterministic():
             raise IntractableError(model=self)
-        modes, values = host.root.log_mode_of_nodes(variables=self.variables)
-        return LogMode(event=modes[0], log_likelihood=float(values[0]))
+        cache = QueryCache()
+        [log_likelihood] = host.root.log_likelihoods_of_modes(
+            variables=self.variables, cache=cache
+        )
+        mode = host.root.mode_of_node(node=0, variables=self.variables, cache=cache)
+        return LogMode(event=mode, log_likelihood=float(log_likelihood))
 
     def sample(self, *, amount: int) -> SampleArray:
         """

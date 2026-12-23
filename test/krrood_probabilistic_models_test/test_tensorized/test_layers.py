@@ -60,6 +60,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.pr
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
+    QueryCache,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.dirac_delta_layer import (
     DiracDeltaLayer,
 )
@@ -1354,6 +1357,81 @@ def test_the_mode_of_a_product_fills_in_the_variables_of_the_other_factors(
     assert float(values[0]) == pytest.approx(np.log(0.5))
 
 
+@pytest.fixture
+def sum_of_products() -> SumLayer:
+    """
+    Two mixtures of three products of a uniform distribution over each of two variables:
+    the first prefers the last product, the second likes the first two equally.
+    """
+    products = ProductLayer.from_edges(
+        child_layers=[
+            uniform_layer_of(0, [(0, 1), (2, 3), (4, 5)]),
+            uniform_layer_of(1, [(0, 1)]),
+        ],
+        edges=InnerLayerEdges(
+            nodes=np.array([0, 0, 1, 1, 2, 2]),
+            child_layer_indices=np.array([0, 1, 0, 1, 0, 1]),
+            child_nodes=np.array([0, 0, 1, 0, 2, 0]),
+        ),
+        number_of_nodes=3,
+    )
+    return SumLayer.from_entries(
+        child_layers=[products],
+        log_weights=SparseEntries(
+            data=np.log([0.2, 0.2, 0.6, 0.4, 0.4, 0.2]),
+            rows=[0, 0, 0, 1, 1, 1],
+            columns=[0, 1, 2, 0, 1, 2],
+        ),
+        number_of_nodes=2,
+    )
+
+
+def test_the_mode_of_a_node_builds_the_modes_of_only_the_nodes_that_reach_it(
+    sum_of_products, x, y
+):
+    cache = QueryCache()
+    mode = sum_of_products.mode_of_node(
+        node=0, variables=SortedSet([x, y]), cache=cache
+    )
+    assert (
+        mode
+        == SimpleEvent.from_data({x: closed(4, 5), y: closed(0, 1)}).as_composite_set()
+    )
+    [products] = sum_of_products.child_layers
+    built_nodes = {
+        key.node
+        for key in cache.results
+        if key.layer_id == id(products) and key.node is not None
+    }
+    assert built_nodes == {2}
+
+
+def test_equally_likely_children_are_all_part_of_the_mode_of_a_sum(
+    sum_of_products, x, y
+):
+    modes, log_likelihoods = sum_of_products.log_mode_of_nodes(
+        variables=SortedSet([x, y])
+    )
+    assert (
+        modes[1]
+        == SimpleEvent.from_data(
+            {x: closed(0, 1) | closed(2, 3), y: closed(0, 1)}
+        ).as_composite_set()
+    )
+    np.testing.assert_allclose(log_likelihoods, np.log([0.6, 0.4]))
+
+
+def test_the_mode_of_a_sum_without_a_possible_child_is_empty(x):
+    root = SumLayer.from_entries(
+        child_layers=[uniform_layer_of(0, [(0, 1)])],
+        log_weights=SparseEntries(data=np.array([0.0]), rows=[0], columns=[0]),
+        number_of_nodes=2,
+    )
+    modes, log_likelihoods = root.log_mode_of_nodes(variables=SortedSet([x]))
+    assert modes[1].is_empty()
+    assert log_likelihoods[1] == -np.inf
+
+
 # %% a learned circuit
 
 
@@ -1411,6 +1489,15 @@ def test_probability_of_a_simple_event_of_a_learned_circuit(
     assert layered_joint_probability_tree.probability_of_simple_event(
         event=event
     ) == pytest.approx(joint_probability_tree.probability_of_simple_event(event=event))
+
+
+def test_the_mode_of_a_learned_circuit(
+    joint_probability_tree, layered_joint_probability_tree
+):
+    mode = layered_joint_probability_tree.log_mode()
+    expected = joint_probability_tree.log_mode()
+    assert mode.event == expected.event
+    assert mode.log_likelihood == pytest.approx(expected.log_likelihood)
 
 
 def test_expectation_of_a_learned_circuit(
