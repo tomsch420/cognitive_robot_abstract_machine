@@ -40,6 +40,11 @@ class GraphicsProcessorVariable(StrEnum):
     Whether jax claims most of the GPU memory when it starts.
     """
 
+    JAX_MEMORY_FRACTION = "XLA_PYTHON_CLIENT_MEM_FRACTION"
+    """
+    The fraction of the whole GPU memory jax allocates at most.
+    """
+
     VISIBLE_DEVICES = "CUDA_VISIBLE_DEVICES"
     """
     The GPUs a process sees.
@@ -70,12 +75,22 @@ class Machine:
     The memory of the GPU, ``None`` on a machine without one.
     """
 
+    graphics_processor_bytes: int | None = None
+    """
+    The size of the whole GPU memory, ``None`` if the shares do not hold jax to theirs.
+    """
+
     @classmethod
     def from_current_process(
-        cls, *, graphics_processor_memory: DeviceMemory | None = None
+        cls,
+        *,
+        graphics_processor_memory: DeviceMemory | None = None,
+        graphics_processor_bytes: int | None = None,
     ) -> Machine:
         """
         :param graphics_processor_memory: The memory of the GPU, ``None`` without one.
+        :param graphics_processor_bytes: The size of the whole GPU memory, see
+            :attr:`graphics_processor_bytes`.
         :return: The machine as the current process sees it: the cores it may run on
             and the memory of the host within its control group.
         """
@@ -83,6 +98,7 @@ class Machine:
             processor_cores=os.sched_getaffinity(0),
             host_memory=HostMemory(),
             graphics_processor_memory=graphics_processor_memory,
+            graphics_processor_bytes=graphics_processor_bytes,
         )
 
 
@@ -115,6 +131,11 @@ class MachineShare:
     The resident host memory above which the process is stopped.
     """
 
+    graphics_processor_fraction: float | None = None
+    """
+    The fraction of the whole GPU memory jax is held to, ``None`` without such a limit.
+    """
+
     def process_environment(self, *, environment: dict[str, str]) -> dict[str, str]:
         """
         :param environment: The environment the process would otherwise get.
@@ -127,6 +148,10 @@ class MachineShare:
             confined[variable] = str(len(self.processor_cores))
         if self.device is Device.GRAPHICS_PROCESSOR:
             confined[GraphicsProcessorVariable.JAX_MEMORY_PREALLOCATION] = "false"
+            if self.graphics_processor_fraction is not None:
+                confined[GraphicsProcessorVariable.JAX_MEMORY_FRACTION] = str(
+                    self.graphics_processor_fraction
+                )
         else:
             confined[GraphicsProcessorVariable.VISIBLE_DEVICES] = ""
         return confined
@@ -214,6 +239,11 @@ class MachineDivision:
             if self.graphics_processor_shares
             else 0
         )
+        graphics_processor_fraction = (
+            graphics_processor_share / machine.graphics_processor_bytes
+            if machine.graphics_processor_bytes
+            else None
+        )
         return [
             MachineShare(
                 device=(
@@ -230,6 +260,11 @@ class MachineDivision:
                     else host_share
                 ),
                 host_memory_limit_bytes=int(self.host_memory_limit_shares * host_share),
+                graphics_processor_fraction=(
+                    graphics_processor_fraction
+                    if index < self.graphics_processor_shares
+                    else None
+                ),
             )
             for index in range(count)
         ]

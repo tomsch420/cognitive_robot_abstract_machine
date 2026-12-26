@@ -27,7 +27,6 @@ from pathlib import Path
 import jax
 import numpy as np
 import psutil
-import torch
 from krrood_compute_resources.machine import Machine, MachineDivision, MachineShare
 from krrood_compute_resources.torch_memory import TorchDeviceMemory
 from krrood.adapters.json_serializer import from_json, to_json
@@ -76,9 +75,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage 
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
     CompilerOption,
     CompilerVariable,
-)
-from krrood.probabilistic_models.learning.parameters.torch_circuit_parameter_learning import (
-    TorchDeviceType,
 )
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
@@ -210,6 +206,14 @@ class RunExecution:
         learned to its file, for the queries of the chosen configuration.
         """
         jax.config.update("jax_enable_x64", True)
+        setting = self.run.setting
+        if (
+            setting.uses_graphics_processor
+            and setting.array_library is ArrayLibrary.TORCH
+        ):
+            TorchDeviceMemory().limit_process(
+                budget_bytes=self.limits.memory_budget_bytes
+            )
         dataset = PreparedDatasets(cache_directory=self.cache_directory).load(
             name=self.run.dataset
         )
@@ -503,16 +507,12 @@ class BenchmarkRunner:
         :return: The machine the benchmark runs on, with the memory of the first CUDA
             device if the division has shares of the GPU.
         """
+        if not self.division.graphics_processor_shares:
+            return Machine.from_current_process()
+        memory = TorchDeviceMemory()
         return Machine.from_current_process(
-            graphics_processor_memory=(
-                TorchDeviceMemory(
-                    device=torch.device(
-                        TorchDeviceType.COMPUTE_UNIFIED_DEVICE_ARCHITECTURE
-                    )
-                )
-                if self.division.graphics_processor_shares
-                else None
-            )
+            graphics_processor_memory=memory,
+            graphics_processor_bytes=memory.total_bytes(),
         )
 
     def log_file(self, *, run: BenchmarkRun) -> Path:
