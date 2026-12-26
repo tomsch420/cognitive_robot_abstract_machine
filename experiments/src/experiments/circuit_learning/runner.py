@@ -15,6 +15,7 @@ import functools
 import json
 import math
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -131,7 +132,7 @@ class RunLimits:
     The limits every run of a benchmark keeps to.
     """
 
-    training_duration: timedelta = timedelta(hours=4)
+    training_duration: timedelta = timedelta(hours=1)
     """
     The time after which training that has not ended by its own criterion starts no
     further step.
@@ -142,10 +143,16 @@ class RunLimits:
     The time after which a run of queries is stopped.
     """
 
+    overrun_allowance: timedelta = timedelta(minutes=10)
+    """
+    The time a method that stops by itself may take beyond :attr:`training_duration` to
+    finish the step it is in; every other method is stopped without a circuit at once.
+    """
+
     evaluation_allowance: timedelta = timedelta(hours=1)
     """
-    The time a training run has beyond its training, for finishing the step that is
-    running when :attr:`training_duration` passes and for evaluating the circuit.
+    The time a training run has beyond its training, for loading the dataset and
+    evaluating the circuit.
     """
 
     memory_budget_bytes: int = 0
@@ -158,7 +165,9 @@ class RunLimits:
         """
         :return: The time after which a training run is stopped.
         """
-        return self.training_duration + self.evaluation_allowance
+        return (
+            self.training_duration + self.overrun_allowance + self.evaluation_allowance
+        )
 
 
 # %% one run
@@ -235,6 +244,7 @@ class RunExecution:
             context=TrainingContext(
                 convergence=Convergence(maximum_duration=self.limits.training_duration),
                 memory_budget_bytes=self.limits.memory_budget_bytes,
+                overrun_allowance=self.limits.overrun_allowance,
             ),
         ).run()
         if self.run.kind is RunKind.SEARCH:
@@ -577,6 +587,8 @@ class BenchmarkRunner:
                 str(self.cache_directory),
                 "--training-seconds",
                 str(limits.training_duration.total_seconds()),
+                "--overrun-seconds",
+                str(limits.overrun_allowance.total_seconds()),
                 "--memory-budget-bytes",
                 str(limits.memory_budget_bytes),
             ],
@@ -604,7 +616,7 @@ class BenchmarkRunner:
         """
         exit_code = running.process.poll()
         if exit_code is not None:
-            return RunStatus.FINISHED if exit_code == 0 else RunStatus.FAILED
+            return self.status_of_exit_code(exit_code=exit_code)
         if running.elapsed > running.timeout:
             running.process.kill()
             running.process.wait()
@@ -617,6 +629,19 @@ class BenchmarkRunner:
             running.process.wait()
             return RunStatus.OUT_OF_MEMORY
         return None
+
+    @staticmethod
+    def status_of_exit_code(*, exit_code: int) -> RunStatus:
+        """
+        :param exit_code: The exit code of the process of a run, the negative number of
+            the signal that ended it if one did.
+        :return: How the run ended.
+        """
+        if exit_code == 0:
+            return RunStatus.FINISHED
+        if exit_code == -signal.SIGALRM:
+            return RunStatus.TIMED_OUT
+        return RunStatus.FAILED
 
     def run(self) -> None:
         """
@@ -713,6 +738,11 @@ def main() -> None:
         default=default_limits.training_duration.total_seconds(),
     )
     parser.add_argument(
+        "--overrun-seconds",
+        type=float,
+        default=default_limits.overrun_allowance.total_seconds(),
+    )
+    parser.add_argument(
         "--datasets", nargs="+", default=[name.name for name in DatasetName]
     )
     parser.add_argument(
@@ -751,6 +781,7 @@ def main() -> None:
     arguments = parser.parse_args()
     limits = RunLimits(
         training_duration=timedelta(seconds=arguments.training_seconds),
+        overrun_allowance=timedelta(seconds=arguments.overrun_seconds),
         memory_budget_bytes=arguments.memory_budget_bytes,
     )
     if Command(arguments.command) is Command.EXECUTE:

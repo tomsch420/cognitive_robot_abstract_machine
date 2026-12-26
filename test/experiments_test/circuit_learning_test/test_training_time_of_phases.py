@@ -46,26 +46,10 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 )
 from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
+from .simulated_clock import SimulatedClock
+
 
 # %% phases that use up their training time
-
-
-@dataclass(kw_only=True)
-class SimulatedClock:
-    """
-    A clock that only advances when it is told to.
-    """
-
-    seconds: float = 0.0
-    """
-    The current time.
-    """
-
-    def monotonic(self) -> float:
-        """
-        :return: The current time, as :func:`time.monotonic` returns it.
-        """
-        return self.seconds
 
 
 @dataclass(kw_only=True)

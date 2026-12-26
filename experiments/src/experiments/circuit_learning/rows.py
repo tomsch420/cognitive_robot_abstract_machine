@@ -140,6 +140,11 @@ class TrainingResult(ExperimentResult):
     Wall-clock time of learning, structure and compilation included.
     """
 
+    reached_time_limit: bool
+    """
+    Whether learning took all the training time it was given.
+    """
+
     epochs_until_convergence: int | None
     """
     Number of passes over the training rows, ``None`` for methods without iterations.
@@ -193,6 +198,14 @@ class TrainingResult(ExperimentResult):
     Mean log-likelihood of the test rows of positive likelihood, minus infinity if there
     are none.
     """
+
+    @property
+    def is_cut_off(self) -> bool:
+        """
+        :return: Whether a limit ended the training or a part of it before the method
+            stopped by itself.
+        """
+        return self.reached_time_limit or self.converged is False
 
 
 @dataclass(kw_only=True)

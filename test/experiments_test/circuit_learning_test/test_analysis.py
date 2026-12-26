@@ -63,12 +63,16 @@ def training_result(
     test: float,
     validation: float = 0.0,
     fraction_without_support: float = 0.0,
+    reached_time_limit: bool = False,
+    converged: bool | None = None,
 ) -> TrainingResult:
     """
     :param run: The run that learned the circuit.
     :param test: The mean test log-likelihood.
     :param validation: The mean validation log-likelihood.
     :param fraction_without_support: The fraction of test rows of likelihood zero.
+    :param reached_time_limit: Whether it took all its training time.
+    :param converged: Whether its iterations converged.
     :return: The measured training.
     """
     return TrainingResult(
@@ -80,9 +84,10 @@ def training_result(
             mean_log_likelihood_of_possible_rows=validation,
         ),
         training_duration=timedelta(seconds=10),
+        reached_time_limit=reached_time_limit,
         epochs_until_convergence=None,
         average_epoch_duration=None,
-        converged=None,
+        converged=converged,
         peak_memory_bytes=0,
         number_of_parameters=2000,
         number_of_edges=0,
@@ -260,6 +265,32 @@ def test_a_tolerated_fraction_without_support_does_not_change_the_quality():
 
     assert qualities[0] == qualities[1]
     assert qualities[2] < qualities[1]
+
+
+def test_trainings_a_limit_ended_are_counted_once():
+    """
+    A training counts as cut off if it took all its time, did not converge or was
+    stopped without a circuit, but not if it stopped by itself.
+    """
+    method = LearningMethod.HIDDEN_CHOW_LIU_TREE
+    [out_of_time, not_converged, converged, stopped] = [
+        run_of(dataset=DatasetName.NLTCS, method=method, configuration=configuration)
+        for configuration in range(4)
+    ]
+    results = SurveyResults(
+        trainings=[
+            training_result(
+                run=out_of_time, test=-1.0, reached_time_limit=True, converged=False
+            ),
+            training_result(run=not_converged, test=-1.0, converged=False),
+            training_result(run=converged, test=-1.0, converged=True),
+        ],
+        run_records=[
+            RunRecord(run=stopped, status=RunStatus.TIMED_OUT, duration=timedelta())
+        ],
+    )
+
+    assert results.cut_off_trainings(method=method) == 3
 
 
 def test_methods_beyond_the_limits_share_the_last_rank(results):

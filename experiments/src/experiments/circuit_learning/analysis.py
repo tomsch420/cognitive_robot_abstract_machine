@@ -243,6 +243,25 @@ class SurveyResults:
             repeated.setdefault(case, RepeatedTraining()).results.append(training)
         return repeated
 
+    def cut_off_trainings(self, *, method: LearningMethod) -> int:
+        """
+        :param method: A method.
+        :return: How many of its trainings a limit ended, with or without a circuit.
+        """
+        stopped = {
+            record.run.key
+            for record in self.run_records
+            if record.run.method is method
+            and record.run.kind is not RunKind.QUERIES
+            and record.status is RunStatus.TIMED_OUT
+        }
+        cut_off = {
+            training.run.key
+            for training in self.trainings
+            if training.run.method is method and training.is_cut_off
+        }
+        return len(stopped | cut_off)
+
     @cached_property
     def cases_beyond_limits(self) -> set[TrainingCase]:
         """
@@ -375,8 +394,8 @@ class SurveyTables:
     def summary(self) -> LatexTable:
         """
         :return: For every method its mean rank on all datasets and on those of every
-            kind, on how many it learned a circuit, and the medians over these of the
-            training time and the number of parameters.
+            kind, on how many it learned a circuit, how many trainings a limit ended, and
+            the medians of the training time and the number of parameters.
         """
         by_kind = self.results.datasets_by_kind()
         mean_ranks = [
@@ -400,6 +419,7 @@ class SurveyTables:
                         for ranks in mean_ranks
                     ),
                     f"{len(trainings)}/{len(self.results.datasets)}",
+                    f"{self.results.cut_off_trainings(method=method)}",
                     f"{seconds:.0f}",
                     f"{parameters / 1000:.1f}",
                 ]
@@ -410,6 +430,7 @@ class SurveyTables:
                 "All",
                 *(kind.capitalize() for kind in by_kind),
                 "Learned",
+                "Cut off",
                 "Time (s)",
                 "Parameters ($10^3$)",
             ],

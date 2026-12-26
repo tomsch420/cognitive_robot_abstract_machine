@@ -6,6 +6,7 @@ from __future__ import annotations
 
 # %% imports
 import math
+import time
 from datetime import timedelta
 
 import numpy as np
@@ -13,14 +14,22 @@ import pytest
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.memory import HostMemory
 
+from experiments.circuit_learning import methods
 from experiments.circuit_learning.datasets import BenchmarkDataset
 from experiments.circuit_learning.exceptions import ChunkTooLargeForMemoryError
+from experiments.circuit_learning.measurements import TrainingMeasurement
 from experiments.circuit_learning.methods import (
+    BaggedEnsemble,
+    ComponentTrainingTimes,
     ExpectationMaximizationPhase,
+    GaussianMixtureOfScikitLearn,
+    LearnSumProductNetworkByValidation,
     ParameterLearnerBuilder,
     RandomTensorizedSumProductNetworkByGradientDescent,
+    StrudelByValidation,
     TrainingContext,
 )
+from experiments.circuit_learning.records import BenchmarkRun, RunKind
 from experiments.circuit_learning.settings import (
     ComputationSetting,
     EdgeRepresentation,
@@ -38,6 +47,8 @@ from krrood.probabilistic_models.learning.parameters.training_schedule import (
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
+
+from .simulated_clock import SimulatedClock
 
 
 @pytest.fixture
@@ -225,3 +236,82 @@ def test_a_context_is_out_of_time_once_no_training_time_is_left(
     )
 
     assert context.is_out_of_time() is out_of_time
+
+
+def test_the_training_time_left_shrinks_since_the_training_started():
+    """
+    Iterative training that starts late gets only the rest of the training time.
+    """
+    context = TrainingContext(
+        convergence=Convergence(maximum_duration=timedelta(hours=1)),
+        memory_budget_bytes=2**30,
+        started=time.monotonic() - timedelta(minutes=40).total_seconds(),
+    )
+
+    left = context.remaining_convergence.maximum_duration
+
+    assert left.total_seconds() == pytest.approx(
+        timedelta(minutes=20).total_seconds(), abs=1.0
+    )
+
+
+@pytest.mark.parametrize(
+    ("component_duration", "are_spent"),
+    [(timedelta(minutes=25), False), (timedelta(minutes=40), True)],
+)
+def test_no_component_starts_that_would_overrun_the_training_time(
+    component_duration, are_spent, monkeypatch
+):
+    """
+    A further component starts only if one as slow as the slowest ends within the
+    training time and the allowance of ten minutes.
+    """
+    clock = SimulatedClock()
+    monkeypatch.setattr(methods, "time", clock)
+    training_times = ComponentTrainingTimes(
+        context=TrainingContext(
+            convergence=Convergence(maximum_duration=timedelta(hours=1)),
+            memory_budget_bytes=2**30,
+        ),
+        number_of_components=4,
+    )
+    training_times.next_context()
+
+    clock.seconds += component_duration.total_seconds()
+
+    assert training_times.are_spent is are_spent
+
+
+@pytest.mark.parametrize(
+    ("method", "longest_minutes"),
+    [
+        (LearnSumProductNetworkByValidation(), 60),
+        (GaussianMixtureOfScikitLearn(), 60),
+        (StrudelByValidation(), 70),
+        (BaggedEnsemble(method=LearnSumProductNetworkByValidation()), 70),
+    ],
+    ids=["learn_spn", "gaussian_mixture", "strudel", "bagged_learn_spn"],
+)
+def test_only_methods_that_stop_by_themselves_may_overrun_the_training_time(
+    method, longest_minutes, dataset
+):
+    """
+    A method that cannot stop is ended exactly when its training time has passed.
+    """
+    measurement = TrainingMeasurement(
+        measured_run=BenchmarkRun(
+            kind=RunKind.TRAINING,
+            dataset=dataset.name,
+            method=method.name,
+            setting=ComputationSetting.host(),
+        ),
+        dataset=dataset,
+        method=method,
+        context=TrainingContext(
+            convergence=Convergence(maximum_duration=timedelta(hours=1)),
+            memory_budget_bytes=2**30,
+            overrun_allowance=timedelta(minutes=10),
+        ),
+    )
+
+    assert measurement.longest_training_duration() == timedelta(minutes=longest_minutes)

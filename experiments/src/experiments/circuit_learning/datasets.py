@@ -178,6 +178,21 @@ class BenchmarkDataset:
         result.variables = self.variables
         return result
 
+    def standardized(self) -> Self:
+        """
+        :return: The dataset with every column of floats standardized by the mean and the
+            standard deviation of its training rows, a column that is constant in the
+            training rows only centered.
+        """
+        continuous = self.train.select_dtypes("float")
+        mean, deviation = continuous.mean(), continuous.std(ddof=0)
+        deviation = deviation.where(deviation > 0, 1.0)
+        train, validation, test = (
+            split.assign(**(split[continuous.columns] - mean) / deviation)
+            for split in (self.train, self.validation, self.test)
+        )
+        return dataclasses.replace(self, train=train, validation=validation, test=test)
+
     def encoded(self, *, frame: pd.DataFrame) -> np.ndarray:
         """
         :param frame: Rows of one of the splits.
@@ -781,7 +796,18 @@ class PreparedDatasets:
     def load(self, *, name: DatasetName) -> BenchmarkDataset:
         """
         :param name: A dataset.
-        :return: The dataset, prepared from its source on first use.
+        :return: The dataset, prepared from its source on first use; the continuous
+            columns of a mixed dataset are standardized.
+        """
+        source = DatasetSources(cache_directory=self.cache_directory).find(name=name)
+        dataset = self.prepared(source=source, name=name)
+        return dataset.standardized() if source.kind is DatasetKind.MIXED else dataset
+
+    def prepared(self, *, source: DatasetSource, name: DatasetName) -> BenchmarkDataset:
+        """
+        :param source: The source of the dataset.
+        :param name: Its name.
+        :return: The dataset as its source publishes it, from its files if they exist.
         """
         files = {
             split: self.split_file(name=name, split=split) for split in DatasetSplit
@@ -793,9 +819,7 @@ class PreparedDatasets:
                 validation=pd.read_pickle(files[DatasetSplit.VALIDATION]),
                 test=pd.read_pickle(files[DatasetSplit.TEST]),
             )
-        dataset = (
-            DatasetSources(cache_directory=self.cache_directory).find(name=name).load()
-        )
+        dataset = source.load()
         files[DatasetSplit.TRAIN].parent.mkdir(parents=True, exist_ok=True)
         dataset.train.to_pickle(files[DatasetSplit.TRAIN])
         dataset.validation.to_pickle(files[DatasetSplit.VALIDATION])

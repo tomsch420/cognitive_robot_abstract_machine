@@ -309,6 +309,35 @@ class TrainingContext:
     The most memory of its device a training step may allocate.
     """
 
+    overrun_allowance: timedelta = timedelta(minutes=10)
+    """
+    The time a part of the training that is running once the training time has passed
+    may still take.
+    """
+
+    started: float = field(default_factory=lambda: time.monotonic())
+    """
+    When the training started, in seconds of :func:`time.monotonic`.
+    """
+
+    @property
+    def time_left(self) -> timedelta | None:
+        """
+        :return: The training time left, ``None`` without a limit.
+        """
+        maximum_duration = self.convergence.maximum_duration
+        if maximum_duration is None:
+            return None
+        spent = timedelta(seconds=time.monotonic() - self.started)
+        return max(maximum_duration - spent, timedelta())
+
+    @property
+    def remaining_convergence(self) -> Convergence:
+        """
+        :return: :attr:`convergence` for an iterative training that starts now.
+        """
+        return dataclasses.replace(self.convergence, maximum_duration=self.time_left)
+
     def device_memory(self, *, setting: ComputationSetting) -> DeviceMemory:
         """
         :param setting: The setting that trains.
@@ -346,7 +375,7 @@ class TrainingContext:
         """
         :return: Whether no training time is left within the limits.
         """
-        return self.convergence.is_out_of_time(elapsed=timedelta())
+        return self.remaining_convergence.is_out_of_time(elapsed=timedelta())
 
     def rows_per_step(
         self,
@@ -406,7 +435,7 @@ class TrainingContext:
         )
         return learner.minimize_until_converged(
             setting.asarray(rows=rows),
-            convergence=self.convergence,
+            convergence=self.remaining_convergence,
             mini_batches=mini_batches,
         )
 
@@ -563,6 +592,15 @@ class BenchmarkMethod(DependsOnSeedSequence, ABC):
         """
         return False
 
+    @property
+    def stops_at_time_limit(self) -> bool:
+        """
+        :return: Whether the method ends by itself once its training time has passed,
+            with the best circuit so far; a method that cannot has no circuit until it
+            is done.
+        """
+        return False
+
     @abstractmethod
     def configurations(self) -> list[Self]:
         """
@@ -662,6 +700,10 @@ class RandomTensorizedSumProductNetworkByMiniBatches(
     """
     The most rows per step, fewer if they do not fit in memory.
     """
+
+    @property
+    def stops_at_time_limit(self) -> bool:
+        return True
 
     def learn(
         self,
@@ -918,7 +960,7 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
             representation=ProbabilisticCircuit,
         )
         rows = dataset.encoded(frame=dataset.train)
-        history = context.convergence.history_until_converged(
+        history = context.remaining_convergence.history_until_converged(
             training=ExpectationMaximizationTraining(
                 arguments=(rows,),
                 mini_batches=MiniBatches(),
@@ -1083,6 +1125,10 @@ class TrainedByExpectationMaximizationPhases(BenchmarkMethod, ABC):
     """
     The phases of training, in order.
     """
+
+    @property
+    def stops_at_time_limit(self) -> bool:
+        return True
 
     def learned_by_phases(
         self,
@@ -1717,6 +1763,10 @@ class BayesianSumProductNetworkByValidation(SumProductNetworkByValidation):
     """
 
     @property
+    def stops_at_time_limit(self) -> bool:
+        return True
+
+    @property
     def name(self) -> LearningMethod:
         return LearningMethod.BAYESIAN_SUM_PRODUCT_NETWORK
 
@@ -1816,6 +1866,13 @@ class BenchmarkRelearning(CircuitRelearning):
         )
         self.histories.append(learned.history)
         return learned.circuit
+
+    def has_time_left(self) -> bool:
+        """
+        Whether the training time fits another iteration, see
+        :meth:`CircuitRelearning.has_time_left`.
+        """
+        return not self.training_times.are_spent
 
     def expected_edge_counts(
         self, *, circuit: LayeredProbabilisticCircuit
@@ -1947,6 +2004,10 @@ class GreedyStructureSearchByValidation(
     The search, whose time limit the training context sets.
     """
 
+    @property
+    def stops_at_time_limit(self) -> bool:
+        return True
+
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
 
@@ -1958,7 +2019,7 @@ class GreedyStructureSearchByValidation(
         context: TrainingContext,
     ) -> LearnedCircuit:
         run = dataclasses.replace(
-            self.search, maximum_duration=context.convergence.maximum_duration
+            self.search, maximum_duration=context.time_left
         ).learn(
             variables=dataset.variables,
             data=dataset.encoded(frame=dataset.train),
@@ -2389,6 +2450,10 @@ class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
     """
 
     @property
+    def stops_at_time_limit(self) -> bool:
+        return True
+
+    @property
     @abstractmethod
     def kind(self) -> EnsembleKind:
         """
@@ -2529,26 +2594,38 @@ class ComponentTrainingTimes:
     The number of components that share the training time.
     """
 
-    started: float = field(default_factory=lambda: time.monotonic())
+    component_starts: list[float] = field(default_factory=list)
     """
-    When the whole training started, in seconds of :func:`time.monotonic`.
+    When every component given its share so far started, in seconds of
+    :func:`time.monotonic`.
     """
 
-    learned_components: int = 0
-    """
-    The number of components that were given their share.
-    """
+    @property
+    def longest_component(self) -> timedelta:
+        """
+        :return: The time the slowest component so far took, the last one until now.
+        """
+        ends = [*self.component_starts[1:], time.monotonic()]
+        return timedelta(
+            seconds=max(
+                (end - start for start, end in zip(self.component_starts, ends)),
+                default=0.0,
+            )
+        )
 
     @property
     def are_spent(self) -> bool:
         """
-        :return: Whether a component was learned and no training time is left.
+        :return: Whether a component was learned and no training time is left, or so
+            little that another one as slow as the slowest would overrun it by more
+            than :attr:`TrainingContext.overrun_allowance`.
         """
-        maximum_duration = self.context.convergence.maximum_duration
+        time_left = self.context.time_left
+        if not self.component_starts or time_left is None:
+            return False
         return (
-            self.learned_components > 0
-            and maximum_duration is not None
-            and time.monotonic() - self.started >= maximum_duration.total_seconds()
+            self.context.is_out_of_time()
+            or self.longest_component - time_left > self.context.overrun_allowance
         )
 
     def next_context(self) -> TrainingContext:
@@ -2556,20 +2633,17 @@ class ComponentTrainingTimes:
         :return: The limits of the next component: the training time left, shared
             equally by the components still to learn, or no limit if there is none.
         """
-        maximum_duration = self.context.convergence.maximum_duration
-        components_left = self.number_of_components - self.learned_components
-        self.learned_components += 1
-        if maximum_duration is None:
+        time_left = self.context.time_left
+        components_left = self.number_of_components - len(self.component_starts)
+        self.component_starts.append(time.monotonic())
+        if time_left is None:
             return self.context
-        time_left = maximum_duration - timedelta(
-            seconds=time.monotonic() - self.started
-        )
         return dataclasses.replace(
             self.context,
             convergence=dataclasses.replace(
-                self.context.convergence,
-                maximum_duration=max(time_left, timedelta()) / components_left,
+                self.context.convergence, maximum_duration=time_left / components_left
             ),
+            started=self.component_starts[-1],
         )
 
 

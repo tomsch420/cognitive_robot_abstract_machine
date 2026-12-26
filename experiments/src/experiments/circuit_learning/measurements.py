@@ -7,7 +7,9 @@ sampling, conditioning and truncation queries.
 from __future__ import annotations
 
 # %% imports
+import dataclasses
 import functools
+import signal
 import time
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -82,6 +84,32 @@ class MeasuredTraining:
 
 
 @dataclass(kw_only=True)
+class ProcessAlarm:
+    """
+    Ends the process by the signal ``SIGALRM`` if the body of the ``with`` statement
+    takes too long, whatever code it is in.
+    """
+
+    duration: timedelta | None
+    """
+    The longest the body may take, no limit if ``None``.
+    """
+
+    def __enter__(self) -> None:
+        """
+        Set the alarm.
+        """
+        if self.duration is not None:
+            signal.setitimer(signal.ITIMER_REAL, self.duration.total_seconds())
+
+    def __exit__(self, *exception_information: object) -> None:
+        """
+        Turn the alarm off.
+        """
+        signal.setitimer(signal.ITIMER_REAL, 0)
+
+
+@dataclass(kw_only=True)
 class TrainingMeasurement:
     """
     Learns a circuit with a method on a dataset in the setting of a run and measures it.
@@ -110,15 +138,20 @@ class TrainingMeasurement:
     def run(self) -> MeasuredTraining:
         """
         :return: The measurements and the learned circuit.
+
+        .. warning:: Ends the process if the training overruns the limits of
+            :attr:`context`.
         """
         host_memory = HostMemory()
         host_memory.reset_peak()
+        maximum_duration = self.context.convergence.maximum_duration
         start = time.perf_counter()
-        learned = self.method.learn(
-            dataset=self.dataset,
-            setting=self.measured_run.setting,
-            context=self.context,
-        )
+        with ProcessAlarm(duration=self.longest_training_duration()):
+            learned = self.method.learn(
+                dataset=self.dataset,
+                setting=self.measured_run.setting,
+                context=dataclasses.replace(self.context, started=time.monotonic()),
+            )
         training_duration = timedelta(seconds=time.perf_counter() - start)
         peak_memory_bytes = (
             self.peak_device_memory_bytes()
@@ -149,6 +182,9 @@ class TrainingMeasurement:
                 seed_sequence=self.method.seed_sequence,
             ),
             training_duration=training_duration,
+            reached_time_limit=(
+                maximum_duration is not None and training_duration >= maximum_duration
+            ),
             epochs_until_convergence=(
                 None if learned.history is None else learned.history.epochs
             ),
@@ -175,6 +211,17 @@ class TrainingMeasurement:
             ),
         )
         return MeasuredTraining(result=result, circuit=circuit)
+
+    def longest_training_duration(self) -> timedelta | None:
+        """
+        :return: The time after which the training is stopped without a circuit, the
+            overrun allowance included for a method that stops by itself, ``None``
+            without a limit.
+        """
+        maximum_duration = self.context.convergence.maximum_duration
+        if maximum_duration is None or not self.method.stops_at_time_limit:
+            return maximum_duration
+        return maximum_duration + self.context.overrun_allowance
 
     @staticmethod
     def supported_mean(*, log_likelihoods: np.ndarray) -> float:
