@@ -13,6 +13,7 @@ import signal
 import time
 from dataclasses import dataclass, field
 from datetime import timedelta
+from types import FrameType, TracebackType
 
 import jax
 import numpy as np
@@ -27,8 +28,10 @@ from typing_extensions import Any, Callable
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
 from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluation
+from experiments.circuit_learning.exceptions import TrainingTimeSpentError
 from experiments.circuit_learning.methods import (
     BenchmarkMethod,
+    BestCircuit,
     TrainingContext,
     ValidationScore,
 )
@@ -49,6 +52,7 @@ from experiments.experiment_definitions import (
     MeanAndStandardDeviation,
     Unit,
 )
+from krrood.patterns.called_positionally import called_positionally
 from krrood.probabilistic_models.seed_sequence import (
     ComparableSeedSequence,
     DependsOnSeedSequence,
@@ -84,10 +88,11 @@ class MeasuredTraining:
 
 
 @dataclass(kw_only=True)
-class ProcessAlarm:
+class TrainingAlarm:
     """
-    Ends the process by the signal ``SIGALRM`` if the body of the ``with`` statement
-    takes too long, whatever code it is in.
+    Ends the body of a ``with`` statement that trains for too long: by an exception that
+    the statement absorbs if a circuit is finished, else by ending the process with the
+    signal ``SIGALRM``.
     """
 
     duration: timedelta | None
@@ -95,18 +100,63 @@ class ProcessAlarm:
     The longest the body may take, no limit if ``None``.
     """
 
+    best_circuit: BestCircuit
+    """
+    The best circuit the training has finished so far.
+    """
+
+    keeps_finished_circuit: bool
+    """
+    Whether a training that is too long may still return its best circuit.
+    """
+
+    repetition: timedelta = timedelta(seconds=10)
+    """
+    How long after an alarm the next one follows, in case library code swallowed it.
+    """
+
     def __enter__(self) -> None:
         """
         Set the alarm.
         """
-        if self.duration is not None:
-            signal.setitimer(signal.ITIMER_REAL, self.duration.total_seconds())
+        if self.duration is None:
+            return
+        if self.keeps_finished_circuit:
+            signal.signal(signal.SIGALRM, self.interrupt)
+        signal.setitimer(
+            signal.ITIMER_REAL,
+            self.duration.total_seconds(),
+            self.repetition.total_seconds(),
+        )
 
-    def __exit__(self, *exception_information: object) -> None:
+    def __exit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> bool:
         """
         Turn the alarm off.
+
+        :return: Whether the body ended by the alarm, whose exception is absorbed.
         """
         signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, signal.SIG_DFL)
+        return exception_type is TrainingTimeSpentError
+
+    @called_positionally
+    def interrupt(self, signal_number: int, frame: FrameType | None) -> None:
+        """
+        End the training, as the handler of the alarm.
+
+        :param signal_number: The signal of the alarm.
+        :param frame: The interrupted frame.
+        :raises TrainingTimeSpentError: If a circuit is finished.
+        """
+        if self.best_circuit.learned is not None:
+            raise TrainingTimeSpentError()
+        signal.signal(signal_number, signal.SIG_DFL)
+        signal.raise_signal(signal_number)
 
 
 @dataclass(kw_only=True)
@@ -140,18 +190,26 @@ class TrainingMeasurement:
         :return: The measurements and the learned circuit.
 
         .. warning:: Ends the process if the training overruns the limits of
-            :attr:`context`.
+            :attr:`context` without a finished circuit.
         """
         host_memory = HostMemory()
         host_memory.reset_peak()
         maximum_duration = self.context.convergence.maximum_duration
         start = time.perf_counter()
-        with ProcessAlarm(duration=self.longest_training_duration()):
-            learned = self.method.learn(
+        best_circuit = BestCircuit()
+        with TrainingAlarm(
+            duration=self.longest_training_duration(),
+            best_circuit=best_circuit,
+            keeps_finished_circuit=self.method.stops_at_time_limit,
+        ):
+            best_circuit.learned = self.method.learn(
                 dataset=self.dataset,
                 setting=self.measured_run.setting,
-                context=dataclasses.replace(self.context, started=time.monotonic()),
+                context=dataclasses.replace(
+                    self.context, started=time.monotonic(), best_circuit=best_circuit
+                ),
             )
+        learned = best_circuit.learned
         training_duration = timedelta(seconds=time.perf_counter() - start)
         peak_memory_bytes = (
             self.peak_device_memory_bytes()
@@ -291,9 +349,14 @@ class QueryMeasurement(DependsOnSeedSequence):
     The circuit, with host parameters.
     """
 
+    context: TrainingContext
+    """
+    The limits of the run, of which the queries keep to the memory.
+    """
+
     likelihood_rows: int = 10000
     """
-    The most test rows a likelihood call evaluates.
+    The most test rows a likelihood call evaluates, fewer if they do not fit in memory.
     """
 
     sampled_rows: int = 1000
@@ -368,8 +431,17 @@ class QueryMeasurement(DependsOnSeedSequence):
         :return: How fast the circuit computes the likelihood of test rows.
         """
         circuit = self.setting.placed(circuit=self.circuit)
-        chunk_rows = min(self.likelihood_rows, len(self.dataset.test))
-        rows = self.dataset.encoded(frame=self.dataset.test)[:chunk_rows]
+        test_rows = self.dataset.encoded(frame=self.dataset.test)
+        chunk_rows = min(
+            self.likelihood_rows,
+            len(test_rows),
+            ChunkedLogLikelihoodEvaluation.rows_fitting_in_memory(
+                circuit=circuit,
+                memory=self.context.device_memory(setting=self.setting),
+                rows=test_rows,
+            ),
+        )
+        rows = test_rows[:chunk_rows]
         log_likelihoods = ChunkedLogLikelihoodEvaluation(
             circuit=circuit, chunk_rows=chunk_rows
         )

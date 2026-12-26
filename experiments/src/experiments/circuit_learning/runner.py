@@ -226,6 +226,7 @@ class RunExecution:
                     ),
                     setting=self.run.setting,
                     circuit=self.circuits.read(training_run=chosen.run),
+                    context=self.context,
                 ).run()
             )
             return
@@ -241,11 +242,7 @@ class RunExecution:
             measured_run=self.run,
             dataset=inputs.visible_dataset(dataset=dataset),
             method=inputs.configured_method(),
-            context=TrainingContext(
-                convergence=Convergence(maximum_duration=self.limits.training_duration),
-                memory_budget_bytes=self.limits.memory_budget_bytes,
-                overrun_allowance=self.limits.overrun_allowance,
-            ),
+            context=self.context,
         ).run()
         if self.run.kind is RunKind.SEARCH:
             self.circuits.write(
@@ -253,6 +250,17 @@ class RunExecution:
                 circuit=measured.circuit.to_namespace(namespace=np),
             )
         self.database.store(records=[measured.result])
+
+    @functools.cached_property
+    def context(self) -> TrainingContext:
+        """
+        :return: The limits of the run.
+        """
+        return TrainingContext(
+            convergence=Convergence(maximum_duration=self.limits.training_duration),
+            memory_budget_bytes=self.limits.memory_budget_bytes,
+            overrun_allowance=self.limits.overrun_allowance,
+        )
 
     def configuration_choice(self) -> ConfigurationChoice:
         """

@@ -294,6 +294,41 @@ class LearnedCircuit:
 
 
 @dataclass(kw_only=True)
+class BestCircuit:
+    """
+    The best circuit a training has finished so far.
+    """
+
+    learned: LearnedCircuit | None = None
+    """
+    The circuit, ``None`` before the first one is finished.
+    """
+
+    validation_score: ValidationScore | None = None
+    """
+    Its fit to the validation rows, ``None`` if circuits are not compared by it.
+    """
+
+    def offer(
+        self, *, learned: LearnedCircuit, validation_score: ValidationScore
+    ) -> None:
+        """
+        Keep a circuit if it fits the validation rows better than the one so far.
+
+        :param learned: A finished circuit.
+        :param validation_score: Its fit to the validation rows.
+        """
+        if self.learned is None or validation_score > self.validation_score:
+            self.learned, self.validation_score = learned, validation_score
+
+    def forget(self) -> None:
+        """
+        Forget the circuit, for a training that starts anew.
+        """
+        self.learned, self.validation_score = None, None
+
+
+@dataclass(kw_only=True)
 class TrainingContext:
     """
     The limits a method trains within.
@@ -318,6 +353,11 @@ class TrainingContext:
     started: float = field(default_factory=lambda: time.monotonic())
     """
     When the training started, in seconds of :func:`time.monotonic`.
+    """
+
+    best_circuit: BestCircuit = field(default_factory=BestCircuit)
+    """
+    The best circuit finished so far, which is returned if the training is interrupted.
     """
 
     @property
@@ -376,6 +416,25 @@ class TrainingContext:
         :return: Whether no training time is left within the limits.
         """
         return self.remaining_convergence.is_out_of_time(elapsed=timedelta())
+
+    def validation_score(
+        self,
+        *,
+        circuit: LayeredProbabilisticCircuit,
+        setting: ComputationSetting,
+        validation_rows: npt.NDArray[np.float64],
+    ) -> ValidationScore:
+        """
+        :param circuit: A circuit.
+        :param setting: The setting it is evaluated in.
+        :param validation_rows: The encoded validation rows.
+        :return: The fit of the circuit to the rows.
+        """
+        return ValidationScore.from_log_likelihoods(
+            log_likelihoods=self.log_likelihood_evaluation(
+                circuit=circuit, setting=setting, rows=validation_rows
+            ).compute_log_likelihoods(rows=validation_rows)
+        )
 
     def rows_per_step(
         self,
@@ -1575,19 +1634,18 @@ class SumProductNetworkByValidation(BenchmarkMethod, ABC):
     ) -> LearnedCircuit:
         rows = dataset.encoded(frame=dataset.train)
         validation_rows = dataset.encoded(frame=dataset.validation)
-        circuits = (
-            learner.build_circuit(data=rows)
-            for learner in self.limited_by(context=context).candidates(dataset=dataset)
-        )
-        best = max(
-            circuits,
-            key=lambda circuit: ValidationScore.from_log_likelihoods(
-                log_likelihoods=context.log_likelihood_evaluation(
-                    circuit=circuit, setting=setting, rows=validation_rows
-                ).compute_log_likelihoods(rows=validation_rows)
-            ),
-        )
-        return LearnedCircuit(circuit=setting.placed(circuit=best), history=None)
+        context.best_circuit.forget()
+        for learner in self.limited_by(context=context).candidates(dataset=dataset):
+            circuit = learner.build_circuit(data=rows)
+            context.best_circuit.offer(
+                learned=LearnedCircuit(
+                    circuit=setting.placed(circuit=circuit), history=None
+                ),
+                validation_score=context.validation_score(
+                    circuit=circuit, setting=setting, validation_rows=validation_rows
+                ),
+            )
+        return context.best_circuit.learned
 
 
 @dataclass(kw_only=True)
@@ -1895,13 +1953,19 @@ class BenchmarkRelearning(CircuitRelearning):
     def validation_log_likelihood(
         self, *, circuit: LayeredProbabilisticCircuit
     ) -> float:
-        return float(
-            self.context.log_likelihood_evaluation(
-                circuit=circuit, setting=self.setting, rows=self.validation_rows
-            )
-            .compute_log_likelihoods(rows=self.validation_rows)
-            .mean()
+        log_likelihoods = self.context.log_likelihood_evaluation(
+            circuit=circuit, setting=self.setting, rows=self.validation_rows
+        ).compute_log_likelihoods(rows=self.validation_rows)
+        self.context.best_circuit.offer(
+            learned=LearnedCircuit(
+                circuit=circuit,
+                history=ConvergenceHistory.from_consecutive(histories=self.histories),
+            ),
+            validation_score=ValidationScore.from_log_likelihoods(
+                log_likelihoods=log_likelihoods
+            ),
         )
+        return float(log_likelihoods.mean())
 
 
 @dataclass(kw_only=True)
@@ -1960,6 +2024,7 @@ class PruningAndGrowingFromHiddenChowLiuTree(
         :meth:`HiddenChowLiuTreeByExpectationMaximization.learn`; the history holds the
         training of the tree and every relearning, in order.
         """
+        context.best_circuit.forget()
         relearning = BenchmarkRelearning(
             method=self,
             rows=dataset.encoded(frame=dataset.train),
@@ -2266,8 +2331,7 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
             ),
             number_of_components=len(self.numbers_of_components),
         )
-        best: LearnedCircuit | None = None
-        best_score: ValidationScore | None = None
+        context.best_circuit.forget()
         for number_of_components, seed_sequence in zip(
             self.numbers_of_components,
             self.structure_seed_sequence.children(
@@ -2280,19 +2344,23 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
                 seed_sequence=seed_sequence,
             )
             candidate_context = training_times.next_context()
-            if best is not None and candidate_context.is_out_of_time():
+            if (
+                context.best_circuit.learned is not None
+                and candidate_context.is_out_of_time()
+            ):
                 break
             learned = self.learned_by_phases(
                 host=mixture, rows=rows, setting=setting, context=candidate_context
             )
-            score = ValidationScore.from_log_likelihoods(
-                log_likelihoods=candidate_context.log_likelihood_evaluation(
-                    circuit=learned.circuit, setting=setting, rows=validation_rows
-                ).compute_log_likelihoods(rows=validation_rows)
+            context.best_circuit.offer(
+                learned=learned,
+                validation_score=candidate_context.validation_score(
+                    circuit=learned.circuit,
+                    setting=setting,
+                    validation_rows=validation_rows,
+                ),
             )
-            if best_score is None or score > best_score:
-                best, best_score = learned, score
-        return best
+        return context.best_circuit.learned
 
     def initial_circuit(
         self,
@@ -2644,6 +2712,7 @@ class ComponentTrainingTimes:
                 self.context.convergence, maximum_duration=time_left / components_left
             ),
             started=self.component_starts[-1],
+            best_circuit=BestCircuit(),
         )
 
 
@@ -2685,11 +2754,12 @@ class BaggedEnsemble(EnsembleOfLearnedCircuits):
                     training_times=training_times,
                 )
             )
-        return self.placed_mixture(
-            components=components,
-            log_weights=np.full(len(components), -np.log(len(components))),
-            setting=setting,
-        )
+            context.best_circuit.learned = self.placed_mixture(
+                components=components,
+                log_weights=np.full(len(components), -np.log(len(components))),
+                setting=setting,
+            )
+        return context.best_circuit.learned
 
 
 @dataclass(kw_only=True)
@@ -2770,9 +2840,10 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
                 ensemble_log_likelihoods + kept_share,
                 component_log_likelihoods + new_share,
             )
-        return self.placed_mixture(
-            components=components, log_weights=log_weights, setting=setting
-        )
+            context.best_circuit.learned = self.placed_mixture(
+                components=components, log_weights=log_weights, setting=setting
+            )
+        return context.best_circuit.learned
 
     def row_weights(
         self, *, log_likelihoods: npt.NDArray[np.float64]

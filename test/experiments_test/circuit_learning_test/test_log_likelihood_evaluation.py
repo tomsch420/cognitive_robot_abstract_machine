@@ -107,6 +107,25 @@ def test_chunks_have_the_rows_whose_measured_memory_fits(jax_circuit):
     assert evaluation.chunk_rows == 10
 
 
+def test_the_rows_fitting_in_memory_are_not_limited_to_a_chunk(jax_circuit):
+    """
+    Twice the memory fits twice the rows, however many rows a chunk has by default.
+    """
+    rows = np.random.default_rng(0).normal(size=(64, 4))
+    probe = ChunkedLogLikelihoodEvaluation(circuit=jax_circuit, chunk_rows=8)
+    bytes_per_row = probe.chunk_bytes(chunk=rows[:8]) / 8
+    wanted_rows = 2 * ChunkedLogLikelihoodEvaluation.chunk_rows
+
+    fitting = ChunkedLogLikelihoodEvaluation.rows_fitting_in_memory(
+        circuit=jax_circuit,
+        memory=FixedFreeMemory(free=int((wanted_rows + 0.5) * bytes_per_row)),
+        rows=rows,
+        probe_rows=8,
+    )
+
+    assert fitting == wanted_rows
+
+
 def test_chunks_have_at_most_the_default_rows(jax_circuit):
     """
     However much memory is free, a chunk has at most the default number of rows.

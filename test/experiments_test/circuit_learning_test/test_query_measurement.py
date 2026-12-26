@@ -12,7 +12,7 @@ import pytest
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
 from experiments.circuit_learning.measurements import QueryMeasurement
-from experiments.circuit_learning.methods import LearningMethod
+from experiments.circuit_learning.methods import LearningMethod, TrainingContext
 from experiments.circuit_learning.rows import (
     BenchmarkConfiguration,
     ConditioningSpeedResult,
@@ -22,6 +22,9 @@ from experiments.circuit_learning.rows import (
 )
 from experiments.circuit_learning.settings import (
     ComputationSetting,
+)
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
     ArrayLibrary,
@@ -65,6 +68,9 @@ def test_structural_queries_are_measured_off_the_host(
             ),
             setting=setting,
             circuit=tree_circuit,
+            context=TrainingContext(
+                convergence=Convergence(), memory_budget_bytes=2**30
+            ),
             minimum_timing=timedelta(0),
             query_sizes=query_sizes,
             repetitions=1,

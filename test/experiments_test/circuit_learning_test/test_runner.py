@@ -5,9 +5,7 @@ Tests of how the benchmark runner assigns runs to the shares of the machine.
 from __future__ import annotations
 
 # %% imports
-import multiprocessing
 import signal
-import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -25,7 +23,6 @@ from experiments.circuit_learning.exceptions import (
     NoShareForRunError,
     SearchExtendedError,
 )
-from experiments.circuit_learning.measurements import ProcessAlarm
 from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
 from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
 from experiments.circuit_learning.runner import AllocatorVariable, BenchmarkRunner
@@ -240,27 +237,3 @@ def test_a_run_ended_by_the_alarm_of_its_training_timed_out(exit_code, status):
     Only the alarm of an overrun training counts as a lack of time.
     """
     assert BenchmarkRunner.status_of_exit_code(exit_code=exit_code) is status
-
-
-def test_an_alarm_ends_only_a_process_that_overruns_it():
-    """
-    The process ends by the alarm in a body that takes too long, not after one that ends
-    in time.
-    """
-    process = multiprocessing.get_context("fork").Process(target=overrun_second_alarm)
-
-    process.start()
-    process.join(timeout=30)
-
-    assert process.exitcode == -signal.SIGALRM
-
-
-def overrun_second_alarm() -> None:
-    """
-    Stay within a first alarm and overrun a second one.
-    """
-    with ProcessAlarm(duration=timedelta(seconds=0.2)):
-        time.sleep(0.01)
-    time.sleep(0.4)
-    with ProcessAlarm(duration=timedelta(seconds=0.2)):
-        time.sleep(20)

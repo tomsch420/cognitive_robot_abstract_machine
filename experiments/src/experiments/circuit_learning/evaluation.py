@@ -7,6 +7,7 @@ from __future__ import annotations
 # %% imports
 import math
 import os
+import sys
 import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -82,6 +83,46 @@ class ChunkedLogLikelihoodEvaluation:
     """
 
     @classmethod
+    def rows_fitting_in_memory(
+        cls,
+        *,
+        circuit: LayeredProbabilisticCircuit,
+        memory: DeviceMemory,
+        rows: HostSampleArray,
+        probe_rows: int = 256,
+        host_probe_rows: int = 8,
+    ) -> int:
+        """
+        :param circuit: The circuit, of any backend.
+        :param memory: The memory of the device the circuit computes on.
+        :param rows: Rows like those that will be evaluated, of which the first are
+            evaluated once to measure the memory a chunk needs.
+        :param probe_rows: The rows of the chunk the memory is measured on.
+        :param host_probe_rows: The rows of that chunk for a circuit with numpy
+            parameters, few since the memory is allocated and not only estimated.
+        :return: The most rows that fit in the free memory at once, counting all the
+            memory of the measured chunk as growing with its rows.
+        :raises ChunkTooLargeForMemoryError: If not even one row fits.
+        """
+        probe = cls(circuit=circuit, chunk_rows=min(probe_rows, len(rows)))
+        if probe.computes_with_numpy:
+            probe = cls(circuit=circuit, chunk_rows=min(host_probe_rows, len(rows)))
+        if probe.chunk_rows == 0:
+            return sys.maxsize
+        bytes_per_row = (
+            probe.chunk_bytes(chunk=rows[: probe.chunk_rows]) / probe.chunk_rows
+        )
+        if bytes_per_row <= 0:
+            return sys.maxsize
+        free_bytes = memory.free_bytes()
+        rows_fitting = math.floor(free_bytes / bytes_per_row)
+        if rows_fitting < 1:
+            raise ChunkTooLargeForMemoryError(
+                free_bytes=free_bytes, bytes_per_row=bytes_per_row
+            )
+        return rows_fitting
+
+    @classmethod
     def fitting_in_memory(
         cls,
         *,
@@ -95,36 +136,25 @@ class ChunkedLogLikelihoodEvaluation:
         """
         :param circuit: The circuit, of any backend.
         :param memory: The memory of the device the circuit computes on.
-        :param rows: Rows like those that will be evaluated, of which the first are
-            evaluated once to measure the memory a chunk needs.
-        :param probe_rows: The rows of the chunk the memory is measured on.
-        :param host_probe_rows: The rows of that chunk for a circuit with numpy
-            parameters, few since the memory is allocated and not only estimated.
+        :param rows: Rows like those that will be evaluated.
+        :param probe_rows: See :meth:`rows_fitting_in_memory`.
+        :param host_probe_rows: See :meth:`rows_fitting_in_memory`.
         :param host_chunk_rows: The most rows of a chunk of a circuit with numpy
             parameters, which one thread per processor core of the process evaluates.
-        :return: The evaluation whose chunks fit in the free memory, counting all the
-            memory of the measured chunk as growing with its rows, and have at most the
-            default :attr:`chunk_rows`.
-        :raises ChunkTooLargeForMemoryError: If not even one row fits.
+        :return: The evaluation whose chunks fit in memory, see
+            :meth:`rows_fitting_in_memory`, and have at most the default
+            :attr:`chunk_rows`.
         """
-        probe = cls(circuit=circuit, chunk_rows=min(probe_rows, len(rows)))
-        if probe.computes_with_numpy:
-            probe = cls(circuit=circuit, chunk_rows=min(host_probe_rows, len(rows)))
-        if probe.chunk_rows == 0:
-            return cls(circuit=circuit)
-        bytes_per_row = (
-            probe.chunk_bytes(chunk=rows[: probe.chunk_rows]) / probe.chunk_rows
+        rows_fitting = cls.rows_fitting_in_memory(
+            circuit=circuit,
+            memory=memory,
+            rows=rows,
+            probe_rows=probe_rows,
+            host_probe_rows=host_probe_rows,
         )
-        if bytes_per_row <= 0:
-            return cls(circuit=circuit)
-        free_bytes = memory.free_bytes()
-        rows_fitting = math.floor(free_bytes / bytes_per_row)
-        if rows_fitting < 1:
-            raise ChunkTooLargeForMemoryError(
-                free_bytes=free_bytes, bytes_per_row=bytes_per_row
-            )
-        if not probe.computes_with_numpy:
-            return cls(circuit=circuit, chunk_rows=min(rows_fitting, cls.chunk_rows))
+        evaluation = cls(circuit=circuit, chunk_rows=min(rows_fitting, cls.chunk_rows))
+        if not evaluation.computes_with_numpy or rows_fitting == sys.maxsize:
+            return evaluation
         threads = min(len(os.sched_getaffinity(0)), rows_fitting)
         return cls(
             circuit=circuit,
