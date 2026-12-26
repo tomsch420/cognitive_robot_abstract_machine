@@ -46,6 +46,18 @@ def test_a_symbolic_variable_ranges_over_the_values_of_all_splits():
     assert variable.domain.all_elements == ("a", "b", "c", "d")
 
 
+def test_a_missing_symbolic_value_is_encoded_as_nan(dataset):
+    """
+    A missing value of a symbolic column has no position in the domain.
+    """
+    frame = dataset.test.iloc[:2].assign(c=["low", None])
+
+    encoded = dataset.encoded(frame=frame)
+
+    symbolic_column = [variable.name for variable in dataset.variables].index("c")
+    np.testing.assert_array_equal(encoded[:, symbolic_column], [1.0, np.nan])
+
+
 # %% fixtures
 
 
