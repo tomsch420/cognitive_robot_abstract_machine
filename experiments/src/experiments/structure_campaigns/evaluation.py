@@ -25,10 +25,14 @@ from krrood.parametrization.trials.structure_campaigns import (
 )
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from krrood.probabilistic_models.learning.learning_method import LearningMethod
+from krrood.probabilistic_models.learning.learning_method import (
+    LayeredLearning,
+    LearningMethod,
+)
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
 )
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.structure.region_graph.random_region_graph_learning import (
     RandomRegionGraphLearning,
 )
@@ -169,6 +173,16 @@ class CampaignEvaluation(
     first round is seeded by it and those of the later rounds by the next seed.
     """
 
+    joint_probability_tree_learning: LearningMethod = field(
+        default_factory=lambda: LayeredLearning(
+            method=JointProbabilityTree(minimum_samples_per_leaf=5), folds_layers=True
+        )
+    )
+    """
+    What the joint probability trees of the trials with steps are fitted with; where few
+    trials succeeded, larger leaves mix the steps of different successes.
+    """
+
     random_sum_product_network_learning: LearningMethod = field(
         default_factory=lambda: RandomRegionGraphLearning(
             convergence=Convergence(maximum_epochs=30)
@@ -303,7 +317,9 @@ class CampaignEvaluation(
         if method is CampaignMethod.EXPLORING_ONLY:
             return None
         if method is CampaignMethod.STRUCTURE_FROM_JOINT_PROBABILITY_TREES:
-            return self.trial_model_type(trials=trials)
+            return self.trial_model_type(
+                trials=trials, learning_method=self.joint_probability_tree_learning
+            )
         return self.trial_model_type(
             trials=trials,
             learning_method=self.random_sum_product_network_learning,

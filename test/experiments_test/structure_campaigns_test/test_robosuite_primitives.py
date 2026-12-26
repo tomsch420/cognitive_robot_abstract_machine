@@ -211,6 +211,14 @@ def short_evaluation_results():
     ).run_campaigns()
 
 
+def test_the_structure_trees_are_fitted_with_the_learning_of_the_evaluation():
+    evaluation = ManipulationEvaluation(performer=PointGripperLifting())
+    model = evaluation.create_method_model(
+        method=CampaignMethod.STRUCTURE_FROM_JOINT_PROBABILITY_TREES, trials=[]
+    )
+    assert model.learning_method is evaluation.joint_probability_tree_learning
+
+
 def test_every_method_runs_every_round_of_the_manipulations(short_evaluation_results):
     assert [
         (result.method, result.round_index) for result in short_evaluation_results
