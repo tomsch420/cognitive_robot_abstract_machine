@@ -134,17 +134,19 @@ class BenchmarkDataset:
         """
         :param frame: Rows of one of the splits.
         :return: The rows with every symbolic value replaced by the position of its
-            element in the domain, the columns in the order of :attr:`variables`.
+            element in the domain and a missing one by NaN, the columns in the order of
+            :attr:`variables`.
         """
         columns = []
         for variable in self.variables:
             values = frame[variable.name]
             if isinstance(variable, Symbolic):
-                columns.append(
-                    SymbolicColumn(variable=variable, values=values)
-                    .element_indices()
-                    .astype(float)
-                )
+                is_known = values.notna().to_numpy()
+                column = np.full(len(values), np.nan)
+                column[is_known] = SymbolicColumn(
+                    variable=variable, values=values[is_known]
+                ).element_indices()
+                columns.append(column)
             else:
                 columns.append(values.to_numpy(dtype=float))
         return np.stack(columns, axis=1)
