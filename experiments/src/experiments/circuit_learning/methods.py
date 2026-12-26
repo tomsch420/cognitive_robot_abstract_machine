@@ -354,25 +354,31 @@ class TrainingContext:
         setting: ComputationSetting,
         rows: npt.NDArray[np.float64],
         learner_builder: ParameterLearnerBuilder,
+        most_rows: int | None = None,
     ) -> int:
         """
         :param circuit: The circuit, with host parameters.
         :param setting: The setting that trains.
         :param rows: The encoded training rows.
         :param learner_builder: The builder of the learner that trains.
-        :return: The most rows a training step of the builder's learner fits in the
-            memory budget, as XLA measures the step in jax on the setting's device with
-            the setting's edges, at most all rows.
+        :param most_rows: The most rows a step should train on, all rows if ``None``.
+        :return: The most of these rows a training step of the builder's learner fits in
+            the memory budget, as XLA measures the step in jax on the setting's device
+            with the setting's edges.
         """
+        wanted_rows = min(most_rows or len(rows), len(rows))
         jax_setting = dataclasses.replace(setting, array_library=ArrayLibrary.JAX)
         placed = jax_setting.placed(circuit=circuit)
-        step_memory = learner_builder.learner(
-            root=placed.root, setting=jax_setting
-        ).step_memory(jax_setting.asarray(rows=rows))
+        learner = learner_builder.learner(root=placed.root, setting=jax_setting)
+        placed_rows = jax_setting.asarray(rows=rows)
+        memory = self.device_memory(setting=setting)
+        wanted_step = learner.measure_step(arguments=(placed_rows,), rows=wanted_rows)
+        if wanted_step.step_bytes <= memory.free_bytes():
+            return wanted_rows
         batch_size = MiniBatches.fitting_in_memory(
-            memory=self.device_memory(setting=setting), step_memory=step_memory
+            memory=memory, step_memory=learner.step_memory(placed_rows)
         ).batch_size
-        return min(batch_size, len(rows))
+        return min(batch_size, wanted_rows)
 
     def train_until_converged(
         self,
@@ -671,11 +677,12 @@ class RandomTensorizedSumProductNetworkByMiniBatches(
             circuit=circuit,
             setting=setting,
             rows=rows,
-            most_rows_per_step=min(
-                self.batch_size,
-                context.rows_per_step(
-                    circuit=host, setting=setting, rows=rows, learner_builder=self
-                ),
+            most_rows_per_step=context.rows_per_step(
+                circuit=host,
+                setting=setting,
+                rows=rows,
+                learner_builder=self,
+                most_rows=self.batch_size,
             ),
             seed_sequence=self.row_order_seed_sequence,
         )
@@ -1103,14 +1110,12 @@ class TrainedByExpectationMaximizationPhases(BenchmarkMethod, ABC):
                 circuit=circuit,
                 setting=setting,
                 rows=rows,
-                most_rows_per_step=min(
-                    phase.batch_size or len(rows),
-                    context.rows_per_step(
-                        circuit=host,
-                        setting=setting,
-                        rows=rows,
-                        learner_builder=phase,
-                    ),
+                most_rows_per_step=context.rows_per_step(
+                    circuit=host,
+                    setting=setting,
+                    rows=rows,
+                    learner_builder=phase,
+                    most_rows=phase.batch_size,
                 ),
                 seed_sequence=self.row_order_seed_sequence,
             )

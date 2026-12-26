@@ -16,6 +16,7 @@ from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabil
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
+from krrood.random_events.product_algebra import VariableMap
 
 
 class Letter(Enum):
@@ -100,6 +101,40 @@ def test_a_symbolic_split_moves_the_separated_value_to_the_front(
     assert impurity.compute_best_split(0, len(letters_determining_y)) == 1.0
     left = np.asarray(impurity.indices[: impurity.best_split_pos + 1])
     assert set(left) == set(np.flatnonzero(letters_determining_y["s"] == Letter.A))
+
+
+# %% dependencies
+
+
+def test_a_feature_scores_only_the_targets_that_depend_on_it():
+    """
+    Every feature is scored on the positions of its dependent targets of each kind,
+    without itself and ended by ``-1``.
+    """
+    data = pd.DataFrame(
+        {
+            "a": [0.0, 1.0, 2.0],
+            "b": [Letter.A, Letter.B, Letter.C],
+            "c": [2.0, 0.0, 1.0],
+            "d": [Letter.C, Letter.A, Letter.B],
+        }
+    )
+    annotated_variables = infer_variables_from_dataframe(data)
+    a, b, c, d = sorted(annotated.variable for annotated in annotated_variables)
+
+    impurity = JointProbabilityTree(
+        annotated_variables=annotated_variables,
+        dependencies=VariableMap({a: [a, b, c], b: [d, b], c: [a], d: [c, d]}),
+    ).construct_impurity()
+
+    np.testing.assert_array_equal(
+        impurity.numeric_dependency_matrix,
+        [[1, -1, -1, -1], [-1, -1, -1, -1], [0, -1, -1, -1], [1, -1, -1, -1]],
+    )
+    np.testing.assert_array_equal(
+        impurity.symbolic_dependency_matrix,
+        [[0, -1, -1, -1], [1, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1]],
+    )
 
 
 # %% admissibility

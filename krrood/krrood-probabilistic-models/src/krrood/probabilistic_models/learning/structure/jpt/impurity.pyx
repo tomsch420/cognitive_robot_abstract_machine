@@ -386,17 +386,15 @@ cdef class Impurity:
 
         # a feature that is also a target does not score the reduction of its own impurity
         for idx_var in self.features:
-            indices = np.array([
-                i_num for i_num, i_var in enumerate(self.numeric_vars)
-                if i_var in dependencies[idx_var] and i_var != idx_var
-            ], dtype=np.int64)
+            is_dependent = np.zeros(n, dtype=bool)
+            is_dependent[dependencies[idx_var]] = True
+            is_dependent[idx_var] = False
+
+            indices = np.flatnonzero(is_dependent[numeric_targets])
             if indices.shape[0]:
                 self.numeric_dependency_matrix[idx_var, :indices.shape[0]] = indices
 
-            indices = np.array([
-                i_sym for i_sym, i_var in enumerate(self.symbolic_vars)
-                if i_var in dependencies[idx_var] and i_var != idx_var
-            ], dtype=np.int64)
+            indices = np.flatnonzero(is_dependent[symbolic_targets])
             if indices.shape[0]:
                 self.symbolic_dependency_matrix[idx_var, :indices.shape[0]] = indices
 
