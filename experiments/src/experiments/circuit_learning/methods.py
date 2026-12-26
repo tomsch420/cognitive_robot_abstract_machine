@@ -11,6 +11,7 @@ import dataclasses
 import itertools
 import time
 from datetime import timedelta
+from functools import total_ordering
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -1390,18 +1391,66 @@ class LatentVariableDistillationByExpectationMaximization(
 
 
 @dataclass(kw_only=True, order=True, frozen=True)
+class LikelihoodQuality:
+    """
+    What circuits are compared by on the same rows; a larger quality fits better.
+
+    A circuit that rules out more rows than tolerated is worse than one that rules out
+    fewer, whatever their log-likelihoods; the others are compared by their mean.
+    """
+
+    fraction_of_possible_rows: float
+    """
+    The fraction of the rows with a positive likelihood, one if the fraction of the
+    others is tolerated.
+    """
+
+    mean_log_likelihood_of_possible_rows: float
+    """
+    The mean log-likelihood of the rows with a positive likelihood.
+    """
+
+    @classmethod
+    def from_impossible_rows(
+        cls,
+        *,
+        fraction_of_impossible_rows: float,
+        mean_log_likelihood_of_possible_rows: float,
+        tolerated_fraction: float = 0.001,
+    ) -> Self:
+        """
+        :param fraction_of_impossible_rows: The fraction of the rows of likelihood zero.
+        :param mean_log_likelihood_of_possible_rows: The mean log-likelihood of the
+            other rows.
+        :param tolerated_fraction: The largest fraction of rows of likelihood zero that
+            is ignored.
+        :return: The quality.
+        """
+        is_tolerated = fraction_of_impossible_rows <= tolerated_fraction
+        return cls(
+            fraction_of_possible_rows=(
+                1.0 if is_tolerated else 1.0 - fraction_of_impossible_rows
+            ),
+            mean_log_likelihood_of_possible_rows=mean_log_likelihood_of_possible_rows,
+        )
+
+
+@total_ordering
+@dataclass(kw_only=True, frozen=True)
 class ValidationScore:
     """
-    How well a candidate circuit fits the validation rows; a larger score fits better.
-
-    A circuit that gives more rows a positive likelihood scores higher, whatever their
-    log-likelihoods; among circuits with as many such rows, the higher mean scores
-    higher.
+    How well a candidate circuit fits the validation rows, ordered by its
+    :attr:`quality`; a larger score fits better.
     """
 
     possible_rows: int
     """
     The number of rows with a positive likelihood.
+    """
+
+    evaluated_rows: int
+    """
+    The number of validation rows.
     """
 
     mean_log_likelihood_of_possible_rows: float
@@ -1418,10 +1467,29 @@ class ValidationScore:
         possible = log_likelihoods[np.isfinite(log_likelihoods)]
         return cls(
             possible_rows=len(possible),
+            evaluated_rows=len(log_likelihoods),
             mean_log_likelihood_of_possible_rows=(
                 float(possible.mean()) if len(possible) else -np.inf
             ),
         )
+
+    @property
+    def quality(self) -> LikelihoodQuality:
+        """
+        :return: What the score is compared by.
+        """
+        return LikelihoodQuality.from_impossible_rows(
+            fraction_of_impossible_rows=(self.evaluated_rows - self.possible_rows)
+            / self.evaluated_rows,
+            mean_log_likelihood_of_possible_rows=self.mean_log_likelihood_of_possible_rows,
+        )
+
+    def __lt__(self, other: ValidationScore) -> bool:
+        """
+        :param other: The score of another circuit on the same rows.
+        :return: Whether the other circuit fits better.
+        """
+        return self.quality < other.quality
 
 
 @dataclass(kw_only=True)
@@ -1444,6 +1512,14 @@ class SumProductNetworkByValidation(BenchmarkMethod, ABC):
         """
         raise NotImplementedError
 
+    def limited_by(self, *, context: TrainingContext) -> Self:
+        """
+        :param context: The limits of the training.
+        :return: The method whose learners together keep to the training time, by
+            default this one, whose learners end by themselves.
+        """
+        return self
+
     def learn(
         self,
         *,
@@ -1455,7 +1531,7 @@ class SumProductNetworkByValidation(BenchmarkMethod, ABC):
         validation_rows = dataset.encoded(frame=dataset.validation)
         circuits = (
             learner.build_circuit(data=rows)
-            for learner in self.candidates(dataset=dataset)
+            for learner in self.limited_by(context=context).candidates(dataset=dataset)
         )
         best = max(
             circuits,
@@ -1629,11 +1705,10 @@ class BayesianSumProductNetworkByValidation(SumProductNetworkByValidation):
     The number of units of every input region.
     """
 
-    schedule: SamplingSchedule = field(
-        default_factory=lambda: SamplingSchedule(maximum_duration=timedelta(minutes=10))
-    )
+    schedule: SamplingSchedule = field(default_factory=SamplingSchedule)
     """
-    The sweeps of the sampler of every depth and the states it keeps.
+    The sweeps of the sampler of every depth and the states it keeps, whose time limit
+    the training context sets.
     """
 
     row_sample: RowSample = field(default_factory=lambda: RowSample(most_rows=50000))
@@ -1655,6 +1730,21 @@ class BayesianSumProductNetworkByValidation(SumProductNetworkByValidation):
         :attr:`BenchmarkMethod.learns_from_missing_values`.
         """
         return True
+
+    def limited_by(self, *, context: TrainingContext) -> Self:
+        """
+        Divide the training time equally among the depths, see
+        :meth:`SumProductNetworkByValidation.limited_by`.
+        """
+        maximum_duration = context.convergence.maximum_duration
+        if maximum_duration is not None:
+            maximum_duration /= len(self.depths)
+        return dataclasses.replace(
+            self,
+            schedule=dataclasses.replace(
+                self.schedule, maximum_duration=maximum_duration
+            ),
+        )
 
     def candidates(
         self, *, dataset: BenchmarkDataset

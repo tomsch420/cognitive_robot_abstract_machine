@@ -125,5 +125,24 @@ def test_circuits_ruling_out_as_many_rows_are_compared_by_their_mean():
 
     assert better > worse
     assert worse == ValidationScore(
-        possible_rows=1, mean_log_likelihood_of_possible_rows=-3.0
+        possible_rows=1, evaluated_rows=2, mean_log_likelihood_of_possible_rows=-3.0
     )
+
+
+@pytest.mark.parametrize(
+    ("impossible_rows", "is_tolerated"), [(0, True), (1, True), (2, False)]
+)
+def test_few_impossible_validation_rows_do_not_outweigh_the_mean(
+    impossible_rows, is_tolerated
+):
+    """
+    A circuit is compared by its mean if it rules out at most a thousandth of the rows.
+    """
+    log_likelihoods = np.full(1000, -1.0)
+    log_likelihoods[:impossible_rows] = -np.inf
+    higher_mean = ValidationScore.from_log_likelihoods(log_likelihoods=log_likelihoods)
+    ruling_out_none = ValidationScore.from_log_likelihoods(
+        log_likelihoods=np.full(1000, -5.0)
+    )
+
+    assert (higher_mean > ruling_out_none) is is_tolerated

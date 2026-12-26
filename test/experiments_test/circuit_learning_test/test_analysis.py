@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from experiments.circuit_learning.analysis import (
+    RepeatedTraining,
     SurveyResults,
     SurveyTables,
     TrainingCase,
@@ -22,7 +23,11 @@ from experiments.circuit_learning.analysis_figures import (
     SurveyAnalysis,
 )
 from experiments.circuit_learning.datasets import DatasetKind, DatasetName
-from experiments.circuit_learning.methods import LearningMethod, ValidationScore
+from experiments.circuit_learning.methods import (
+    LearningMethod,
+    LikelihoodQuality,
+    ValidationScore,
+)
 from experiments.circuit_learning.ranks import RankComparison
 from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
 from experiments.circuit_learning.rows import (
@@ -70,7 +75,9 @@ def training_result(
         run=run,
         configuration=configuration_of(run=run),
         validation_score=ValidationScore(
-            possible_rows=10, mean_log_likelihood_of_possible_rows=validation
+            possible_rows=10,
+            evaluated_rows=10,
+            mean_log_likelihood_of_possible_rows=validation,
         ),
         training_duration=timedelta(seconds=10),
         epochs_until_convergence=None,
@@ -230,6 +237,31 @@ def test_a_method_without_support_for_some_rows_ranks_last(results):
     }
 
 
+def test_a_tolerated_fraction_without_support_does_not_change_the_quality():
+    """
+    A method that rules out at most a thousandth of the test rows is compared by its
+    log-likelihood.
+    """
+    qualities = [
+        RepeatedTraining(
+            results=[
+                training_result(
+                    run=run_of(
+                        dataset=DatasetName.NLTCS,
+                        method=LearningMethod.JOINT_PROBABILITY_TREE,
+                    ),
+                    test=-1.0,
+                    fraction_without_support=fraction,
+                )
+            ]
+        ).quality
+        for fraction in (0.0, 0.001, 0.002)
+    ]
+
+    assert qualities[0] == qualities[1]
+    assert qualities[2] < qualities[1]
+
+
 def test_methods_beyond_the_limits_share_the_last_rank(results):
     """
     A method whose search ran out of time on a dataset ranks last there, and so has a
@@ -311,9 +343,15 @@ def test_equal_qualities_share_their_mean_rank():
     Two methods tied for the first place both rank 1.5, and an unmeasured one has none.
     """
     first, second, third, unmeasured = list(LearningMethod)[:4]
+    better, worse = (
+        LikelihoodQuality(
+            fraction_of_possible_rows=1.0, mean_log_likelihood_of_possible_rows=mean
+        )
+        for mean in (2.0, 1.0)
+    )
     comparison = RankComparison.from_qualities(
         methods=[first, second, third, unmeasured],
-        qualities=[{first: (0.0, 2.0), second: (0.0, 2.0), third: (0.0, 1.0)}],
+        qualities=[{first: better, second: better, third: worse}],
     )
 
     np.testing.assert_array_equal(comparison.ranks, [[1.5, 1.5, 3.0, np.nan]])

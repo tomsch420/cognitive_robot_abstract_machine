@@ -21,7 +21,7 @@ from experiments.circuit_learning.datasets import (
     DatasetSources,
 )
 from experiments.circuit_learning.latex_table import LatexTable
-from experiments.circuit_learning.methods import LearningMethod
+from experiments.circuit_learning.methods import LearningMethod, LikelihoodQuality
 from experiments.circuit_learning.protocol import ConfigurationChoice
 from experiments.circuit_learning.ranks import RankComparison
 from experiments.circuit_learning.records import (
@@ -106,12 +106,16 @@ class RepeatedTraining:
         )
 
     @property
-    def quality(self) -> tuple[float, float]:
+    def quality(self) -> LikelihoodQuality:
         """
-        :return: What methods are ranked by, larger is better: the fraction of test rows
-            of positive likelihood, then their mean log-likelihood.
+        :return: What methods are ranked by on the test rows, larger is better.
         """
-        return -self.fraction_without_support, float(self.test_log_likelihoods.mean())
+        return LikelihoodQuality.from_impossible_rows(
+            fraction_of_impossible_rows=self.fraction_without_support,
+            mean_log_likelihood_of_possible_rows=float(
+                self.test_log_likelihoods.mean()
+            ),
+        )
 
     @property
     def training_seconds(self) -> float:
@@ -322,7 +326,10 @@ class SurveyResults:
                     if dataset in of_method
                 }
                 | {
-                    method: (-np.inf, -np.inf)
+                    method: LikelihoodQuality.from_impossible_rows(
+                        fraction_of_impossible_rows=1.0,
+                        mean_log_likelihood_of_possible_rows=-np.inf,
+                    )
                     for method in methods
                     if TrainingCase(dataset=dataset, method=method)
                     in self.cases_beyond_limits

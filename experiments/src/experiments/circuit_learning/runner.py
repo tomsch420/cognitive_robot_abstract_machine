@@ -131,9 +131,10 @@ class RunLimits:
     The limits every run of a benchmark keeps to.
     """
 
-    training_duration: timedelta = timedelta(hours=1)
+    training_duration: timedelta = timedelta(hours=4)
     """
-    The time after which iterative training starts no further epoch.
+    The time after which training that has not ended by its own criterion starts no
+    further step.
     """
 
     query_duration: timedelta = timedelta(hours=1)
@@ -141,17 +142,10 @@ class RunLimits:
     The time after which a run of queries is stopped.
     """
 
-    evaluation_allowance: timedelta = timedelta(minutes=30)
+    evaluation_allowance: timedelta = timedelta(hours=1)
     """
-    The time a training run has beyond its training, for building the structure and
-    evaluating the circuit.
-    """
-
-    training_timeout_factor: float = 2.0
-    """
-    The multiple of :attr:`training_duration` a training run may train before it is
-    stopped, since the epoch that is running when :attr:`training_duration` passes still
-    finishes.
+    The time a training run has beyond its training, for finishing the step that is
+    running when :attr:`training_duration` passes and for evaluating the circuit.
     """
 
     memory_budget_bytes: int = 0
@@ -164,10 +158,7 @@ class RunLimits:
         """
         :return: The time after which a training run is stopped.
         """
-        return (
-            self.training_timeout_factor * self.training_duration
-            + self.evaluation_allowance
-        )
+        return self.training_duration + self.evaluation_allowance
 
 
 # %% one run
