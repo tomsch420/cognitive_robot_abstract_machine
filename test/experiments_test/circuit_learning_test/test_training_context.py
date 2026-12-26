@@ -27,6 +27,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage 
     ArrayLibrary,
     FloatingPointType,
 )
+from krrood.probabilistic_models.learning.parameters.gradient_descent.jax_gradient_descent import (
+    JaxGradientDescent,
+)
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
 )
@@ -141,6 +144,42 @@ def test_the_rows_of_a_step_are_measured_with_the_learner_that_trains(dataset, c
         )
         == expected_rows
     )
+
+
+def test_a_batch_that_fits_is_measured_once(dataset, circuit, monkeypatch):
+    """
+    When a step on the wanted rows fits in memory, that step is the only one compiled to
+    measure its memory.
+    """
+    measured_rows = []
+    measure_step = JaxGradientDescent.measure_step
+
+    def recorded_measure_step(self, *, arguments, rows):
+        """
+        :meth:`JaxGradientDescent.measure_step`, recording the rows.
+        """
+        measured_rows.append(rows)
+        return measure_step(self, arguments=arguments, rows=rows)
+
+    monkeypatch.setattr(
+        JaxGradientDescent, measure_step.__name__, recorded_measure_step
+    )
+    context = TrainingContext(convergence=Convergence(), memory_budget_bytes=2**30)
+    wanted_rows = 32
+
+    assert (
+        context.rows_per_step(
+            circuit=circuit,
+            setting=central_processor_setting(
+                edge_representation=EdgeRepresentation.BLOCK
+            ),
+            rows=dataset.encoded(frame=dataset.train),
+            learner_builder=RandomTensorizedSumProductNetworkByGradientDescent(),
+            most_rows=wanted_rows,
+        )
+        == wanted_rows
+    )
+    assert measured_rows == [wanted_rows]
 
 
 # %% training time

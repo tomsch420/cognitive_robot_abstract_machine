@@ -352,6 +352,29 @@ class NaiveBayesMixture:
             shape=(number_of_rows, int(self.number_of_levels.sum())),
         )
 
+    @cached_property
+    def logarithmic_smoothed_count_of_rows(self) -> npt.NDArray[np.float64]:
+        """
+        The logarithm of every number of rows, from none to all, plus
+        :attr:`pseudocount`.
+        """
+        return np.log(np.arange(self.number_of_rows + 1) + self.pseudocount)
+
+    @cached_property
+    def logarithmic_normalizer_of_rows(self) -> npt.NDArray[np.float64]:
+        """
+        The entry of :attr:`logarithmic_normalizers` of a cluster of every number of
+        rows, from none to all.
+        """
+        level_counts, columns_with_count = np.unique(
+            self.number_of_levels, return_counts=True
+        )
+        numbers_of_rows = np.arange(self.number_of_rows + 1)[:, None]
+        return (
+            np.log(numbers_of_rows + self.pseudocount * level_counts)
+            @ columns_with_count
+        )
+
     @property
     def number_of_free_parameters(self) -> int:
         """
@@ -454,14 +477,15 @@ class NaiveBayesMixture:
         :param change: The count the row's levels and the cluster's size change by.
         """
         levels = self.flat_levels[row]
-        self.counts[cluster, levels] += change
-        self.logarithmic_smoothed_counts[cluster, levels] = np.log(
-            self.counts[cluster, levels] + self.pseudocount
+        counts = self.counts[cluster, levels] + change
+        self.counts[cluster, levels] = counts
+        self.logarithmic_smoothed_counts[cluster, levels] = (
+            self.logarithmic_smoothed_count_of_rows[counts.astype(np.int64)]
         )
         self.sizes[cluster] += change
-        self.logarithmic_normalizers[cluster] = np.log(
-            self.sizes[cluster] + self.pseudocount * self.number_of_levels
-        ).sum()
+        self.logarithmic_normalizers[cluster] = self.logarithmic_normalizer_of_rows[
+            int(self.sizes[cluster])
+        ]
 
     def logarithmic_joint_probabilities(self, *, row: int) -> npt.NDArray[np.float64]:
         """

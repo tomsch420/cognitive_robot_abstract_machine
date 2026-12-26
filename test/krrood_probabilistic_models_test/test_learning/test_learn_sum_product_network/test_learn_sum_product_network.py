@@ -97,6 +97,32 @@ def test_levels_missing_from_the_rows_do_not_count():
     )
 
 
+def test_moving_rows_between_clusters_scores_rows_as_the_counts_of_the_clusters_do():
+    """
+    After rows joined and left clusters, a row is scored by the smoothed counts of the
+    rows each cluster still holds.
+    """
+    levels = np.array([[0, 2], [1, 0], [0, 1], [1, 2], [0, 0]])
+    pseudocount = 0.1
+    mixture = NaiveBayesMixture.from_levels(levels=levels, pseudocount=pseudocount)
+    for row, cluster in enumerate([0, 1, 0, 0]):
+        mixture.add(row=row, cluster=cluster)
+    mixture.remove(row=0)
+    mixture.add(row=0, cluster=1)
+
+    scored_row = levels[4]
+    expected = [
+        np.log(len(members))
+        + sum(
+            np.log((members[:, column] == scored_row[column]).sum() + pseudocount)
+            - np.log(len(members) + pseudocount * number_of_levels)
+            for column, number_of_levels in enumerate((2, 3))
+        )
+        for members in (levels[[2, 3]], levels[[0, 1]])
+    ]
+    np.testing.assert_allclose(mixture.logarithmic_joint_probabilities(row=4), expected)
+
+
 def test_small_cluster_penalty_gives_every_distinct_row_a_cluster():
     """
     A penalty below what a row gains from a cluster of its own opens one per row.

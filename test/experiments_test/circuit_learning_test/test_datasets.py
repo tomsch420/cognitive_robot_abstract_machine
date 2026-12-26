@@ -17,13 +17,34 @@ import pandas as pd
 import pytest
 
 from experiments.circuit_learning.datasets import (
+    BenchmarkDataset,
     BinaryDatasetFile,
     BinaryDatasetSource,
+    DatasetName,
     LegacyPandasUnpickler,
     MiniBooNESource,
     PandasModule,
     RemovedPandasIndex,
 )
+
+# %% variables
+
+
+def test_a_symbolic_variable_ranges_over_the_values_of_all_splits():
+    """
+    A value that only the validation or test rows hold belongs to the domain.
+    """
+    dataset = BenchmarkDataset(
+        name=DatasetName.NLTCS,
+        train=pd.DataFrame({"letter": ["b", "a", "b"]}),
+        validation=pd.DataFrame({"letter": ["c"]}),
+        test=pd.DataFrame({"letter": ["d", "a"]}),
+    )
+
+    (variable,) = dataset.variables
+
+    assert variable.domain.all_elements == ("a", "b", "c", "d")
+
 
 # %% fixtures
 

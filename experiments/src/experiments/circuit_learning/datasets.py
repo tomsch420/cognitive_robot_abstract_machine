@@ -23,6 +23,9 @@ from pathlib import Path
 import h5py
 import numpy as np
 import pandas as pd
+from krrood.probabilistic_models.learning.structure.symbolic_column import (
+    SymbolicColumn,
+)
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic, Variable
 from sklearn.datasets import fetch_openml
@@ -95,9 +98,12 @@ class BenchmarkDataset:
                 variables.append(Continuous(name=column))
                 continue
             values = sorted(
-                set(self.train[column])
-                | set(self.validation[column])
-                | set(self.test[column])
+                set().union(
+                    *(
+                        split[column].unique()
+                        for split in (self.train, self.validation, self.test)
+                    )
+                )
             )
             variables.append(
                 Symbolic(name=column, domain=Set.from_iterable(iterable=values))
@@ -135,7 +141,9 @@ class BenchmarkDataset:
             values = frame[variable.name]
             if isinstance(variable, Symbolic):
                 columns.append(
-                    values.map(variable.domain.element_indices).to_numpy(dtype=float)
+                    SymbolicColumn(variable=variable, values=values)
+                    .element_indices()
+                    .astype(float)
                 )
             else:
                 columns.append(values.to_numpy(dtype=float))
