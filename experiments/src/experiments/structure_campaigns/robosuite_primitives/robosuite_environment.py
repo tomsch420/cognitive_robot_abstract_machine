@@ -1,6 +1,6 @@
 """
 The primitives performed by a Panda arm in robosuite, moved by its operational space
-controller, on robosuite's Lift, Stack and Door tasks.
+controller, on the robosuite tasks one arm solves with a single object.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import numpy as np
 import robosuite
 from robosuite.controllers import load_composite_controller_config
 from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
+from robosuite.models.objects import MujocoObject
 from typing_extensions import Any
 
 from krrood.patterns.classproperty import classproperty
@@ -69,11 +70,6 @@ class ObservationKey(enum.StrEnum):
     Where the cube of the Lift task is.
     """
 
-    CUBE_A_POSITION = "cubeA_pos"
-    """
-    Where the cube the Stack task stacks is.
-    """
-
     CUBE_B_POSITION = "cubeB_pos"
     """
     Where the cube the Stack task stacks on is.
@@ -89,6 +85,11 @@ class ObservationKey(enum.StrEnum):
 class RobosuiteTask(ABC):
     """
     A robosuite task, with the point the gripper is positioned relative to.
+    """
+
+    maximum_control_steps_per_motion: int = 40
+    """
+    How many control steps one motion of the gripper takes at most.
     """
 
     @classproperty
@@ -134,34 +135,6 @@ class LiftTask(RobosuiteTask):
 
 
 @dataclass(kw_only=True)
-class StackTask(RobosuiteTask):
-    """
-    Stacking cube A on cube B; the gripper is positioned relative to cube A, and to the
-    top of cube B once it holds cube A.
-    """
-
-    stacking_height: float = 0.05
-    """
-    How far above the centre of cube B the gripper puts cube A down, in metres.
-    """
-
-    @classproperty
-    def environment_name(cls) -> str:
-        return "Stack"
-
-    def reference_position(
-        self, *, environment: ManipulationEnv, observation: dict[str, np.ndarray]
-    ) -> np.ndarray:
-        if environment._check_grasp(
-            gripper=environment.robots[0].gripper, object_geoms=environment.cubeA
-        ):
-            return observation[ObservationKey.CUBE_B_POSITION] + np.array(
-                [0.0, 0.0, self.stacking_height]
-            )
-        return observation[ObservationKey.CUBE_A_POSITION]
-
-
-@dataclass(kw_only=True)
 class DoorTask(RobosuiteTask):
     """
     Opening a door without a latch; the gripper is positioned relative to the handle.
@@ -179,6 +152,218 @@ class DoorTask(RobosuiteTask):
         self, *, environment: ManipulationEnv, observation: dict[str, np.ndarray]
     ) -> np.ndarray:
         return observation[ObservationKey.HANDLE_POSITION]
+
+
+# %% the tasks putting an object down at a target
+
+
+@dataclass(kw_only=True)
+class ObjectPlacementTask(RobosuiteTask, ABC):
+    """
+    Putting an object down at a target; the gripper is positioned relative to the
+    object, and to where it puts the object down once it holds it.
+    """
+
+    placing_height: float = 0.1
+    """
+    How far above the target the gripper is positioned to put the object down, in
+    metres.
+    """
+
+    @abstractmethod
+    def placed_object(self, *, environment: ManipulationEnv) -> MujocoObject:
+        """
+        :param environment: An episode of the task.
+        :return: The object to put down at the target.
+        """
+
+    @abstractmethod
+    def target_position(
+        self, *, environment: ManipulationEnv, observation: dict[str, np.ndarray]
+    ) -> np.ndarray:
+        """
+        :param environment: An episode of the task in which the gripper holds the object.
+        :param observation: What the episode observed last.
+        :return: Where the gripper is when the object is at its target.
+        """
+
+    def grasping_position(
+        self, *, environment: ManipulationEnv, observation: dict[str, np.ndarray]
+    ) -> np.ndarray:
+        """
+        :param environment: An episode of the task.
+        :param observation: What the episode observed last.
+        :return: Where the gripper grasps the object; its centre by default.
+        """
+        return self.object_position(environment=environment, observation=observation)
+
+    def object_position(
+        self, *, environment: ManipulationEnv, observation: dict[str, np.ndarray]
+    ) -> np.ndarray:
+        """
+        :param environment: An episode of the task.
+        :param observation: What the episode observed last.
+        :return: Where the centre of the object is.
+        """
+        return observation[f"{self.placed_object(environment=environment).name}_pos"]
+
+    def reference_position(
+        self, *, environment: ManipulationEnv, observation: dict[str, np.ndarray]
+    ) -> np.ndarray:
+        if environment._check_grasp(
+            gripper=environment.robots[0].gripper,
+            object_geoms=self.placed_object(environment=environment),
+        ):
+            return self.target_position(
+                environment=environment, observation=observation
+            ) + np.array([0.0, 0.0, self.placing_height])
+        return self.grasping_position(environment=environment, observation=observation)
+
+
+@dataclass(kw_only=True)
+class StackTask(ObjectPlacementTask):
+    """
+    Stacking cube A on cube B.
+    """
+
+    placing_height: float = 0.05
+
+    @classproperty
+    def environment_name(cls) -> str:
+        return "Stack"
+
+    def placed_object(self, *, environment: ManipulationEnv) -> MujocoObject:
+        return environment.cubeA
+
+    def target_position(
+        self, *, environment: ManipulationEnv, observation: dict[str, np.ndarray]
+    ) -> np.ndarray:
+        return observation[ObservationKey.CUBE_B_POSITION]
+
+
+@dataclass(kw_only=True)
+class PickPlaceTask(ObjectPlacementTask, ABC):
+    """
+    Moving one object from the first bin into its compartment of the second bin.
+    """
+
+    maximum_control_steps_per_motion: int = 120
+
+    def placed_object(self, *, environment: ManipulationEnv) -> MujocoObject:
+        return environment.objects[environment.object_id]
+
+    def target_position(
+        self, *, environment: ManipulationEnv, observation: dict[str, np.ndarray]
+    ) -> np.ndarray:
+        return environment.target_bin_placements[environment.object_id]
+
+
+@dataclass(kw_only=True)
+class PickPlaceCanTask(PickPlaceTask):
+    """
+    Moving a can into its compartment.
+    """
+
+    @classproperty
+    def environment_name(cls) -> str:
+        return "PickPlaceCan"
+
+
+@dataclass(kw_only=True)
+class PickPlaceMilkTask(PickPlaceTask):
+    """
+    Moving a milk carton into its compartment.
+    """
+
+    @classproperty
+    def environment_name(cls) -> str:
+        return "PickPlaceMilk"
+
+
+@dataclass(kw_only=True)
+class PickPlaceBreadTask(PickPlaceTask):
+    """
+    Moving a loaf of bread into its compartment.
+    """
+
+    @classproperty
+    def environment_name(cls) -> str:
+        return "PickPlaceBread"
+
+
+@dataclass(kw_only=True)
+class PickPlaceCerealTask(PickPlaceTask):
+    """
+    Moving a cereal box into its compartment.
+    """
+
+    @classproperty
+    def environment_name(cls) -> str:
+        return "PickPlaceCereal"
+
+
+@dataclass(kw_only=True)
+class NutAssemblyTask(ObjectPlacementTask, ABC):
+    """
+    Putting a nut around its peg; the gripper grasps the nut at its handle.
+    """
+
+    maximum_control_steps_per_motion: int = 120
+
+    def placed_object(self, *, environment: ManipulationEnv) -> MujocoObject:
+        return environment.nuts[environment.nut_id]
+
+    def grasping_position(
+        self, *, environment: ManipulationEnv, observation: dict[str, np.ndarray]
+    ) -> np.ndarray:
+        return np.array(
+            environment.sim.data.site_xpos[
+                environment.object_site_ids[environment.nut_id]
+            ]
+        )
+
+    def target_position(
+        self, *, environment: ManipulationEnv, observation: dict[str, np.ndarray]
+    ) -> np.ndarray:
+        gripper_offset = observation[
+            ObservationKey.END_EFFECTOR_POSITION
+        ] - self.object_position(environment=environment, observation=observation)
+        return self.peg_position(environment=environment) + gripper_offset
+
+    @abstractmethod
+    def peg_position(self, *, environment: ManipulationEnv) -> np.ndarray:
+        """
+        :param environment: An episode of the task.
+        :return: Where the peg of the nut is.
+        """
+
+
+@dataclass(kw_only=True)
+class NutAssemblySquareTask(NutAssemblyTask):
+    """
+    Putting the square nut around the square peg.
+    """
+
+    @classproperty
+    def environment_name(cls) -> str:
+        return "NutAssemblySquare"
+
+    def peg_position(self, *, environment: ManipulationEnv) -> np.ndarray:
+        return environment.sim.data.body_xpos[environment.peg1_body_id]
+
+
+@dataclass(kw_only=True)
+class NutAssemblyRoundTask(NutAssemblyTask):
+    """
+    Putting the round nut around the round peg.
+    """
+
+    @classproperty
+    def environment_name(cls) -> str:
+        return "NutAssemblyRound"
+
+    def peg_position(self, *, environment: ManipulationEnv) -> np.ndarray:
+        return environment.sim.data.body_xpos[environment.peg2_body_id]
 
 
 # %% an episode
@@ -222,11 +407,6 @@ class RobosuiteEpisode(ManipulationEnvironment):
     How close to its target the end effector counts as there, in metres.
     """
 
-    maximum_control_steps_per_motion: int = 40
-    """
-    How many control steps a motion takes at most.
-    """
-
     gripper_control_steps: int = 12
     """
     How many control steps opening or closing the gripper takes.
@@ -256,7 +436,7 @@ class RobosuiteEpisode(ManipulationEnvironment):
         return self.environment.timestep * self.environment.control_timestep
 
     def move_end_effector_to(self, *, target: np.ndarray, speed: float) -> None:
-        for _ in range(self.maximum_control_steps_per_motion):
+        for _ in range(self.task.maximum_control_steps_per_motion):
             displacement = target - self.end_effector_position
             if np.linalg.norm(displacement) < self.position_tolerance:
                 return
