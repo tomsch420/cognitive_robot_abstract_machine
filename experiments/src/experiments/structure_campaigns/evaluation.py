@@ -308,7 +308,7 @@ class CampaignEvaluation(
             trials=trials,
             learning_method=self.random_sum_product_network_learning,
             part_learning_methods=PartLearningMethods(
-                self.random_sum_product_network_learning
+                default=self.random_sum_product_network_learning
             ),
         )
 

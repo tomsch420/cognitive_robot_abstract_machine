@@ -205,16 +205,16 @@ class ReachBounds(PrimitiveBounds[Reach]):
     def to_slot(self, *, primitive: Reach) -> PrimitiveSlot:
         return PrimitiveSlot(
             kind=primitive.kind,
-            first=self.offset_x.measure_share(value=primitive.offset_x),
-            second=self.offset_y.measure_share(value=primitive.offset_y),
-            third=self.height.measure_share(value=primitive.height),
+            first=self.offset_x.normalize(value=primitive.offset_x),
+            second=self.offset_y.normalize(value=primitive.offset_y),
+            third=self.height.normalize(value=primitive.height),
         )
 
     def from_slot(self, *, slot: PrimitiveSlot) -> Reach:
         return Reach(
-            offset_x=self.offset_x.interpolate(share=slot.first),
-            offset_y=self.offset_y.interpolate(share=slot.second),
-            height=self.height.interpolate(share=slot.third),
+            offset_x=self.offset_x.denormalize(normalized_value=slot.first),
+            offset_y=self.offset_y.denormalize(normalized_value=slot.second),
+            height=self.height.denormalize(normalized_value=slot.third),
         )
 
 
@@ -239,11 +239,11 @@ class GraspBounds(PrimitiveBounds[Grasp]):
     def to_slot(self, *, primitive: Grasp) -> PrimitiveSlot:
         return PrimitiveSlot(
             kind=primitive.kind,
-            first=self.height.measure_share(value=primitive.height),
+            first=self.height.normalize(value=primitive.height),
         )
 
     def from_slot(self, *, slot: PrimitiveSlot) -> Grasp:
-        return Grasp(height=self.height.interpolate(share=slot.first))
+        return Grasp(height=self.height.denormalize(normalized_value=slot.first))
 
 
 @dataclass(kw_only=True)
@@ -265,11 +265,11 @@ class LiftBounds(PrimitiveBounds[Lift]):
     def to_slot(self, *, primitive: Lift) -> PrimitiveSlot:
         return PrimitiveSlot(
             kind=primitive.kind,
-            first=self.height.measure_share(value=primitive.height),
+            first=self.height.normalize(value=primitive.height),
         )
 
     def from_slot(self, *, slot: PrimitiveSlot) -> Lift:
-        return Lift(height=self.height.interpolate(share=slot.first))
+        return Lift(height=self.height.denormalize(normalized_value=slot.first))
 
 
 @dataclass(kw_only=True)
@@ -305,14 +305,14 @@ class PushBounds(PrimitiveBounds[Push]):
     def to_slot(self, *, primitive: Push) -> PrimitiveSlot:
         return PrimitiveSlot(
             kind=primitive.kind,
-            first=self.direction.measure_share(value=primitive.direction),
-            second=self.distance.measure_share(value=primitive.distance),
+            first=self.direction.normalize(value=primitive.direction),
+            second=self.distance.normalize(value=primitive.distance),
         )
 
     def from_slot(self, *, slot: PrimitiveSlot) -> Push:
         return Push(
-            direction=self.direction.interpolate(share=slot.first),
-            distance=self.distance.interpolate(share=slot.second),
+            direction=self.direction.denormalize(normalized_value=slot.first),
+            distance=self.distance.denormalize(normalized_value=slot.second),
         )
 
 
