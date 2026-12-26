@@ -80,7 +80,7 @@ def test_an_integer_variable_takes_only_the_values_of_its_training_rows(
         value
         for value in range(6)
         if circuit.probability(
-            SimpleEvent.from_data({count: singleton(value)}).as_composite_set()
+            event=SimpleEvent.from_data({count: singleton(value)}).as_composite_set()
         )
         > 0
     }
@@ -137,7 +137,7 @@ def test_missing_training_values_are_left_out_of_the_initial_gaussians(
 # %% encoding rows
 
 
-def test_symbolic_values_are_encoded_as_the_hashes_of_their_domain_elements(
+def test_symbolic_values_are_encoded_as_the_positions_of_their_domain_elements(
     counts_and_lengths,
 ):
     variables = [
@@ -147,7 +147,7 @@ def test_symbolic_values_are_encoded_as_the_hashes_of_their_domain_elements(
     [succeeded] = [variable for variable in variables if variable.name == "succeeded"]
     rows = encoded_rows(data=counts_and_lengths, variables=[succeeded])
     assert set(rows[:, 0]) <= {
-        float(hash(element)) for element in succeeded.domain.simple_sets
+        float(position) for position in succeeded.domain.element_indices.values()
     }
 
 
@@ -176,8 +176,8 @@ def test_a_fitted_circuit_gives_no_probability_beyond_the_training_range(
     within = SimpleEvent.from_data(
         {length: closed(float(rows["length"].min()), highest)}
     ).as_composite_set()
-    assert circuit.probability(beyond) == 0.0
-    assert circuit.probability(within) == pytest.approx(1.0)
+    assert circuit.probability(event=beyond) == 0.0
+    assert circuit.probability(event=within) == pytest.approx(1.0)
 
 
 def test_fitting_makes_the_training_rows_more_likely(

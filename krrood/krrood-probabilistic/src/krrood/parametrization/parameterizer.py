@@ -5,6 +5,7 @@ variables and the events its conditions describe.
 
 from __future__ import annotations
 
+import copy
 import itertools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -13,12 +14,22 @@ from functools import cached_property
 from types import UnionType, EllipsisType
 
 import numpy as np
-from typing_extensions import Any, Hashable, Iterable, Iterator, TYPE_CHECKING, get_args
+from typing_extensions import (
+    Any,
+    Collection,
+    Hashable,
+    Iterable,
+    Iterator,
+    TYPE_CHECKING,
+    get_args,
+    get_origin,
+)
 from krrood.parametrization.exceptions import (
     AmbiguousVariableName,
+    AssignedValueOfIncompatibleType,
     AssignedValueHasNoRandomEventRepresentation,
     AttributeNotParameterized,
-    DomainElementsIndistinguishableInSamples,
+    NoDomainObjectHasSampledFeatures,
     EmptyVariableDomain,
     InvalidEllipsis,
     JointQueryAcrossClassesNotSupported,
@@ -43,20 +54,30 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match, AttributeMatch
+from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
+from krrood.entity_query_language.query.unstated_field_generation import (
+    UnstatedFieldGeneration,
+)
+from krrood.class_diagrams.factory_parameter import FactoryParameter
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
-from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.entity_query_language.class_diagram_lookup import get_method_return_type
 from krrood.random_events.interval import singleton
-from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
 from krrood.random_events.set import Set
 from krrood.random_events.variable import (
     compatible_types,
+    is_variable_type,
     variable_from_name_and_type,
     most_appropriate_variable_type,
 )
+
+from krrood.probabilistic_models.probabilistic_model import EventsOverVariables
 
 if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
@@ -172,6 +193,195 @@ class DomainObjectFeature:
 
 
 @dataclass(kw_only=True)
+class DomainObjectChoice:
+    """
+    How the samples of a probabilistic model that has no variable for the choice among
+    the objects a pattern variable ranges over bind it: to the object whose features
+    the sample holds.
+    """
+
+    assigned_variable: SymbolicExpression
+    """
+    The pattern variable that ranges over the objects.
+    """
+
+    domain_objects: list[Any]
+    """
+    The objects the variable ranges over.
+    """
+
+    features_by_column: dict[int, DomainObjectFeature]
+    """
+    The features of the objects that columns of the samples hold, keyed by the index of
+    their column.
+    """
+
+    def value_in(self, *, sample: np.ndarray) -> Any:
+        """
+        :param sample: A sample of the model.
+        :return: The first object whose features the sample holds, so every reference
+            to objects no feature tells apart chooses the same one.
+        :raises NoDomainObjectHasSampledFeatures: If no object has the features.
+        """
+        columns = list(self.features_by_column)
+        matching = np.flatnonzero(
+            np.isclose(
+                self.feature_samples_of_objects,
+                np.asarray(sample[columns], dtype=float),
+            ).all(axis=1)
+        )
+        if matching.size == 0:
+            raise NoDomainObjectHasSampledFeatures(
+                assigned_variable=self.assigned_variable
+            )
+        return self.domain_objects[int(matching[0])]
+
+    @cached_property
+    def feature_samples_of_objects(self) -> np.ndarray:
+        """
+        The features of every object as a model sample holds them, one row per object
+        and one column per entry of :attr:`features_by_column`.
+        """
+        return np.array(
+            [
+                [
+                    UnderspecifiedParameters._value_to_model_sample(
+                        variable_=feature.variable,
+                        value=feature.value_of(domain_object=domain_object),
+                    )
+                    for feature in self.features_by_column.values()
+                ]
+                for domain_object in self.domain_objects
+            ],
+            dtype=float,
+        )
+
+
+@dataclass(kw_only=True)
+class FeatureValuesOfObjects:
+    """
+    The features of the objects a pattern variable ranges over, with their values.
+    """
+
+    extractor: FeatureExtractor
+    """
+    What extracts the features of the objects.
+    """
+
+    values: list[list[Any]]
+    """
+    The value of every feature of :attr:`extractor` for every object, in their orders.
+    """
+
+    hashes: list[int]
+    """
+    The hash of every object, which tells the objects apart, in their order.
+    """
+
+    @cached_property
+    def identifier_domain(self) -> Set:
+        """
+        The set of the :attr:`hashes`, which a variable telling the objects apart ranges
+        over.
+        """
+        return Set.from_iterable(iterable=self.hashes)
+
+
+@dataclass(kw_only=True)
+class DomainObjectPoints:
+    """
+    The objects a pattern variable ranges over, each as the point of its identifier and
+    its features that a model is truncated to.
+    """
+
+    points: list[VariableMap]
+    """
+    The value of the identifier and of every feature, one point per object.
+    """
+
+    identifier: krrood.random_events.variable.Symbolic
+    """
+    The variable whose values tell the objects apart.
+    """
+
+    @cached_property
+    def event(self) -> Event:
+        """
+        The event of every point.
+        """
+        return Event.from_simple_sets(
+            *(SimpleEvent.from_data(point) for point in self.points)
+        )
+
+    def features_in(
+        self,
+        *,
+        modelled_variables: Collection[krrood.random_events.variable.Variable],
+    ) -> list[krrood.random_events.variable.Variable]:
+        """
+        :param modelled_variables: The variables of a model.
+        :return: The variables of the model the points give values of.
+        """
+        return [
+            variable_ for variable_ in modelled_variables if variable_ in self.points[0]
+        ]
+
+    def events_over_features(
+        self,
+        *,
+        modelled_variables: Collection[krrood.random_events.variable.Variable],
+    ) -> EventsOverVariables | None:
+        """
+        :param modelled_variables: The variables of a model.
+        :return: The features of every point that the model has a variable of, as model
+            samples; ``None`` if it has none but the identifier.
+        """
+        features = [
+            variable_
+            for variable_ in self.features_in(modelled_variables=modelled_variables)
+            if variable_ != self.identifier
+        ]
+        if not features:
+            return None
+        return EventsOverVariables(
+            variables=features,
+            events=np.array(
+                [
+                    [
+                        UnderspecifiedParameters._value_to_model_sample(
+                            variable_=variable_, value=point[variable_]
+                        )
+                        for variable_ in features
+                    ]
+                    for point in self.points
+                ],
+                dtype=float,
+            ),
+        )
+
+    def event_of_points_of_positive_density(
+        self, *, features: EventsOverVariables, log_likelihoods: np.ndarray
+    ) -> Event | None:
+        """
+        :param features: The :meth:`events_over_features` of the points for a model.
+        :param log_likelihoods: The log-likelihood the model gives every row of them.
+        :return: The event of the points whose features the model gives a positive
+            density, the first only of points whose features in the model are equal,
+            as :meth:`DomainObjectChoice.value_in` chooses; ``None`` if no point
+            has one.
+        """
+        kept = {}
+        for point, sample, log_likelihood in zip(
+            self.points, map(tuple, features.events), log_likelihoods
+        ):
+            if log_likelihood > -np.inf and sample not in kept:
+                kept[sample] = SimpleEvent.from_data(point)
+        if not kept:
+            return None
+        return Event.from_simple_sets(*kept.values())
+
+
+@dataclass(kw_only=True)
 class SampleColumn:
     """
     How one column of the samples of a probabilistic model binds the variable assigned
@@ -188,10 +398,10 @@ class SampleColumn:
     The variable assigned to the attribute, which the column binds.
     """
 
-    values_by_sample_value: dict[float, Hashable] | None = None
+    values_by_sample_value: dict[int, Hashable] | None = None
     """
-    The value of the attribute for every value of a symbolic column, or ``None`` if the
-    samples are the values themselves.
+    The value of the attribute for every position a symbolic column holds, or ``None``
+    if the samples are the values themselves.
     """
 
     is_integer: bool = False
@@ -206,10 +416,116 @@ class SampleColumn:
         """
         value = sample[self.index]
         if self.values_by_sample_value is not None:
-            return self.values_by_sample_value[float(value)]
+            return self.values_by_sample_value[int(value)]
         if self.is_integer:
             return int(value)
         return value.item()
+
+
+@dataclass(kw_only=True)
+class RandomVariableGeneration(UnstatedFieldGeneration):
+    """
+    Generating the unstated fields of a pattern as random variables of a model.
+    """
+
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        A field of a type a random variable takes can be generated, a field declared to
+        hold a class, ``type[X]``, as one over the classes it allows.
+        """
+        declared_class_type = UnderspecifiedParameters._process_attribute_match_type(
+            type_=unstated_field.resolved_type
+        )
+        value_type = (
+            declared_class_type
+            if get_origin(declared_class_type) is type
+            else UnderspecifiedParameters._process_attribute_match_type(
+                type_=unstated_field.type_endpoint
+            )
+        )
+        return not unstated_field.holds_collection and is_variable_type(value_type)
+
+    def value_to_generate(self, *, unstated_field: FactoryParameter) -> Any:
+        """
+        Unlike :meth:`~UnstatedFieldGeneration.value_to_generate`, a field whose class
+        :meth:`leaves_class_open` is left as ``...``, and a field holding a class stored
+        through an alternative mapping is generated as a pattern of the mapping.
+        """
+        if self.leaves_class_open(unstated_field=unstated_field):
+            return ...
+        mapping = (
+            None
+            if unstated_field.dataclass_type is None
+            else get_alternative_mapping(unstated_field.dataclass_type)
+        )
+        if mapping is None:
+            return super().value_to_generate(unstated_field=unstated_field)
+        return Match(
+            _factory_=mapping,
+            _declared_type_=unstated_field.dataclass_type,
+            _value_conversion_=mapping.to_domain_object,
+        )()
+
+    def leaves_class_open(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether the field is left as ``...`` for a model of structures to
+            generate the class of its object, which it does for none here.
+        """
+        return False
+
+    @staticmethod
+    def declares_itself_abstract(*, unstated_field: FactoryParameter) -> bool:
+        """
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether the field holds a dataclass that derives from :class:`ABC`
+            itself, so only its subclasses are built.
+        """
+        return (
+            unstated_field.dataclass_type is not None
+            and ABC in unstated_field.dataclass_type.__bases__
+        )
+
+    def value_of_generated_part(self, *, part: Match) -> Any:
+        """
+        :param part: The pattern of a part of a relation whose structure was generated,
+            which states none of its fields.
+        :return: What the relation holds for the part: the pattern itself, or for a part
+            of a class stored through an alternative mapping, a pattern of the mapping,
+            as in :meth:`value_to_generate`, that matches the part's class.
+        """
+        mapping = get_alternative_mapping(part._type_)
+        if mapping is None:
+            return part
+        return Match(
+            _factory_=mapping,
+            _declared_type_=part._type_,
+            _value_conversion_=mapping.to_domain_object,
+        )()
+
+
+@dataclass(kw_only=True)
+class RelationGeneration(RandomVariableGeneration):
+    """
+    Generating the unstated fields of a pattern for a model that also gives the
+    structures of relations, so an unstated relation is generated as well.
+    """
+
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        Unlike :meth:`RandomVariableGeneration.can_generate`, a relation can be
+        generated as well.
+        """
+        return unstated_field.holds_collection or super().can_generate(
+            unstated_field=unstated_field
+        )
+
+    def leaves_class_open(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        Unlike :meth:`RandomVariableGeneration.leaves_class_open`, a field of a
+        dataclass that :meth:`declares_itself_abstract` is left open.
+        """
+        return self.declares_itself_abstract(unstated_field=unstated_field)
 
 
 @dataclass(kw_only=True)
@@ -226,6 +542,19 @@ class UnderspecifiedParameters(ModelQueryParameters):
     statement: Match
     """
     The match to extract information from.
+    """
+
+    field_generation: UnstatedFieldGeneration = field(
+        default_factory=RandomVariableGeneration
+    )
+    """
+    What generates the fields the statement does not state.
+    """
+
+    parameter_condition: Event | None = None
+    """
+    A condition on the parameters that the statement does not state itself, which the
+    model is truncated on together with the where conditions.
     """
 
     _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
@@ -255,23 +584,20 @@ class UnderspecifiedParameters(ModelQueryParameters):
     These are the assignments, that the probabilistic model is *conditioned* on.
     """
 
-    truncation_assignments_from_krrood_variables: list[Event] = field(
+    _truncations_of_variables: list[Event | DomainObjectPoints] = field(
         init=False, default_factory=list
     )
     """
-    List of events that are created from symbolic expressions, e.g. variable
-    assignments.
-
-    These are the assignments, that the probabilistic model is *truncated* on. They may
-    contain literals in their domains, however, the difference to
-    `_events_from_literal_values` is, that these events are not directly used for
-    conditioning, but rather for truncation. This means, that the events of this list do
-    not change the weights of sum nodes in probabilistic circuits.
+    What the variables of the pattern truncate a model to, in their order: the event of
+    a variable over values, the points of a variable over objects.
     """
 
     _symbolic_expression_event_cache: dict[
         SymbolicExpression,
-        tuple[Event, dict[str, krrood.random_events.variable.Variable]],
+        tuple[
+            Event | DomainObjectPoints,
+            dict[str, krrood.random_events.variable.Variable],
+        ],
     ] = field(init=False, default_factory=dict)
     """
     A cache for events that are created from symbolic expressions.
@@ -311,6 +637,15 @@ class UnderspecifiedParameters(ModelQueryParameters):
     search should optimize the interventional probability of.
     """
 
+    feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
+        default_factory=dict
+    )
+    """
+    The features of the objects pattern variables range over, keyed by the identities of
+    the objects, computed once for every variable over the same objects, and shared by
+    the parameters of every instance drawn from one unchanged world.
+    """
+
     _domain_object_features: dict[str, DomainObjectFeature] = field(
         init=False, default_factory=dict
     )
@@ -328,17 +663,43 @@ class UnderspecifiedParameters(ModelQueryParameters):
     among those the query names, in place of those marked ``confounder``.
     """
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """
+        Leaves the fields the statement does not state to :attr:`field_generation`,
+        builds the statement and translates its conditions into the truncation of the
+        model.
+        """
+        self.field_generation.state_fields_to_generate(expression=self.statement)
         self.statement._get_expression_().build()
+        conditions = self.statement._where_conditions_beyond_stated_values_
         self._random_event_compiler = WhereExpressionToRandomEventTranslator(
-            conditions_root=and_(*self.statement._where_conditions_)
+            conditions_root=and_(*conditions)
         )
-        if self.statement._where_conditions_:
+        if conditions:
             self.truncation_assignments_from_where_conditions = (
                 self._random_event_compiler.translate()
             )
+        if self.parameter_condition is not None:
+            self.restrict_truncation(condition=self.parameter_condition)
         _ = self.variables  # make variables available
         self._extract_effect_variables_from_causes_effect_conditions()
+
+    def restrict_truncation(self, *, condition: Event) -> None:
+        """
+        Restrict :attr:`truncation_assignments_from_where_conditions` to where the
+        condition holds too.
+
+        :param condition: A condition on parameters of the statement.
+        """
+        if self.truncation_assignments_from_where_conditions is None:
+            self.truncation_assignments_from_where_conditions = condition
+            return
+        where_event = self.truncation_assignments_from_where_conditions
+        variables = set(where_event.variables) | set(condition.variables)
+        self.truncation_assignments_from_where_conditions = (
+            where_event.fill_missing_variables_pure(variables=variables)
+            & condition.fill_missing_variables_pure(variables=variables)
+        )
 
     def adjustment_variables_of(
         self, *, cause_variable: krrood.random_events.variable.Variable
@@ -426,14 +787,14 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return: The resulting model, or ``None`` if any step leaves no solution.
         """
         conditioned = model.conditional(
-            self.conditioning_assignments_from_literal_values
+            point=self.conditioning_assignments_from_literal_values
         ).distribution
         if conditioned is None:
             return None
 
         if self.truncation_assignments_from_where_conditions:
             truncated = conditioned.truncated(
-                self.truncation_assignments_from_where_conditions
+                event=self.truncation_assignments_from_where_conditions
             ).distribution
         else:
             truncated = conditioned
@@ -441,6 +802,22 @@ class UnderspecifiedParameters(ModelQueryParameters):
             return None
 
         return self.apply_krrood_variable_truncation(model=truncated)
+
+    @property
+    def truncation_assignments_from_krrood_variables(self) -> list[Event]:
+        """
+        The events the variables of the pattern truncate a model to, such as the objects
+        a variable ranges over.
+
+        Unlike conditioning, a truncation to them does not change the weights of sum
+        nodes in probabilistic circuits.
+        """
+        return [
+            truncation.event
+            if isinstance(truncation, DomainObjectPoints)
+            else truncation
+            for truncation in self._truncations_of_variables
+        ]
 
     def apply_krrood_variable_truncation(
         self, *, model: ProbabilisticModel
@@ -453,13 +830,87 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return:``model`` unchanged if there are no such constraints, the truncated
             model otherwise, or ``None`` if truncating leaves no solution.
         """
-        if not self.truncation_assignments_from_krrood_variables:
+        if not self._truncations_of_variables:
             return model
-        complete_event = self.truncation_assignments_from_krrood_variables[0]
-        complete_event.fill_missing_variables(variables=self.variables.values())
-        for event in self.truncation_assignments_from_krrood_variables[1:]:
-            complete_event = complete_event.intersection_with(other=event)
-        return model.truncated(complete_event, singleton_allowed=True).distribution
+        modelled_variables = model.variables
+        features_of_points = {
+            id(truncation): truncation.events_over_features(
+                modelled_variables=modelled_variables
+            )
+            for truncation in self._truncations_of_variables
+            if isinstance(truncation, DomainObjectPoints)
+        }
+        featured = [
+            (truncation, features_of_points[id(truncation)])
+            for truncation in self._truncations_of_variables
+            if features_of_points.get(id(truncation)) is not None
+        ]
+        log_likelihoods = dict(
+            zip(
+                (id(truncation) for truncation, _ in featured),
+                model.marginal_log_likelihoods(
+                    event_groups=[features for _, features in featured]
+                ),
+            )
+        )
+        events = [
+            (
+                truncation.event_of_points_of_positive_density(
+                    features=features_of_points[id(truncation)],
+                    log_likelihoods=log_likelihoods[id(truncation)],
+                )
+                if id(truncation) in log_likelihoods
+                else truncation.event
+                if isinstance(truncation, DomainObjectPoints)
+                else truncation
+            )
+            for truncation in self._truncations_of_variables
+            if not isinstance(truncation, DomainObjectPoints)
+            or truncation.features_in(modelled_variables=modelled_variables)
+        ]
+        if any(event is None for event in events):
+            return None
+        if not events:
+            return model
+        truncated = model
+        for event in self._merged_truncation_events(events=events):
+            truncated = truncated.truncated(
+                event=event, singleton_allowed=True
+            ).distribution
+            if truncated is None:
+                return None
+        return truncated
+
+    def _merged_truncation_events(self, *, events: list[Event]) -> list[Event]:
+        """
+        :param events: Events to truncate a model by, each over some of the variables.
+        :return: Events over every variable that truncate a model as all of them do:
+            the events of one point merged into one, every other event alone, so their
+            points are never multiplied.
+        """
+        events_of_one_point = [event for event in events if len(event.simple_sets) == 1]
+        events_of_more_points = [
+            event for event in events if len(event.simple_sets) != 1
+        ]
+        merged = []
+        if events_of_one_point:
+            assignments = {}
+            for event in events_of_one_point:
+                [point] = event.simple_sets
+                for variable_, value in point.items():
+                    assignments[variable_] = (
+                        value.intersection_with(other=assignments[variable_])
+                        if variable_ in assignments
+                        else value
+                    )
+            complete_event = SimpleEvent.from_data(assignments).as_composite_set()
+            complete_event.fill_missing_variables(variables=self.variables.values())
+            merged.append(complete_event)
+        for event in events_of_more_points:
+            complete_event = copy.deepcopy(event)
+            complete_event.fill_missing_variables(variables=self.variables.values())
+            merged.append(complete_event)
+        return merged
 
     def _extract_variables_from_attribute_match(
         self, *, attribute_match: AttributeMatch
@@ -500,7 +951,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         Handle attribute matches assigned a
         :class:`~krrood.entity_query_language.operators.causal.Cause` (``cause``) marker:
-        register the variable to search over, the same way a free ``...`` field would
+        register the variable to search over, the same way an unstated field would
         be, and record it as a cause variable for
         :class:`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend`'s
         interventional search.
@@ -512,7 +963,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             attribute_match=attribute_match
         )
 
-        if type_ is None or not issubclass(type_, compatible_types):
+        if not is_variable_type(type_):
             raise InvalidEllipsis(type_=type_)
 
         cause_variable = variable_from_name_and_type(name=name, type_=type_)
@@ -525,8 +976,8 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         Handle attribute matches assigned a
         :class:`~krrood.entity_query_language.operators.causal.Confounder`
-        (``confounder``) marker: register the variable to search over, the same way a
-        free ``...`` field would be, and record it as an adjustment variable for
+        (``confounder``) marker: register the variable to search over, the same way an
+        unstated field would be, and record it as an adjustment variable for
         :class:`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend`'s
         interventional search.
 
@@ -538,7 +989,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             attribute_match=attribute_match
         )
 
-        if type_ is None or not issubclass(type_, compatible_types):
+        if not is_variable_type(type_):
             raise InvalidEllipsis(type_=type_)
 
         confounder_variable = variable_from_name_and_type(name=name, type_=type_)
@@ -556,11 +1007,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
         gives the right qualified name and whose type
         :meth:`AttributeMatch.assigned_variable` already carries. One that instead
         names an aggregation statistic (e.g. ``chlorine_count`` on a class whose
-        :class:`~krrood.parametrization.feature_extraction.aggregations.AggregationStatistic`
-        subclass declares it) has no field of its own on the owner class: its type
+        :class:`~krrood.parametrization.feature_extraction.feature_definition.FeatureDefinition`
+        declares it) has no field of its own on the owner class: its type
         falls back to that statistic's own return annotation, and its name is built
-        the same way EQL's own ``variable(AggregationClass).method()`` attribute
-        access names it (``"{AggregationClass}.{method}()"``), matching how grounding
+        the same way EQL's own ``variable(Definition).method()`` attribute
+        access names it (``"{Definition}.{method}()"``), matching how grounding
         actually names that variable on the circuit -- the owner class's own dotted
         access path does not.
 
@@ -577,13 +1028,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
         owner_class = attribute_match.attribute._owner_class_
         if owner_class is None:
             return attribute_match.name_from_variable_access_path, None
-        aggregation_class = get_aggregation_class(owner_class)
-        if aggregation_class is None:
+        definition = FeatureDefinition.nearest_bound_class(domain_class=owner_class)
+        if definition is None:
             return attribute_match.name_from_variable_access_path, None
-        name = f"{aggregation_class.__name__}.{attribute_match.attribute_name}()"
-        type_ = get_method_return_type(
-            aggregation_class, attribute_match.attribute_name
-        )
+        name = f"{definition.__name__}.{attribute_match.attribute_name}()"
+        type_ = get_method_return_type(definition, attribute_match.attribute_name)
         return name, type_
 
     def _handle_literal_attribute_match(
@@ -600,22 +1049,26 @@ class UnderspecifiedParameters(ModelQueryParameters):
         krrood_variable = attribute_match.assigned_variable
         type_ = self._process_attribute_match_type(type_=krrood_variable._type_)
 
+        holds_classes = get_origin(type_) is type
         if (
-            issubclass(type_, compatible_types)
+            is_variable_type(type_)
             and not isinstance(value, compatible_types)
+            and not (holds_classes and isinstance(value, type))
             and not isinstance(value, (list, tuple, set))
             and not isinstance(value, EllipsisType)
         ):
-            raise TypeError(
-                f"The attribute type is {type_}, but the assigned value is of type {type(value)}."
-                f"Please enter a value of a valid type. Valid types are {type_} or Ellipsis"
-            )
+            raise AssignedValueOfIncompatibleType(attribute_type=type_, value=value)
 
-        if isinstance(value, EllipsisType) and not issubclass(type_, compatible_types):
+        if isinstance(value, EllipsisType) and not is_variable_type(type_):
             raise InvalidEllipsis(type_=type_)
 
         if isinstance(value, EllipsisType):
             return {name: variable_from_name_and_type(name=name, type_=type_)}
+
+        if holds_classes:
+            return self._handle_compatible_type_literal(
+                name=name, value=value, type_=type_
+            )
 
         if isinstance(value, compatible_types):
             result = {name: variable_from_name_and_type(name=name, type_=type(value))}
@@ -652,15 +1105,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param type_: The processed declared type of the attribute.
         :return: A dictionary containing the extracted variable.
         """
-        effective_type = (
-            type_
-            if (
-                type_ is not None
-                and isinstance(type_, type)
-                and issubclass(type_, compatible_types)
-            )
-            else type(value)
-        )
+        effective_type = type_ if is_variable_type(type_) else type(value)
         result = {name: variable_from_name_and_type(name=name, type_=effective_type)}
         self.conditioning_assignments_from_literal_values[result[name]] = value
         return result
@@ -764,7 +1209,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         if not domain_objects:
             raise EmptyVariableDomain(variable=attribute_match._variable_)
 
-        if not type_ is None and issubclass(type_, compatible_types):
+        if is_variable_type(type_):
             return self._extract_variables_from_primitive_krrood_variable(
                 attribute_match=attribute_match, domain_objects=domain_objects
             )
@@ -801,10 +1246,29 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 SimpleEvent.from_data({re_variable: singleton(obj)})
                 for obj in domain_objects
             ]
-        self.truncation_assignments_from_krrood_variables.append(
-            Event.from_simple_sets(*simple_events)
-        )
+        self._truncations_of_variables.append(Event.from_simple_sets(*simple_events))
         return result
+
+    def _feature_values_of(
+        self, *, domain_objects: list[Any]
+    ) -> FeatureValuesOfObjects:
+        """
+        :param domain_objects: The objects a pattern variable ranges over.
+        :return: Their features and the values of them, the same for every variable
+            that ranges over the same objects.
+        """
+        key = tuple(id(domain_object) for domain_object in domain_objects)
+        if key not in self.feature_values_of_objects:
+            extractor = FeatureExtractor.from_instances(instances=domain_objects)
+            self.feature_values_of_objects[key] = FeatureValuesOfObjects(
+                extractor=extractor,
+                values=[
+                    extractor.apply_mapping(instance=domain_object)
+                    for domain_object in domain_objects
+                ],
+                hashes=[hash(domain_object) for domain_object in domain_objects],
+            )
+        return self.feature_values_of_objects[key]
 
     def _extract_variables_from_non_primitive_krrood_variable(
         self, *, attribute_match: AttributeMatch, domain_objects: list[Any]
@@ -816,46 +1280,46 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param domain_objects: The objects in the variable's domain.
         :return: A dictionary of extracted variables.
         """
-        hashes = [hash(obj) for obj in domain_objects]
-
-        extractor = FeatureExtractor.from_instances(instances=domain_objects)
+        feature_values = self._feature_values_of(domain_objects=domain_objects)
+        hashes = feature_values.hashes
+        path = attribute_match.name_from_variable_access_path
 
         result = {}
-
-        for feature in extractor.features:
-            feature_name = feature.get_clean_name_from_mapped_variable()
-            name = f"{attribute_match.name_from_variable_access_path}.{feature_name}"
-            re_variable = variable_from_name_and_type(name=name, type_=feature._type_)
-            result[re_variable.name] = re_variable
-            self._domain_object_features[re_variable.name] = DomainObjectFeature(
-                attribute_match=attribute_match, variable=re_variable
+        feature_variables = []
+        for feature in feature_values.extractor.features:
+            name = f"{path}.{feature.get_clean_name_from_mapped_variable()}"
+            feature_variable = variable_from_name_and_type(
+                name=name, type_=feature._type_
+            )
+            result[feature_variable.name] = feature_variable
+            feature_variables.append(feature_variable)
+            self._domain_object_features[feature_variable.name] = DomainObjectFeature(
+                attribute_match=attribute_match, variable=feature_variable
             )
 
-        identifier_name = f"{attribute_match.name_from_variable_access_path}"
         identifier_variable = krrood.random_events.variable.Symbolic(
-            name=identifier_name, domain=Set.from_iterable(iterable=hashes)
+            name=path, domain=feature_values.identifier_domain
         )
         result[identifier_variable.name] = identifier_variable
 
-        simple_events = []
-        for hash_, domain_object in zip(hashes, domain_objects):
-            current_feature_values = extractor.apply_mapping(instance=domain_object)
+        points = []
+        for object_hash, current_feature_values in zip(hashes, feature_values.values):
+            data = VariableMap({identifier_variable: object_hash})
+            for feature_variable, value in zip(
+                feature_variables, current_feature_values
+            ):
+                data[feature_variable] = value
+                self._domain_object_features[
+                    feature_variable.name
+                ].values_by_object_hash[object_hash] = value
+            points.append(data)
 
-            data = {identifier_variable: hash_}
-            for feature, value in zip(extractor.features, current_feature_values):
-                feature_name = feature.get_clean_name_from_mapped_variable()
-                name = (
-                    f"{attribute_match.name_from_variable_access_path}.{feature_name}"
-                )
-                data[result[name]] = value
-                self._domain_object_features[name].values_by_object_hash[hash_] = value
-
-            simple_events.append(SimpleEvent.from_data(data))
-
-        resulting_event = Event.from_simple_sets(*simple_events)
-        self.truncation_assignments_from_krrood_variables.append(resulting_event)
+        domain_object_points = DomainObjectPoints(
+            points=points, identifier=identifier_variable
+        )
+        self._truncations_of_variables.append(domain_object_points)
         self._symbolic_expression_event_cache[attribute_match.assigned_value] = (
-            resulting_event,
+            domain_object_points,
             result,
         )
 
@@ -912,15 +1376,55 @@ class UnderspecifiedParameters(ModelQueryParameters):
             the order of the samples.
         :raises AmbiguousVariableName: If several attributes of the statement have the
             name of a variable.
-        :raises DomainElementsIndistinguishableInSamples: If two elements of the domain
-            of a symbolic variable have hashes that a sample cannot tell apart.
         """
+        variables = list(variables)
         columns = self._sample_columns_of(variables=variables)
+        choices = self._domain_object_choices_of(variables=variables, columns=columns)
         for sample in samples:
             yield {
-                column.assigned_variable._id_: column.value_in(sample=sample)
-                for column in columns
+                **{
+                    column.assigned_variable._id_: column.value_in(sample=sample)
+                    for column in columns
+                },
+                **{
+                    choice.assigned_variable._id_: choice.value_in(sample=sample)
+                    for choice in choices
+                },
             }
+
+    def _domain_object_choices_of(
+        self,
+        *,
+        variables: list[krrood.random_events.variable.Variable],
+        columns: list[SampleColumn],
+    ) -> list[DomainObjectChoice]:
+        """
+        :param variables: The variables of a model, in the order of the columns of its
+            samples.
+        :param columns: The columns of the samples that bind variables of the pattern.
+        :return: How the samples bind every pattern variable ranging over objects that
+            no column binds, by the features of the objects the samples hold.
+        """
+        bound = {column.assigned_variable._id_ for column in columns}
+        choices: dict[int, DomainObjectChoice] = {}
+        for index, variable_ in enumerate(variables):
+            feature = self._domain_object_features.get(variable_.name)
+            if feature is None:
+                continue
+            attribute_match = feature.attribute_match
+            assigned_variable_id = attribute_match.assigned_variable._id_
+            if assigned_variable_id in bound:
+                continue
+            if assigned_variable_id not in choices:
+                choices[assigned_variable_id] = DomainObjectChoice(
+                    assigned_variable=attribute_match.assigned_variable,
+                    domain_objects=self._domain_objects_of(
+                        assigned_value=attribute_match.assigned_value
+                    ),
+                    features_by_column={},
+                )
+            choices[assigned_variable_id].features_by_column[index] = feature
+        return list(choices.values())
 
     def _sample_columns_of(
         self, *, variables: Iterable[krrood.random_events.variable.Variable]
@@ -1077,9 +1581,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 variable_=variable_,
                 value=value,
                 sample_values=[
-                    key
-                    for key, domain_hash in variable_.domain.hash_map.items()
-                    if domain_hash == hash(value)
+                    index
+                    for element, index in variable_.domain.element_indices.items()
+                    if element == hash(value)
                 ],
             )
         if not variable_.is_numeric:
@@ -1087,7 +1591,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 variable_=variable_,
                 value=value,
                 sample_values=[
-                    hash(domain_value)
+                    domain_value.element_index
                     for domain_value in variable_.domain
                     if domain_value.element == value
                 ],
@@ -1119,80 +1623,47 @@ class UnderspecifiedParameters(ModelQueryParameters):
         *,
         variable_: krrood.random_events.variable.Variable,
         attribute_match: AttributeMatch,
-    ) -> dict[float, Hashable] | None:
+    ) -> dict[int, Hashable] | None:
         """
         :param variable_: A variable of a model.
         :param attribute_match: The attribute the variable belongs to.
-        :return: The value of the attribute for every value a sample of a symbolic
-            variable can have, or ``None`` for a numeric variable, whose samples are the
+        :return: The value of the attribute for every position a sample of a symbolic
+            variable can hold, or ``None`` for a numeric variable, whose samples are the
             values themselves.
-        :raises DomainElementsIndistinguishableInSamples: If two elements of the domain
-            of a symbolic variable have hashes that a sample cannot tell apart.
         """
         if self._is_assigned_a_domain_variable(attribute_match=attribute_match):
-            domain_values_by_hash = {
-                hash(domain_value): domain_value
-                for domain_value in self._domain_objects_of(
+            domain_objects_by_hash = {
+                hash(domain_object): domain_object
+                for domain_object in self._domain_objects_of(
                     assigned_value=attribute_match.assigned_value
                 )
             }
-            return self._by_sample_value(
-                variable_=variable_,
-                values_by_hash={
-                    sample_value: domain_values_by_hash[domain_index]
-                    for sample_value, domain_index in variable_.domain.hash_map.items()
-                    if domain_index in domain_values_by_hash
-                },
-            )
+            return {
+                index: domain_objects_by_hash[element]
+                for element, index in variable_.domain.element_indices.items()
+                if element in domain_objects_by_hash
+            }
         if not variable_.is_numeric:
-            return self._by_sample_value(
-                variable_=variable_,
-                values_by_hash={
-                    hash(domain_value): domain_value.element
-                    for domain_value in variable_.domain
-                },
-            )
+            return dict(enumerate(variable_.domain.all_elements))
         return None
 
     @staticmethod
-    def _by_sample_value(
-        *,
-        variable_: krrood.random_events.variable.Variable,
-        values_by_hash: dict[int, Hashable],
-    ) -> dict[float, Hashable]:
-        """
-        :param variable_: A symbolic variable of a model.
-        :param values_by_hash: The value of the attribute for the hash of every element
-            of the domain of the variable.
-        :return: The value of the attribute for every hash as a sample holds it, which
-            is a float and rounds hashes larger than ``2**53``.
-        :raises DomainElementsIndistinguishableInSamples: If two hashes round to the
-            same float.
-        """
-        result: dict[float, Hashable] = {}
-        for hash_, value in values_by_hash.items():
-            sample_value = float(hash_)
-            if sample_value in result:
-                raise DomainElementsIndistinguishableInSamples(
-                    variable=variable_, elements=[result[sample_value], value]
-                )
-            result[sample_value] = value
-        return result
-
-    @staticmethod
-    def _process_attribute_match_type(*, type_):
+    def _process_attribute_match_type(*, type_: Any) -> Any:
         """
         Process the type of an attribute matches assigned variable such that there are
-        no unions.
+        no unions: a union holding one ``type[X]``, such as ``type[X] | None``, is
+        ``type[X]``.
 
         :param type_: The type to process
         :return: The processed type.
         """
-        if isinstance(type_, UnionType):
-            types = get_args(type_)
-            return most_appropriate_variable_type(types)
-        else:
+        if not isinstance(type_, UnionType):
             return type_
+        types = get_args(type_)
+        class_types = [member for member in types if get_origin(member) is type]
+        if len(class_types) == 1:
+            return class_types[0]
+        return most_appropriate_variable_type(types)
 
 
 @dataclass(kw_only=True)

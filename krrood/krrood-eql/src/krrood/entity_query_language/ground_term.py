@@ -5,6 +5,7 @@ them, and how an evaluation reads their values.
 
 from __future__ import annotations
 
+import enum
 import inspect
 import operator
 from abc import ABC, abstractmethod
@@ -25,9 +26,9 @@ from typing_extensions import (
     TypeVar,
 )
 
+from krrood.symbol_graph.symbol_graph import SymbolGraph
 from krrood.class_diagrams.call_arguments import CallArguments
 from krrood.class_diagrams.call_signature import CallSignature
-from krrood.entity_query_language.class_diagram_lookup import get_wrapped_field
 from krrood.entity_query_language.core.bound_value import HasBoundValue
 from krrood.entity_query_language.utils import T
 from krrood.patterns.interface import Interface
@@ -195,6 +196,17 @@ class GroundTerm(ABC):
         return TermValue(value=self.live_value())
 
 
+class AttributeAbsence(enum.Enum):
+    """
+    What reading an attribute an instance does not have gives.
+    """
+
+    ABSENT = enum.auto()
+    """
+    The instance has no such attribute.
+    """
+
+
 @dataclass(kw_only=True, frozen=True, eq=False)
 class AttributeTerm(GroundTerm):
     """
@@ -243,7 +255,9 @@ class AttributeTerm(GroundTerm):
         :meth:`GroundTerm.accepts_value`, with the type the class diagram declares for
         the field of this attribute.
         """
-        wrapped_field = get_wrapped_field(type(self.instance), self.attribute_name)
+        wrapped_field = SymbolGraph().class_diagram.find_field(
+            clazz=type(self.instance), name=self.attribute_name
+        )
         return wrapped_field is None or wrapped_field.accepts_value(value=value)
 
     def accepts_element(self, *, element: Any) -> bool:
@@ -251,11 +265,23 @@ class AttributeTerm(GroundTerm):
         :meth:`GroundTerm.accepts_element`, with the element type the class diagram
         declares for the field of this attribute.
         """
-        wrapped_field = get_wrapped_field(type(self.instance), self.attribute_name)
+        wrapped_field = SymbolGraph().class_diagram.find_field(
+            clazz=type(self.instance), name=self.attribute_name
+        )
         return wrapped_field is None or wrapped_field.accepts_element(element=element)
 
     def live_value(self) -> Any:
         return getattr(self.instance, self.attribute_name)
+
+    def live_term_value(self) -> TermValue | None:
+        """
+        Like :meth:`GroundTerm.live_term_value`, but reads the attribute once, since a
+        property computes its value anew on every read.
+        """
+        value = getattr(self.instance, self.attribute_name, AttributeAbsence.ABSENT)
+        if value is AttributeAbsence.ABSENT:
+            return None
+        return TermValue(value=value)
 
 
 @dataclass(kw_only=True, frozen=True, eq=False)

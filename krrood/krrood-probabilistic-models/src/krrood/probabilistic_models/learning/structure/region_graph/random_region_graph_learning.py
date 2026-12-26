@@ -120,20 +120,18 @@ class RandomRegionGraphLearning(LearningMethod):
                 sum_units=self.sum_units,
                 training_rows=rows,
             )
-            .to_namespace(jnp)
+            .to_namespace(namespace=jnp)
         )
         placed.root = (
             JaxExpectationMaximization(layer=placed.root)
-            .minimize_until_converged(
-                jnp.asarray(placed.encoded(rows)), convergence=self.convergence
-            )
+            .minimize_until_converged(jnp.asarray(rows), convergence=self.convergence)
             .trained_root
         )
-        trained = placed.to_namespace(np)
+        trained = placed.to_namespace(namespace=np)
         training_range = self.training_range(circuit=trained, rows=rows)
         if training_range is None:
             return trained
-        return trained.truncated(training_range).distribution
+        return trained.truncated(event=training_range).distribution
 
     @staticmethod
     def training_range(

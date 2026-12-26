@@ -21,7 +21,7 @@ from pandas.core.dtypes.common import (
 from krrood.random_events.set import Set
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AnnotatedVariable:
     """
     AnnotatedVariable is a wrapper around the variables that are used in the JPTs.
@@ -143,13 +143,13 @@ def encoded_rows(*, data: pd.DataFrame, variables: Iterable[Variable]) -> np.nda
     """
     :param data: Rows with a column named like every variable.
     :param variables: The variables, in the order of the columns of the result.
-    :return: The rows as floats, every symbolic value replaced by the hash of its domain
-        element, as the encoding of a layered circuit reads them.
+    :return: The rows as floats, every symbolic value replaced by the position of its
+        domain element, as the encoding of a layered circuit reads them.
     """
     return np.stack(
         [
             (
-                data[variable.name].map(hash)
+                data[variable.name].map(variable.domain.element_indices)
                 if isinstance(variable, Symbolic)
                 else data[variable.name]
             ).to_numpy(dtype=float)

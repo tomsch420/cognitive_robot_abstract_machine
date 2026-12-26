@@ -77,7 +77,7 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
 
     learning_method: LearningMethod = field(
         default_factory=lambda: LayeredLearning(
-            JointProbabilityTree(minimum_samples_per_leaf=20), folds_layers=True
+            method=JointProbabilityTree(minimum_samples_per_leaf=20), folds_layers=True
         )
     )
     """
@@ -87,7 +87,7 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
 
     part_learning_methods: PartLearningMethods = field(
         default_factory=lambda: PartLearningMethods(
-            LayeredLearning(JointProbabilityTree(), folds_layers=True)
+            default=LayeredLearning(method=JointProbabilityTree(), folds_layers=True)
         )
     )
     """
@@ -178,10 +178,12 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         return CausalCircuitRegistry(
             circuits={
                 self.trial_type: CausalCircuit.from_probabilistic_circuit(
-                    class_circuit,
-                    MarginalDeterminismTreeNode.from_variable_order(causes),
-                    causes,
-                    [outcome],
+                    circuit=class_circuit,
+                    marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+                        causal_variables=causes
+                    ),
+                    causal_variables=causes,
+                    effect_variables=[outcome],
                 )
             }
         )
@@ -189,9 +191,8 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
     def domain_knowledge(self) -> DomainCausalKnowledge:
         """
         :return: The order in time of the features: the starting state, then the
-            parameters with the counts of the parts of every relation of the trial,
-            such as its steps, and of their successions, the measurements and last the
-            outcome.
+            parameters with the structure of every relation of the trial, such as its
+            steps, the measurements and last the outcome.
         """
         trial = variable(self.trial_type, domain=[])
         names = [
@@ -200,9 +201,9 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         ]
         count_names = {
             count_name
-            for relation in self.circuit.exchangeable_relations
+            for relation in self.circuit.collection_associations
             for count_name in relation.count_names + relation.transition_count_names
-        }
+        } | {position.name for position in self.circuit.position_variables}
         return DomainCausalKnowledge(
             tiers=[
                 [name for name in names if name == trial.starting_state_id._name_],
@@ -227,9 +228,13 @@ class TrialModel(Generic[TrialTypeVar], SubClassSafeGeneric):
         The causal structure of the features of the trials.
         """
         return RelationalCausalStructureLearner(
-            ClassDiagram(classes=self.classes_of_the_trials()),
-            self.structure_learner,
-        ).learn(self.circuit, self.trials, self.domain_knowledge())
+            class_diagram=ClassDiagram(classes=self.classes_of_the_trials()),
+            learner=self.structure_learner,
+        ).learn(
+            circuit=self.circuit,
+            instances=self.trials,
+            domain_knowledge=self.domain_knowledge(),
+        )
 
     def classes_of_the_trials(self) -> list[type]:
         """

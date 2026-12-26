@@ -9,11 +9,13 @@ from __future__ import annotations
 # Built before generate_sqlalchemy_interface below imports it: the test interface builds
 # on the interface of krrood.probabilistic_models, so circuits and the test classes are
 # stored together. The build runs once per process and never on an xdist worker.
-from cognitive_robot_abstract_machine.orm_interfaces import OrmPackage
+from cognitive_robot_abstract_machine.orm_interfaces import (
+    ObjectRelationalMappingPackage,
+)
 
 from ..orm_interface_build import regenerate_orm_interfaces
 
-regenerate_orm_interfaces(OrmPackage.PROBABILISTIC_MODELS)
+regenerate_orm_interfaces(ObjectRelationalMappingPackage.PROBABILISTIC_MODELS)
 
 import logging
 import os
@@ -52,27 +54,29 @@ from .dataset import (
     chained_exceptions,
     computed_contract_attributes,
     dataclass_field_descriptors,
+    derived_summaries,
     clashing_field_names,
     classes_with_generic,
     identity_hashed_values_created_on_access,
     interface_typed_fields,
     mixed_part_classes,
-    ordered_and_unordered_parts,
+    plan_steps,
     multiple_inheritance,
+    ordered_and_unordered_parts,
     ordered_collections,
     single_value_classes,
     wrapped_fields,
 )
 from .dataset.throwing_trials import (
-    Catch,
-    CatchStep,
-    Clap,
     Court,
-    Grab,
     ReleasePoint,
     Throw,
     ThrowMeasurements,
     ThrowParameters,
+    Catch,
+    CatchStep,
+    Clap,
+    Grab,
     ThrowStep,
     ThrowWithSteps,
     WindUp,
@@ -125,6 +129,10 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(krrood.symbol_graph.symbol_graph))
     all_classes |= set(classes_of_module(example_classes))
     all_classes |= set(classes_of_module(semantic_world_like_classes))
+    all_classes |= set(classes_of_module(derived_summaries))
+    all_classes |= set(classes_of_module(ordered_and_unordered_parts))
+    all_classes |= {ThrowStep, WindUp, Release, ThrowWithSteps}
+    all_classes |= {CatchStep, Clap, Grab, Catch}
     all_classes |= set(
         classes_of_module(university_ontology_like_classes_without_descriptors)
     )
@@ -144,13 +152,11 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(multiple_inheritance))
     all_classes |= set(classes_of_module(ordered_collections))
     all_classes |= set(classes_of_module(mixed_part_classes))
-    all_classes |= set(classes_of_module(ordered_and_unordered_parts))
+    all_classes |= set(classes_of_module(plan_steps))
     all_classes |= set(classes_of_module(wrapped_fields))
     all_classes |= {Symbol, Role}
     all_classes |= set(dependencies.classes)
     all_classes |= {Court, ReleasePoint, Throw, ThrowMeasurements, ThrowParameters}
-    all_classes |= {ThrowStep, WindUp, Release, ThrowWithSteps}
-    all_classes |= {CatchStep, Clap, Grab, Catch}
 
     # remove classes that don't need persistence
     all_classes -= {HasType, HasTypes, ContainsType}

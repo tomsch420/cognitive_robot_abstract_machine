@@ -31,7 +31,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LearningMethod(ABC):
     """
     A way of fitting a probabilistic circuit on a dataframe.
@@ -55,7 +55,7 @@ class LearningMethod(ABC):
         """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StratifiedLearning(LearningMethod):
     """
     Fits one circuit per distinct joint value of some variables with another learning
@@ -95,15 +95,15 @@ class StratifiedLearning(LearningMethod):
             partition_circuit = self.method.fit(
                 data=partition.reset_index(drop=True), variables=variables
             )
-            node_index_map = result.mount(partition_circuit.root)
+            node_index_map = result.mount(other=partition_circuit.root)
             root.add_subcircuit(
-                node_index_map[partition_circuit.root.index],
-                math.log(len(partition) / total_row_count),
+                subcircuit=node_index_map[partition_circuit.root.index],
+                log_weight=math.log(len(partition) / total_row_count),
             )
         return result
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LayeredLearning(LearningMethod):
     """
     Fits a circuit with another learning method and converts it into a layered circuit.
@@ -128,7 +128,7 @@ class LayeredLearning(LearningMethod):
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> LayeredProbabilisticCircuit:
         circuit = RustworkxCircuitToLayeredCircuitConverter.convert(
-            self.method.fit(data=data, variables=variables)
+            data=self.method.fit(data=data, variables=variables)
         )
         if not self.folds_layers:
             return circuit
