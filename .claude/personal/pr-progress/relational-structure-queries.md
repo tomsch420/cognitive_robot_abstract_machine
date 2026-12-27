@@ -9,6 +9,8 @@
 
 **Next**
 - User: review; the API breaks are accepted, tell the code owners before review is requested.
-- User: decide what a condition on an unmodelled value and a causal query mean while the structure is open (both refused for now).
+- Decided by the user: a causal query over an open structure stays refused. Samples are proposals: conditions the model cannot express are enforced by rejection sampling, and every sample is checked to be one the query would select. "If there is such a part" is to be written with `implies`.
+- Not started: replace ConditionOnUnmodeledParameterError and the refusal of e.g. `price > calories` by rejection; check instances of drawn structures against the original query's conditions (nested patterns keep their variable); redraw until enough are accepted, with a bound.
+- Found: a condition on a part an instance lacks holds negated in StructureConditionTranslator (`type_(courses[1]) != Dessert` draws one-course menus) but not in plain EQL. Aligning it changes about 4 tests of test_structure_distribution.py: confirm with the user.
 - Optional: reuse grounded nested parts across structures for more speed.
 
