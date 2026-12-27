@@ -10,10 +10,10 @@
 
 - A training that overruns returns its best finished circuit; StepMix queries on jax and torch, and the memory of the likelihood timing fixed (found by the smoke run)
 - Asked by the user: every model tried is in the database. Circuits of all trainings, configured methods, loss curves, machine share and limits are stored in results.sqlite (a83db444b5)
-- Fixed from the smoke runs: torch GPU memory limit, room for a step in the GPU share, ensembles without time for a second component, memory probe of huge torch circuits, queries stored one by one
+- Fixed from the smoke runs: torch GPU memory limit, room for a step in the GPU share, ensembles without time for a second component, memory probe of huge torch circuits, queries stored one by one, exact queries before truncation; smoke database holds every circuit, all tests pass (fde4defe8f)
 
 ## Next
-- Read the smoke run with the new storage, the worst overruns and the huge ensemble (/root/chain4.log) and all tests (/root/test-logs/lim10.txt)
+- Read /root/bayes.log (KDD Cup 99 with the constant-column fix of #99)
 - Start /root/run-full-3.sh only when the user says so
 - Afterwards the trainings with missing values, then the tables and the paper
 - Decided by the user: the heatmap and tables of the paper are generated directly from the benchmark database (no JSON export)
