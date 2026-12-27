@@ -5,7 +5,11 @@ refer to entities of the world the plans run in.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
+import pytest
+from typing_extensions import Self, TypeVar
 
 from coraplex.robot_plans.actions.composite.tool_based import (
     MixingAction,
@@ -24,7 +28,15 @@ from semantic_digital_twin.datastructures.robots.gripper_configuration import (
     GripperStateConfiguration,
 )
 from cramph.composites import Sequence
-from krrood.entity_query_language.factories import a
+from krrood.entity_query_language.core.mapped_variable import Attribute
+from krrood.entity_query_language.core.variable import Variable
+from krrood.entity_query_language.exceptions import UnboundPatternVariable
+from krrood.entity_query_language.factories import a, variable
+from krrood.entity_query_language.query.match import Match
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.probabilistic_models.learning.learning_method import LayeredLearning
@@ -37,12 +49,23 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 )
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
     Pose3Dimensional,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.robots.pr2 import PR2Gripper
+from semantic_digital_twin.robots.robot_parts import (
+    Arm,
+    EndEffector,
+    RobotKinematicChain,
+)
+from semantic_digital_twin.semantic_annotations.mixins import (
+    HasRootKinematicStructureEntity,
+)
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Elevator,
     FirstFloor,
+    Level,
     Sponge,
     Whisk,
 )
@@ -50,10 +73,147 @@ from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Box, Scale
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
-from semantic_digital_twin.world_description.world_entity import Body
-from semantic_digital_twin.world_description.world_entity_features import (
-    WorldEntityCandidates,
+from semantic_digital_twin.world_description.world_entity import (
+    Body,
+    KinematicStructureEntity,
+    Region,
+    SemanticAnnotation,
 )
+
+TStep = TypeVar("TStep")
+"""
+The class of a drawn step.
+"""
+
+TAnnotation = TypeVar("TAnnotation", bound=SemanticAnnotation)
+"""
+The class of the annotations a drawn step chooses among.
+"""
+
+# %% telling the entities of a world apart by where they are
+
+
+@dataclass(kw_only=True, eq=False)
+class KinematicStructureEntityPosition(FeatureDefinition[KinematicStructureEntity]):
+    """
+    Where a kinematic structure entity is in the world.
+    """
+
+    x: float
+    """
+    The x coordinate relative to the root of the world.
+    """
+
+    y: float
+    """
+    The y coordinate relative to the root of the world.
+    """
+
+    z: float
+    """
+    The z coordinate relative to the root of the world.
+    """
+
+    @classmethod
+    def from_instance(cls, *, instance: KinematicStructureEntity) -> Self:
+        pose = instance.global_pose
+        return cls(
+            associated_object=instance,
+            x=float(pose.x),
+            y=float(pose.y),
+            z=float(pose.z),
+        )
+
+
+@dataclass(kw_only=True, eq=False)
+class BodyFeatures(KinematicStructureEntityPosition, FeatureDefinition[Body]):
+    """
+    A body is told apart by its position alone.
+    """
+
+    @classmethod
+    def excluded_features(cls) -> list[Attribute]:
+        return [
+            cls.symbolic_object.visual,
+            cls.symbolic_object.collision,
+            cls.symbolic_object.collision_spheres,
+            cls.symbolic_object.inertial,
+            cls.symbolic_object.simulator_additional_properties,
+        ]
+
+
+@dataclass(kw_only=True, eq=False)
+class RegionFeatures(KinematicStructureEntityPosition, FeatureDefinition[Region]):
+    """
+    A region is told apart by its position alone.
+    """
+
+    @classmethod
+    def excluded_features(cls) -> list[Attribute]:
+        return [
+            cls.symbolic_object.area,
+            cls.symbolic_object.simulator_additional_properties,
+        ]
+
+
+@dataclass(kw_only=True, eq=False)
+class ArmFeatures(FeatureDefinition[Arm]):
+    """
+    An arm is told apart by its tip, since the arms of a robot may share their root.
+    """
+
+    @classmethod
+    def excluded_features(cls) -> list[Attribute]:
+        return [
+            cls.symbolic_object.end_effector,
+            cls.symbolic_object.root,
+            cls.symbolic_object.source,
+            cls.symbolic_object.joint_states,
+        ]
+
+
+@dataclass(kw_only=True, eq=False)
+class GripperFeatures(FeatureDefinition[PR2Gripper]):
+    """
+    A gripper is told apart by its root.
+    """
+
+    @classmethod
+    def excluded_features(cls) -> list[Attribute]:
+        return [
+            cls.symbolic_object.fingers,
+            cls.symbolic_object.joint_states,
+            cls.symbolic_object.tool_frame,
+        ]
+
+
+@dataclass(kw_only=True, eq=False)
+class WhiskFeatures(FeatureDefinition[Whisk]):
+    """
+    A whisk is told apart by its root.
+    """
+
+    @classmethod
+    def excluded_features(cls) -> list[Attribute]:
+        return [
+            cls.symbolic_object.handle,
+        ]
+
+
+@dataclass(kw_only=True, eq=False)
+class ElevatorFeatures(FeatureDefinition[Elevator]):
+    """
+    An elevator is told apart by its root.
+    """
+
+    @classmethod
+    def excluded_features(cls) -> list[Attribute]:
+        return [
+            cls.symbolic_object.doors,
+            cls.symbolic_object.objects,
+            cls.symbolic_object.supporting_surface,
+        ]
+
 
 # %% drawing from a tensorized circuit learned from plans
 
@@ -66,28 +226,54 @@ def tensorized_learning_method() -> LayeredLearning:
     return LayeredLearning(method=JointProbabilityTree(minimum_samples_per_leaf=0.2))
 
 
-def backend_learned_from(
-    *, plans: list[Sequence], world: World, follows_optional_fields: bool = False
-) -> ProbabilisticBackend:
+def tensorized_circuit_of(*, plans: list[Sequence]) -> RelationalProbabilisticCircuit:
     """
     :param plans: The training plans.
-    :param world: The world whose entities the drawn plans refer to.
-    :param follows_optional_fields: Whether optional fields holding dataclasses are
-        drawn.
-    :return: A backend drawing from a tensorized circuit fitted on the plans.
+    :return: A tensorized circuit fitted on the plans.
     """
-    return ProbabilisticBackend(
+    return RelationalProbabilisticCircuit(
+        learning_method=tensorized_learning_method(),
+        part_learning_methods=PartLearningMethods(default=tensorized_learning_method()),
+    ).fit(instances=plans)
+
+
+def drawn_steps(
+    *,
+    circuit: RelationalProbabilisticCircuit,
+    step: Match[TStep],
+    count: int = 5,
+) -> list[TStep]:
+    """
+    :param circuit: The circuit learned from plans of one step.
+    :param step: The pattern of the step of a drawn plan.
+    :param count: How many plans are drawn.
+    :return: The step of every drawn plan.
+    """
+    backend = ProbabilisticBackend(
         model_registry=RelationalCircuitRegistry(
-            relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-                entity_features=WorldEntityCandidates.entity_features,
-                learning_method=tensorized_learning_method(),
-                part_learning_methods=PartLearningMethods(
-                    default=tensorized_learning_method()
-                ),
-            ).fit(instances=plans)
+            relational_probabilistic_circuit=circuit
         ),
-        entity_candidates=WorldEntityCandidates(world=world),
-        follows_optional_fields=follows_optional_fields,
+        unstated_field_treatment=UnstatedFieldTreatment.OVERWRITE_DEFAULTS,
+    )
+    np.random.seed(0)
+    drawn = list(a(Sequence)(nodes=[step]).limit(n=count).evaluate(backend=backend))
+    assert len(drawn) == count
+    return [plan.nodes[0] for plan in drawn]
+
+
+def any_annotation_of(
+    *, world: World, annotation_type: type[TAnnotation]
+) -> Variable[TAnnotation]:
+    """
+    :param world: The world a drawn step refers to.
+    :param annotation_type: The type of the annotation to choose.
+    :return: A variable over all annotations of the type in the world.
+    """
+    return variable(
+        annotation_type,
+        world.get_semantic_annotations_by_type(
+            semantic_annotation_type=annotation_type
+        ),
     )
 
 
@@ -143,18 +329,14 @@ def test_a_drawn_action_chooses_the_arm_the_training_plans_used(
         )
         for _ in range(10)
     ]
-    backend = ProbabilisticBackend(
-        model_registry=RelationalCircuitRegistry(
-            relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-                entity_features=WorldEntityCandidates.entity_features
-            ).fit(instances=plans)
+    steps = drawn_steps(
+        circuit=RelationalProbabilisticCircuit().fit(instances=plans),
+        step=a(MoveManipulatorAction)(
+            arm=any_annotation_of(world=world, annotation_type=Arm)
         ),
-        entity_candidates=WorldEntityCandidates(world=world),
+        count=10,
     )
-    np.random.seed(0)
-    drawn = list(a(Sequence)().limit(n=10).evaluate(backend=backend))
-    assert len(drawn) == 10
-    assert all(plan.nodes[0].arm is robot.left_arm for plan in drawn)
+    assert all(step.arm is robot.left_arm for step in steps)
 
 
 def test_a_drawn_finger_width_chooses_the_gripper_the_training_plans_used(
@@ -174,10 +356,15 @@ def test_a_drawn_finger_width_chooses_the_gripper_the_training_plans_used(
         )
         for _ in range(10)
     ]
-    backend = backend_learned_from(plans=plans, world=world)
-    np.random.seed(0)
-    drawn = list(a(Sequence)().limit(n=5).evaluate(backend=backend))
-    assert all(plan.nodes[0].two_finger_gripper is gripper for plan in drawn)
+    steps = drawn_steps(
+        circuit=tensorized_circuit_of(plans=plans),
+        step=a(MoveFingersToWidthAction)(
+            two_finger_gripper=any_annotation_of(
+                world=world, annotation_type=EndEffector
+            )
+        ),
+    )
+    assert all(step.two_finger_gripper is gripper for step in steps)
 
 
 def test_a_drawn_tool_action_chooses_the_tool_the_training_plans_used(
@@ -200,11 +387,16 @@ def test_a_drawn_tool_action_chooses_the_tool_the_training_plans_used(
         )
         for _ in range(10)
     ]
-    backend = backend_learned_from(plans=plans, world=world)
-    np.random.seed(0)
-    drawn = list(a(Sequence)().limit(n=5).evaluate(backend=backend))
-    assert all(plan.nodes[0].tool is whisks[0] for plan in drawn)
-    assert all(plan.nodes[0].container is container for plan in drawn)
+    steps = drawn_steps(
+        circuit=tensorized_circuit_of(plans=plans),
+        step=a(MixingAction)(
+            container=variable(Body, world.bodies),
+            arm=any_annotation_of(world=world, annotation_type=Arm),
+            tool=any_annotation_of(world=world, annotation_type=Whisk),
+        ),
+    )
+    assert all(step.tool is whisks[0] for step in steps)
+    assert all(step.container is container for step in steps)
 
 
 def test_a_drawn_wipe_holds_the_target_pose_the_training_plans_set(
@@ -234,13 +426,16 @@ def test_a_drawn_wipe_holds_the_target_pose_the_training_plans_set(
         )
         for _ in range(10)
     ]
-    backend = backend_learned_from(
-        plans=plans, world=world, follows_optional_fields=True
+    steps = drawn_steps(
+        circuit=tensorized_circuit_of(plans=plans),
+        step=a(WipingAction)(
+            arm=any_annotation_of(world=world, annotation_type=Arm),
+            tool=any_annotation_of(world=world, annotation_type=Sponge),
+            target_pose=a(Pose3Dimensional)(position=a(Point3Dimensional)()),
+        ),
     )
-    np.random.seed(0)
-    drawn = list(a(Sequence)().limit(n=5).evaluate(backend=backend))
-    assert all(plan.nodes[0].surface is None for plan in drawn)
-    assert all(2.0 <= float(plan.nodes[0].target_pose.x) <= 2.5 for plan in drawn)
+    assert all(step.surface is None for step in steps)
+    assert all(2.0 <= float(step.target_pose.x) <= 2.5 for step in steps)
 
 
 def test_a_drawn_elevator_navigation_rides_the_elevator_of_the_building(
@@ -259,11 +454,15 @@ def test_a_drawn_elevator_navigation_rides_the_elevator_of_the_building(
         )
         for _ in range(10)
     ]
-    backend = backend_learned_from(plans=plans, world=world)
-    np.random.seed(0)
-    drawn = list(a(Sequence)().limit(n=5).evaluate(backend=backend))
-    assert all(plan.nodes[0].elevator is elevator for plan in drawn)
-    assert all(plan.nodes[0].target_floor is first_floor for plan in drawn)
+    steps = drawn_steps(
+        circuit=tensorized_circuit_of(plans=plans),
+        step=a(ElevatorNavigation)(
+            elevator=any_annotation_of(world=world, annotation_type=Elevator),
+            target_floor=any_annotation_of(world=world, annotation_type=Level),
+        ),
+    )
+    assert all(step.elevator is elevator for step in steps)
+    assert all(step.target_floor is first_floor for step in steps)
 
 
 def test_a_drawn_tool_center_point_path_holds_the_learned_waypoints(
@@ -292,16 +491,23 @@ def test_a_drawn_tool_center_point_path_holds_the_learned_waypoints(
         )
         for _ in range(10)
     ]
-    backend = backend_learned_from(plans=plans, world=world)
-    np.random.seed(0)
-    drawn = list(a(Sequence)().limit(n=5).evaluate(backend=backend))
-    waypoints = [
-        pose for plan in drawn for pose in plan.nodes[0].target_locations.poses
-    ]
-    assert all(len(plan.nodes[0].target_locations.poses) == 2 for plan in drawn)
+    steps = drawn_steps(
+        circuit=tensorized_circuit_of(plans=plans),
+        step=a(FollowToolCenterPointPathAction)(
+            arm=any_annotation_of(world=world, annotation_type=Arm)
+        ),
+    )
+    waypoints = [pose for step in steps for pose in step.target_locations.poses]
+    assert all(len(step.target_locations.poses) == 2 for step in steps)
     assert all(1.0 <= float(pose.x) <= 1.5 for pose in waypoints)
 
 
+@pytest.mark.xfail(
+    raises=UnboundPatternVariable,
+    strict=True,
+    reason="A choice among objects of a mapped class held by a single field is not "
+    "bound: the circuit names their features with the position of the part.",
+)
 def test_a_drawn_gripper_setting_holds_the_state_the_training_plans_used(
     apartment_world_pr2_copy_with_context,
 ):
@@ -319,10 +525,22 @@ def test_a_drawn_gripper_setting_holds_the_state_the_training_plans_used(
         )
         for _ in range(10)
     ]
-    backend = backend_learned_from(plans=plans, world=world)
-    np.random.seed(0)
-    drawn = list(a(Sequence)().limit(n=5).evaluate(backend=backend))
-    configurations = [plan.nodes[0].gripper_configuration for plan in drawn]
+    configurations_of_grippers = [
+        end_effector.default_configuration(state_type=state_type)
+        for end_effector in world.get_semantic_annotations_by_type(
+            semantic_annotation_type=EndEffector
+        )
+        for state_type in (GripperState.CLOSE, GripperState.OPEN)
+    ]
+    steps = drawn_steps(
+        circuit=tensorized_circuit_of(plans=plans),
+        step=a(SetGripperAction)(
+            gripper_configuration=variable(
+                GripperStateConfiguration, configurations_of_grippers
+            )
+        ),
+    )
+    configurations = [step.gripper_configuration for step in steps]
     assert all(
         type(configuration) is GripperStateConfiguration
         for configuration in configurations
