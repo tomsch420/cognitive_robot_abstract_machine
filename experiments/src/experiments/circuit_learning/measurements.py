@@ -239,6 +239,8 @@ class TrainingMeasurement:
                 setting=self.measured_run.setting,
                 seed_sequence=self.method.seed_sequence,
             ),
+            configured_method=self.method,
+            history=learned.history,
             training_duration=training_duration,
             reached_time_limit=(
                 maximum_duration is not None and training_duration >= maximum_duration

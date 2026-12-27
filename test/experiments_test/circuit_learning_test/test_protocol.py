@@ -14,10 +14,7 @@ import pytest
 from krrood.random_events.variable import Symbolic
 from krrood_compute_resources.devices import Device
 
-from experiments.circuit_learning.database import (
-    BenchmarkDatabase,
-    TrainedCircuitFiles,
-)
+from experiments.circuit_learning.database import BenchmarkDatabase
 from experiments.circuit_learning.datasets import BenchmarkDataset, DatasetName
 from experiments.circuit_learning.exceptions import NoConfigurationLearnedError
 from experiments.circuit_learning.methods import (

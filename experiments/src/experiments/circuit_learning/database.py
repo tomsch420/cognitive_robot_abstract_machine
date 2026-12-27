@@ -7,9 +7,14 @@ from __future__ import annotations
 
 # %% imports
 from dataclasses import dataclass
-from pathlib import Path
 
-from experiments.circuit_learning.records import BenchmarkRun, RunRecord
+from krrood.entity_query_language.factories import an, entity, variable
+
+from experiments.circuit_learning.datasets import DatasetName
+from experiments.circuit_learning.methods import LearningMethod
+from experiments.circuit_learning.protocol import ConfigurationChoice
+from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
+from experiments.circuit_learning.rows import TrainedCircuit, TrainingResult
 from experiments.experiment_definitions import ExperimentDatabase
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
@@ -30,48 +35,68 @@ class BenchmarkDatabase(ExperimentDatabase):
         """
         return self.stored(record_type=RunRecord)
 
-
-# %% trained circuits
-
-
-@dataclass(kw_only=True)
-class TrainedCircuitFiles:
-    """
-    The circuits training runs learned, one database per run through the ORM of the
-    experiments, apart from the measurements, kept for the runs that measure their
-    queries.
-    """
-
-    directory: Path
-    """
-    The directory of the files.
-    """
-
-    def path(self, *, training_run: BenchmarkRun) -> Path:
+    def search_results(
+        self, *, dataset: DatasetName, method: LearningMethod
+    ) -> list[TrainingResult]:
         """
-        :param training_run: A training run.
-        :return: The database of the circuit it learned.
+        :param dataset: A dataset.
+        :param method: A method.
+        :return: The finished trainings of the search over the configurations of the
+            method on the dataset.
         """
-        return self.directory / f"{training_run.key}.sqlite"
+        result = variable(TrainingResult, domain=None)
+        return self.matching(
+            query=an(
+                entity(result).where(
+                    result.run.kind == RunKind.SEARCH,
+                    result.run.dataset == dataset,
+                    result.run.method == method,
+                )
+            )
+        )
 
-    def write(
-        self, *, training_run: BenchmarkRun, circuit: LayeredProbabilisticCircuit
-    ) -> None:
+    def chosen_result(self, *, run: BenchmarkRun) -> TrainingResult:
         """
-        :param training_run: The training run that learned the circuit.
-        :param circuit: The learned circuit, with host parameters. It replaces the
-            circuit an earlier attempt of the run stored.
+        :param run: A run of the chosen configuration of a method on a dataset.
+        :return: The training of the search that chose the configuration, see
+            :meth:`ConfigurationChoice.chosen_result`.
         """
-        path = self.path(training_run=training_run)
-        path.unlink(missing_ok=True)
-        ExperimentDatabase(path=path).store(records=[circuit])
+        return ConfigurationChoice(
+            results=self.search_results(dataset=run.dataset, method=run.method)
+        ).chosen_result(run=run)
 
-    def read(self, *, training_run: BenchmarkRun) -> LayeredProbabilisticCircuit:
+    def configuration(self, *, run: BenchmarkRun) -> int:
+        """
+        :param run: A run whose search has ended, if it is not part of one.
+        :return: The position of its configuration among those of its method.
+        """
+        if run.configuration is not None:
+            return run.configuration
+        return self.chosen_result(run=run).run.configuration
+
+    def trained_circuit(
+        self, *, training_run: BenchmarkRun
+    ) -> LayeredProbabilisticCircuit:
         """
         :param training_run: A training run that finished.
-        :return: The circuit it learned.
+        :return: The circuit it learned, that of the last attempt if there were several.
         """
-        [circuit] = ExperimentDatabase(
-            path=self.path(training_run=training_run)
-        ).stored(record_type=LayeredProbabilisticCircuit)
-        return circuit
+        trained = variable(TrainedCircuit, domain=None)
+        run, setting = trained.run, training_run.setting
+        [*_, latest] = self.matching(
+            query=an(
+                entity(trained).where(
+                    run.kind == training_run.kind,
+                    run.dataset == training_run.dataset,
+                    run.method == training_run.method,
+                    run.seed == training_run.seed,
+                    run.configuration == training_run.configuration,
+                    run.missing_fraction == training_run.missing_fraction,
+                    run.setting.array_library == setting.array_library,
+                    run.setting.device == setting.device,
+                    run.setting.floating_point_type == setting.floating_point_type,
+                    run.setting.edge_representation == setting.edge_representation,
+                )
+            )
+        )
+        return latest.circuit

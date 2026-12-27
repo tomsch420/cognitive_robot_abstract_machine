@@ -23,12 +23,14 @@ from experiments.circuit_learning.exceptions import (
     NoShareForRunError,
     SearchExtendedError,
 )
+from experiments.circuit_learning.limits import RunLimits
 from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
+from experiments.circuit_learning.rows import TrainedCircuit, TrainingResult
+from experiments.circuit_learning.protocol import EvaluationProtocol
 from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
 from experiments.circuit_learning.runner import (
     AllocatorVariable,
     BenchmarkRunner,
-    RunLimits,
 )
 from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import RunStatus
@@ -270,3 +272,33 @@ def test_a_step_on_the_graphics_processor_leaves_memory_of_its_share(device, fra
     limits = RunLimits().on_share(share=share)
 
     assert limits.memory_budget_bytes == int(fraction * share.memory_budget_bytes)
+
+
+# %% what the database keeps
+
+
+def test_the_database_keeps_every_model_a_method_was_tried_with(prepared_cache: Path):
+    """
+    Every run of the search and of the other seeds leaves its circuit, its configured
+    method and the resources it had in the database.
+    """
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    runner.methods = [LearningMethod.JOINT_PROBABILITY_TREE]
+    runner.protocol = EvaluationProtocol(
+        configurations_per_method=2, seeds=(1, 2), missing_fractions=()
+    )
+    runs = [run for run in runner.runs() if run.kind is not RunKind.QUERIES]
+
+    runner.run_pending(runs=runs)
+
+    database = runner.database
+    keys = {run.key for run in runs}
+    circuits = database.stored(record_type=TrainedCircuit)
+    results = database.stored(record_type=TrainingResult)
+    records = database.run_records()
+    assert {circuit.run.key for circuit in circuits} == keys
+    assert {record.run.key for record in records} == keys
+    assert all(record.limits.memory_budget_bytes > 0 for record in records)
+    assert all(record.share.processor_cores for record in records)
+    methods = {result.run.key: result.configured_method for result in results}
+    assert methods == {record.run.key: record.configured_method for record in records}

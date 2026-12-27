@@ -24,6 +24,7 @@ from experiments.circuit_learning.analysis_figures import (
 )
 from experiments.circuit_learning.datasets import DatasetKind, DatasetName
 from experiments.circuit_learning.methods import (
+    BenchmarkMethods,
     LearningMethod,
     LikelihoodQuality,
     ValidationScore,
@@ -78,6 +79,8 @@ def training_result(
     return TrainingResult(
         run=run,
         configuration=configuration_of(run=run),
+        configured_method=BenchmarkMethods().find(name=run.method),
+        history=None,
         validation_score=ValidationScore(
             possible_rows=10,
             evaluated_rows=10,
