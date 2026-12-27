@@ -58,7 +58,7 @@ def test_structural_queries_are_measured_off_the_host(
     )
     query_sizes = (1, 2)
     with jax.enable_x64(True):
-        rows = QueryMeasurement(
+        measurement = QueryMeasurement(
             dataset=dataset,
             configuration=BenchmarkConfiguration.from_setting(
                 learning_method=LearningMethod.JOINT_PROBABILITY_TREE,
@@ -74,10 +74,48 @@ def test_structural_queries_are_measured_off_the_host(
             minimum_timing=timedelta(0),
             query_sizes=query_sizes,
             repetitions=1,
-        ).run()
+        )
+        rows = list(measurement.run())
     assert [type(row) for row in rows] == [
         LikelihoodSpeedResult,
         SamplingSpeedResult,
         *[ConditioningSpeedResult] * len(query_sizes),
         *[TruncationSpeedResult] * len(query_sizes),
     ]
+
+
+def test_a_failing_query_leaves_the_queries_measured_before_it(
+    dataset: BenchmarkDataset,
+    tree_circuit: LayeredProbabilisticCircuit,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The speed of the likelihood is given before sampling fails for lack of memory.
+    """
+    setting = ComputationSetting.host()
+    measurement = QueryMeasurement(
+        dataset=dataset,
+        configuration=BenchmarkConfiguration.from_setting(
+            learning_method=LearningMethod.JOINT_PROBABILITY_TREE,
+            dataset=dataset.name,
+            setting=setting,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+        ),
+        setting=setting,
+        circuit=tree_circuit,
+        context=TrainingContext(convergence=Convergence(), memory_budget_bytes=2**30),
+        minimum_timing=timedelta(0),
+    )
+
+    def sampling_speed(measurement: QueryMeasurement, *, circuit) -> None:
+        """
+        :raises MemoryError: Always.
+        """
+        raise MemoryError()
+
+    monkeypatch.setattr(QueryMeasurement, "sampling_speed", sampling_speed)
+    rows = measurement.run()
+
+    assert type(next(rows)) is LikelihoodSpeedResult
+    with pytest.raises(MemoryError):
+        next(rows)

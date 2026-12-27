@@ -99,7 +99,8 @@ class ChunkedLogLikelihoodEvaluation:
             evaluated once to measure the memory a chunk needs.
         :param probe_rows: The rows of the chunk the memory is measured on.
         :param host_probe_rows: The rows of that chunk for a circuit with numpy
-            parameters, few since the memory is allocated and not only estimated.
+            parameters, or with torch parameters if :attr:`probe_rows` rows would not
+            fit; few since the memory is allocated and not only estimated.
         :return: The most rows that fit in the free memory at once, counting all the
             memory of the measured chunk as growing with its rows.
         :raises ChunkTooLargeForMemoryError: If not even one row fits.
@@ -109,12 +110,14 @@ class ChunkedLogLikelihoodEvaluation:
             probe = cls(circuit=circuit, chunk_rows=min(host_probe_rows, len(rows)))
         if probe.chunk_rows == 0:
             return sys.maxsize
-        bytes_per_row = (
-            probe.chunk_bytes(chunk=rows[: probe.chunk_rows]) / probe.chunk_rows
-        )
+        free_bytes = memory.free_bytes()
+        if probe.recorded_log_likelihood is not None:
+            small = cls(circuit=circuit, chunk_rows=min(host_probe_rows, len(rows)))
+            if small.bytes_per_row(rows=rows) * probe.chunk_rows > free_bytes:
+                probe = small
+        bytes_per_row = probe.bytes_per_row(rows=rows)
         if bytes_per_row <= 0:
             return sys.maxsize
-        free_bytes = memory.free_bytes()
         rows_fitting = math.floor(free_bytes / bytes_per_row)
         if rows_fitting < 1:
             raise ChunkTooLargeForMemoryError(
@@ -171,6 +174,14 @@ class ChunkedLogLikelihoodEvaluation:
             self.compiled_log_likelihood is None
             and self.recorded_log_likelihood is None
         )
+
+    def bytes_per_row(self, *, rows: HostSampleArray) -> float:
+        """
+        :param rows: At least :attr:`chunk_rows` rows.
+        :return: The memory a chunk of the first of them allocates, see
+            :meth:`chunk_bytes`, per row.
+        """
+        return self.chunk_bytes(chunk=rows[: self.chunk_rows]) / self.chunk_rows
 
     def chunk_bytes(self, *, chunk: HostSampleArray) -> int:
         """

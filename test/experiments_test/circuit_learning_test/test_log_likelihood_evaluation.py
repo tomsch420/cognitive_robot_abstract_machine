@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import jax.numpy as jnp
 import numpy as np
 import pytest
+import torch
 from krrood_compute_resources.memory import DeviceMemory
 from krrood.random_events.variable import Continuous
 from sortedcontainers import SortedSet
@@ -203,3 +204,31 @@ def test_the_threads_of_a_host_circuit_share_the_free_memory(host_circuit):
     )
 
     assert 1 <= evaluation.threads * evaluation.chunk_rows <= 3
+
+
+# %% torch circuits
+
+
+def test_a_large_probe_that_would_not_fit_is_never_evaluated(host_circuit, monkeypatch):
+    """
+    The memory of a torch circuit is measured on few rows only if more would not fit.
+    """
+    probed_rows = []
+
+    def chunk_bytes(evaluation, *, chunk) -> int:
+        """
+        :return: A hundred bytes per row of the chunk, whose size is recorded.
+        """
+        probed_rows.append(len(chunk))
+        return 100 * len(chunk)
+
+    monkeypatch.setattr(ChunkedLogLikelihoodEvaluation, "chunk_bytes", chunk_bytes)
+
+    fitting = ChunkedLogLikelihoodEvaluation.rows_fitting_in_memory(
+        circuit=host_circuit.to_namespace(namespace=torch),
+        memory=FixedFreeMemory(free=2000),
+        rows=np.zeros((256, 4)),
+    )
+
+    assert fitting == 20
+    assert max(probed_rows) <= fitting

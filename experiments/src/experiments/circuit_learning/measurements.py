@@ -24,7 +24,7 @@ from krrood.random_events.variable import Symbolic
 from sortedcontainers import SortedSet
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.memory import HostMemory
-from typing_extensions import Any, Callable
+from typing_extensions import Any, Callable, Iterator
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
 from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluation
@@ -395,18 +395,18 @@ class QueryMeasurement(DependsOnSeedSequence):
         """
         return self.seed_sequence.random_number_generator()
 
-    def run(self) -> list[ExperimentResult]:
+    def run(self) -> Iterator[ExperimentResult]:
         """
-        :return: The rows of every query measured in :attr:`setting`.
+        :return: The rows of every query measured in :attr:`setting`, each as soon as it
+            is measured.
         """
-        rows: list[ExperimentResult] = [self.likelihood_speed()]
+        yield self.likelihood_speed()
         circuit = self.setting.placed(circuit=self.circuit)
-        rows.append(self.sampling_speed(circuit=circuit))
-        rows.extend(self.conditioning_speeds(circuit=circuit))
-        rows.extend(self.truncation_speeds(circuit=circuit))
+        yield self.sampling_speed(circuit=circuit)
+        yield from self.conditioning_speeds(circuit=circuit)
+        yield from self.truncation_speeds(circuit=circuit)
         if self.setting == ComputationSetting.host():
-            rows.append(self.exact_queries())
-        return rows
+            yield self.exact_queries()
 
     def timed_calls(self, *, query: Callable[[], Any]) -> QueryTiming:
         """

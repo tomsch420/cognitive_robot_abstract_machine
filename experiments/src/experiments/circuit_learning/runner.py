@@ -161,20 +161,20 @@ class RunExecution:
         )
         if self.run.kind is RunKind.QUERIES:
             chosen = self.database.chosen_result(run=self.run)
-            self.database.store(
-                records=QueryMeasurement(
-                    dataset=dataset,
-                    configuration=BenchmarkConfiguration.from_setting(
-                        learning_method=self.run.method,
-                        dataset=self.run.dataset,
-                        setting=self.run.setting,
-                        seed_sequence=chosen.configuration.seed_sequence,
-                    ),
+            measurement = QueryMeasurement(
+                dataset=dataset,
+                configuration=BenchmarkConfiguration.from_setting(
+                    learning_method=self.run.method,
+                    dataset=self.run.dataset,
                     setting=self.run.setting,
-                    circuit=self.database.trained_circuit(training_run=chosen.run),
-                    context=self.context,
-                ).run()
+                    seed_sequence=chosen.configuration.seed_sequence,
+                ),
+                setting=self.run.setting,
+                circuit=self.database.trained_circuit(training_run=chosen.run),
+                context=self.context,
             )
+            for row in measurement.run():
+                self.database.store(records=[row])
             return
         inputs = RunInputs(
             run=self.run, configuration=self.database.configuration(run=self.run)
