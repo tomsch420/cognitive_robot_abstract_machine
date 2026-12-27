@@ -28,7 +28,6 @@ from krrood.random_events.product_algebra import SimpleEvent
 from .class_circuit_structures import ClassCircuitStructures
 
 from ..dataset.ordered_and_unordered_parts import (
-    Dessert,
     Flower,
     Herb,
     Kitchen,
@@ -127,45 +126,21 @@ def test_a_set_relation_has_positions_in_the_order_of_its_part_classes(plate_cir
     assert {position.name for position in template.positions} <= names
 
 
-# %% the successions of part classes
+# %% the variables of a relation
 
 
-def test_the_class_circuit_counts_the_successions_of_an_ordered_relation(
+def test_the_class_circuit_describes_an_ordered_relation_by_counts_and_positions(
     menu_circuit, courses_template
 ):
-    names = {
-        variable.name for variable in menu_circuit.class_probabilistic_circuit.variables
-    }
     relation = courses_template.relation
-    assert len(relation.transition_count_names) == len(relation.part_classes) ** 2
-    assert set(relation.transition_count_names) <= names
-
-
-def test_an_unordered_relation_counts_no_successions(plate_circuit):
-    relation = plate_circuit.collection_distribution_templates["garnishes"].relation
-    assert relation.transition_count_names == []
-
-
-def test_a_succession_count_counts_how_often_one_class_follows_another(
-    courses_template, kitchen
-):
-    relation = courses_template.relation
-    menu = kitchen.menu(
-        number_of_starters=1,
-        serves_dessert=True,
-        generator=np.random.default_rng(0),
-    )
-    counts = relation.transition_counts_in(instance=menu)
-    followed = {name for name, count in counts.items() if count == 1}
-    assert followed == {
-        relation.transition_count_name(
-            predecessor_class=Starter, successor_class=MainCourse
-        ),
-        relation.transition_count_name(
-            predecessor_class=MainCourse, successor_class=Dessert
-        ),
+    assert {
+        variable.name
+        for variable in menu_circuit.class_probabilistic_circuit.variables
+        if variable.name.startswith(f"{Menu.__name__}.{relation.wrapped_field.name}")
+    } == {
+        *relation.count_names,
+        *(position.name for position in courses_template.positions),
     }
-    assert set(counts.values()) == {0, 1}
 
 
 # %% grounding
@@ -188,22 +163,6 @@ def test_an_ordered_relation_grounds_a_template_per_part(menu_circuit):
         "Menu.courses[1].calories",
         "Menu.courses[1].portion",
     } <= names
-
-
-def test_grounding_conditions_on_the_successions_of_the_query(menu_circuit):
-    relation = menu_circuit.collection_distribution_templates["courses"].relation
-    query = a(Menu)(courses=[a(Starter)(), a(MainCourse)()])
-    query.resolve()
-    np.random.seed(0)
-    grounded = menu_circuit.ground(query=query)
-    variable_of_name = {variable.name: variable for variable in grounded.variables}
-    succession = variable_of_name[
-        relation.transition_count_name(
-            predecessor_class=Starter, successor_class=MainCourse
-        )
-    ]
-    samples = grounded.marginal(variables=[succession]).sample(amount=50)
-    assert set(samples[:, 0]) == {1}
 
 
 def test_grounding_conditions_on_the_positions_of_the_query(menu_circuit):
@@ -230,15 +189,14 @@ def test_grounding_conditions_on_the_positions_of_the_query(menu_circuit):
     ) == pytest.approx(expected)
 
 
-def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
+def test_a_nested_ordered_relation_grounds_with_its_positions(kitchen):
     circuit = RelationalProbabilisticCircuit().fit(
         instances=kitchen.restaurants(count=30, seed=0)
     )
-    courses_relation = (
+    courses_template = (
         circuit.collection_distribution_templates["menus"]
         .template_of_part_class(part_class=Menu)
         .collection_distribution_templates["courses"]
-        .relation
     )
     query = a(Restaurant)(
         menus=[
@@ -256,8 +214,8 @@ def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
     names = {variable.name for variable in grounded.variables}
     assert grounded.is_valid()
     assert {
-        f"Restaurant.menus[0].{name}"
-        for name in courses_relation.transition_count_names
+        f"Restaurant.menus[0].{position.name}"
+        for position in courses_template.positions
     } <= names
 
 
