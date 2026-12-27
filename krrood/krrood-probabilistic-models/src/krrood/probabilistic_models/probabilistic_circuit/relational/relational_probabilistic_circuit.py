@@ -487,8 +487,8 @@ class RelationalProbabilisticCircuit:
         :param dataframe_from_parent: Pre-built dataframe from a parent fit call, or
             ``None``.
         :param relations: The collection relations of the instances, whose counts of
-            part classes and of successions of them, and the class of the part at every
-            position, are each a column of their own.
+            part classes, and the class of the part at every position, are each a column
+            of their own.
         :return: A preprocessed, column-sorted dataframe ready for JPT training.
         """
         if dataframe_from_parent is not None:
@@ -501,7 +501,6 @@ class RelationalProbabilisticCircuit:
                 [
                     {
                         **relation.counts_in(instance=instance),
-                        **relation.transition_counts_in(instance=instance),
                         **relation.position_columns_in(
                             instance=instance, positions=positions
                         ),
@@ -510,7 +509,6 @@ class RelationalProbabilisticCircuit:
                 ],
                 index=dataframe.index,
                 columns=relation.count_names
-                + relation.transition_count_names
                 + [position.name for position in positions],
             )
             dataframe = pd.concat([dataframe, structure], axis=1)
@@ -529,9 +527,9 @@ class RelationalProbabilisticCircuit:
     ) -> pd.DataFrame:
         """
         One row per child object of ``part_class``: the parent's aggregation values,
-        then the child's features and the counts of its own parts and of their
-        successions. Attributes are named by their access path, the child's statistics
-        by the ``_name_`` the template nested below uses.
+        then the child's features and the counts and positions of its own parts.
+        Attributes are named by their access path, the child's statistics by the
+        ``_name_`` the template nested below uses.
 
         :param instances: Training instances from which rows are generated.
         :param relation: The relation holding the child objects.
@@ -542,8 +540,8 @@ class RelationalProbabilisticCircuit:
         :param child_feature_extractor: Feature extractor built from the child
             instances.
         :param child_relations: The collection relations of the child instances, whose
-            counts of part classes and of successions of them, and the class of the part
-            at every position, are columns of their own.
+            counts of part classes, and the class of the part at every position, are
+            columns of their own.
         :return: A dataframe with one row per child object across all instances.
         """
         child_positions = {
@@ -572,7 +570,6 @@ class RelationalProbabilisticCircuit:
                     for child_relation in child_relations
                     for count in (
                         *child_relation.counts_in(instance=child).values(),
-                        *child_relation.transition_counts_in(instance=child).values(),
                         *child_relation.position_columns_in(
                             instance=child,
                             positions=child_positions[
@@ -594,7 +591,6 @@ class RelationalProbabilisticCircuit:
             name
             for child_relation in child_relations
             for name in child_relation.count_names
-            + child_relation.transition_count_names
             + [
                 position.name
                 for position in child_positions[child_relation.wrapped_field.name]

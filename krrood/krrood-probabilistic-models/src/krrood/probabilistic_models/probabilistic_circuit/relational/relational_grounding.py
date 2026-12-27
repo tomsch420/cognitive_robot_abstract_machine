@@ -604,7 +604,9 @@ class RelationalGrounding:
     relations of the circuit and of every nested template.
     """
 
-    field_generation: UnstatedFieldGeneration = field(default_factory=RelationGeneration)
+    field_generation: UnstatedFieldGeneration = field(
+        default_factory=RelationGeneration
+    )
     """
     What draws the fields and relations a query does not state.
     """
@@ -629,7 +631,7 @@ class RelationalGrounding:
         for relation_name in relational_circuit.collection_distribution_templates:
             if query._kwargs_.get(relation_name, ...) is ...:
                 raise OpenRelationNotGroundableError(relation_name=relation_name)
-        stated_structure = self.stated_structure_of_query(circuit=circuit, query=query)
+        stated_structure = self.stated_structure_of_query(query=query)
         if stated_structure:
             circuit.condition_on_point_in_place(point=stated_structure)
         for (
@@ -644,30 +646,18 @@ class RelationalGrounding:
             ).ground(grounding_mode=self.grounding_mode)
         return circuit
 
-    def stated_structure_of_query(
-        self, *, circuit: GroundableCircuit, query: Match
-    ) -> PartialPointType:
+    def stated_structure_of_query(self, *, query: Match) -> PartialPointType:
         """
-        :param circuit: The working class circuit.
         :param query: A query that states every part of every relation.
-        :return: How often each counted succession of part classes occurs in every
-            relation of the query, and the class of the part at every position of a
-            relation whose parts the positions can hold, keyed by their variables.
+        :return: The class of the part at every position of every relation of the query
+            whose parts the positions can hold, keyed by the variables of the positions.
         """
         templates = self.relational_circuit.collection_distribution_templates
         part_classes_by_relation = {
             relation_name: template.relation.part_classes_stated_in(query=query)
             for relation_name, template in templates.items()
         }
-        variables_by_name = {variable.name: variable for variable in circuit.variables}
-        transition_counts = {
-            variables_by_name[name]: count
-            for relation_name, part_classes in part_classes_by_relation.items()
-            for name, count in templates[relation_name]
-            .relation.transition_counts_of_part_classes(part_classes=part_classes)
-            .items()
-        }
-        positions = {
+        return {
             variable: value
             for relation_name, part_classes in part_classes_by_relation.items()
             if len(part_classes) < len(templates[relation_name].positions)
@@ -678,7 +668,6 @@ class RelationalGrounding:
             )
             .items()
         }
-        return {**transition_counts, **positions}
 
     def part_grounder(
         self,
