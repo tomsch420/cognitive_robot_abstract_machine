@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic, Variable
+from krrood.probabilistic_models.learning.structure.jpt.variables import encoded_rows
 from sklearn.datasets import fetch_openml
 from sortedcontainers import SortedSet
 from typing_extensions import Any, Self
@@ -130,16 +131,7 @@ class BenchmarkDataset:
         :return: The rows with every symbolic value replaced by the position of its
             element in the domain, the columns in the order of :attr:`variables`.
         """
-        columns = []
-        for variable in self.variables:
-            values = frame[variable.name]
-            if isinstance(variable, Symbolic):
-                columns.append(
-                    values.map(variable.domain.element_indices).to_numpy(dtype=float)
-                )
-            else:
-                columns.append(values.to_numpy(dtype=float))
-        return np.stack(columns, axis=1)
+        return encoded_rows(data=frame, variables=self.variables)
 
 
 # %% sources
