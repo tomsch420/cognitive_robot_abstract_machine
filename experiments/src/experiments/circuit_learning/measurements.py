@@ -404,9 +404,9 @@ class QueryMeasurement(DependsOnSeedSequence):
         circuit = self.setting.placed(circuit=self.circuit)
         yield self.sampling_speed(circuit=circuit)
         yield from self.conditioning_speeds(circuit=circuit)
-        yield from self.truncation_speeds(circuit=circuit)
         if self.setting == ComputationSetting.host():
             yield self.exact_queries()
+        yield from self.truncation_speeds(circuit=circuit)
 
     def timed_calls(self, *, query: Callable[[], Any]) -> QueryTiming:
         """
@@ -474,7 +474,7 @@ class QueryMeasurement(DependsOnSeedSequence):
 
     def conditioning_speeds(
         self, *, circuit: LayeredProbabilisticCircuit
-    ) -> list[ConditioningSpeedResult]:
+    ) -> Iterator[ConditioningSpeedResult]:
         """
         :param circuit: The circuit in :attr:`setting`.
         :return: How long conditioning on the values of a test row takes, for every
@@ -482,7 +482,6 @@ class QueryMeasurement(DependsOnSeedSequence):
         """
         variables = list(circuit.variables)
         test = self.dataset.test
-        results = []
         for size in self.query_sizes:
             if size > len(variables):
                 break
@@ -498,26 +497,22 @@ class QueryMeasurement(DependsOnSeedSequence):
                 start = time.perf_counter()
                 circuit.log_conditional(point=point)
                 milliseconds.append((time.perf_counter() - start) * 1000)
-            results.append(
-                ConditioningSpeedResult(
-                    configuration=self.configuration,
-                    number_of_conditioned_variables=size,
-                    conditioning_time=MeanAndStandardDeviation.from_measurements(
-                        measurements=milliseconds, unit=Unit.MILLISECONDS
-                    ),
-                )
+            yield ConditioningSpeedResult(
+                configuration=self.configuration,
+                number_of_conditioned_variables=size,
+                conditioning_time=MeanAndStandardDeviation.from_measurements(
+                    measurements=milliseconds, unit=Unit.MILLISECONDS
+                ),
             )
-        return results
 
     def truncation_speeds(
         self, *, circuit: LayeredProbabilisticCircuit
-    ) -> list[TruncationSpeedResult]:
+    ) -> Iterator[TruncationSpeedResult]:
         """
         :param circuit: The circuit in :attr:`setting`.
         :return: How long truncating to an event of disjoint simple sets takes, for
             every number of simple sets.
         """
-        results = []
         for size in self.query_sizes:
             milliseconds = []
             for _ in range(self.repetitions):
@@ -525,16 +520,13 @@ class QueryMeasurement(DependsOnSeedSequence):
                 start = time.perf_counter()
                 circuit.log_truncated(event=event)
                 milliseconds.append((time.perf_counter() - start) * 1000)
-            results.append(
-                TruncationSpeedResult(
-                    configuration=self.configuration,
-                    number_of_simple_sets=size,
-                    truncation_time=MeanAndStandardDeviation.from_measurements(
-                        measurements=milliseconds, unit=Unit.MILLISECONDS
-                    ),
-                )
+            yield TruncationSpeedResult(
+                configuration=self.configuration,
+                number_of_simple_sets=size,
+                truncation_time=MeanAndStandardDeviation.from_measurements(
+                    measurements=milliseconds, unit=Unit.MILLISECONDS
+                ),
             )
-        return results
 
     def cells_of_test_rows(
         self,
@@ -633,13 +625,16 @@ class QueryMeasurement(DependsOnSeedSequence):
             variable have disjoint supports over it, which a backdoor adjustment with
             that variable as the cause needs.
         """
-        cause = SortedSet([circuit.variables[0]])
+        first_variable = circuit.variables[0]
+        cause = SortedSet([first_variable])
         for layer in circuit.layers:
             if not isinstance(layer, SumLayer) or 0 not in layer.variables:
                 continue
             for node in layer.component_supports(variables=circuit.variables):
                 supports = [
-                    support.marginal(variables=cause) for support in node.supports
+                    support.marginal(variables=cause)
+                    for support in node.supports
+                    if first_variable in support.variables
                 ]
                 if len(supports) > 1 and not SumLayer.are_pairwise_disjoint(
                     events=supports

@@ -16,7 +16,9 @@ from experiments.circuit_learning.methods import LearningMethod, TrainingContext
 from experiments.circuit_learning.rows import (
     BenchmarkConfiguration,
     ConditioningSpeedResult,
+    ExactQueriesResult,
     LikelihoodSpeedResult,
+    Query,
     SamplingSpeedResult,
     TruncationSpeedResult,
 )
@@ -33,6 +35,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
     LayeredProbabilisticCircuit,
 )
 from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
+from krrood.random_events.product_algebra import Event
 
 # %% settings off the host
 
@@ -84,16 +87,19 @@ def test_structural_queries_are_measured_off_the_host(
     ]
 
 
-def test_a_failing_query_leaves_the_queries_measured_before_it(
-    dataset: BenchmarkDataset,
-    tree_circuit: LayeredProbabilisticCircuit,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+# %% queries on the host
+
+
+@pytest.fixture
+def host_measurement(
+    dataset: BenchmarkDataset, tree_circuit: LayeredProbabilisticCircuit
+) -> QueryMeasurement:
     """
-    The speed of the likelihood is given before sampling fails for lack of memory.
+    :return: The measurement of the queries of the tree on the host, with one and with
+        two conditioned variables and simple sets.
     """
     setting = ComputationSetting.host()
-    measurement = QueryMeasurement(
+    return QueryMeasurement(
         dataset=dataset,
         configuration=BenchmarkConfiguration.from_setting(
             learning_method=LearningMethod.JOINT_PROBABILITY_TREE,
@@ -105,7 +111,33 @@ def test_a_failing_query_leaves_the_queries_measured_before_it(
         circuit=tree_circuit,
         context=TrainingContext(convergence=Convergence(), memory_budget_bytes=2**30),
         minimum_timing=timedelta(0),
+        query_sizes=(1, 2),
+        repetitions=1,
     )
+
+
+def test_a_tree_with_leaves_over_single_variables_answers_exact_queries(
+    host_measurement: QueryMeasurement,
+) -> None:
+    """
+    A joint probability tree, some of whose sum layers hold units of different scopes,
+    answers every query of a decomposable and deterministic circuit exactly.
+    """
+    exact_queries = host_measurement.exact_queries().exact_queries
+    assert set(exact_queries) - {Query.CAUSAL} == {
+        Query.MARGINAL,
+        Query.CONDITIONAL,
+        Query.TRUNCATION,
+        Query.MOST_LIKELY_ASSIGNMENT,
+    }
+
+
+def test_a_failing_query_leaves_the_queries_measured_before_it(
+    host_measurement: QueryMeasurement, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The speed of the likelihood is given before sampling fails for lack of memory.
+    """
 
     def sampling_speed(measurement: QueryMeasurement, *, circuit) -> None:
         """
@@ -114,8 +146,44 @@ def test_a_failing_query_leaves_the_queries_measured_before_it(
         raise MemoryError()
 
     monkeypatch.setattr(QueryMeasurement, "sampling_speed", sampling_speed)
-    rows = measurement.run()
+    rows = host_measurement.run()
 
     assert type(next(rows)) is LikelihoodSpeedResult
     with pytest.raises(MemoryError):
         next(rows)
+
+
+def test_a_failing_truncation_leaves_the_smaller_truncations_and_the_exact_queries(
+    host_measurement: QueryMeasurement, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The exact queries and the truncation to one simple set are given before the
+    truncation to two simple sets fails for lack of memory.
+    """
+    cells_of_test_rows = QueryMeasurement.cells_of_test_rows
+
+    def cells_that_fit(
+        measurement: QueryMeasurement, *, circuit, number_of_cells: int
+    ) -> Event:
+        """
+        :raises MemoryError: For more than one simple set.
+        """
+        if number_of_cells > 1:
+            raise MemoryError()
+        return cells_of_test_rows(
+            measurement, circuit=circuit, number_of_cells=number_of_cells
+        )
+
+    monkeypatch.setattr(QueryMeasurement, "cells_of_test_rows", cells_that_fit)
+    rows = []
+    with pytest.raises(MemoryError):
+        for row in host_measurement.run():
+            rows.append(type(row))
+
+    assert rows == [
+        LikelihoodSpeedResult,
+        SamplingSpeedResult,
+        *[ConditioningSpeedResult] * len(host_measurement.query_sizes),
+        ExactQueriesResult,
+        TruncationSpeedResult,
+    ]
