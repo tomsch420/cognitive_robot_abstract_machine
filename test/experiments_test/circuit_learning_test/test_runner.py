@@ -25,7 +25,11 @@ from experiments.circuit_learning.exceptions import (
 )
 from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
 from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
-from experiments.circuit_learning.runner import AllocatorVariable, BenchmarkRunner
+from experiments.circuit_learning.runner import (
+    AllocatorVariable,
+    BenchmarkRunner,
+    RunLimits,
+)
 from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import RunStatus
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
@@ -237,3 +241,32 @@ def test_a_run_ended_by_the_alarm_of_its_training_timed_out(exit_code, status):
     Only the alarm of an overrun training counts as a lack of time.
     """
     assert BenchmarkRunner.status_of_exit_code(exit_code=exit_code) is status
+
+
+# %% memory of a step
+
+
+@pytest.mark.parametrize(
+    ("device", "fraction"),
+    [
+        (
+            Device.GRAPHICS_PROCESSOR,
+            RunLimits().graphics_processor_step_fraction,
+        ),
+        (Device.CENTRAL_PROCESSOR, 1.0),
+    ],
+)
+def test_a_step_on_the_graphics_processor_leaves_memory_of_its_share(device, fraction):
+    """
+    Only a step on the GPU is held to a fraction of the memory of its share.
+    """
+    share = MachineShare(
+        device=device,
+        processor_cores={0},
+        memory_budget_bytes=2**30,
+        host_memory_limit_bytes=2**30,
+    )
+
+    limits = RunLimits().on_share(share=share)
+
+    assert limits.memory_budget_bytes == int(fraction * share.memory_budget_bytes)

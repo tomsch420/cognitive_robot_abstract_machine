@@ -20,9 +20,9 @@ class TorchDeviceMemory(PeakTrackingMemory):
     The memory of a CUDA device torch stores tensors on.
     """
 
-    device: torch.device = field(default_factory=lambda: torch.device("cuda"))
+    device: torch.device = field(default_factory=lambda: torch.device("cuda", 0))
     """
-    The CUDA device, the current one by default.
+    The CUDA device, the first one by default.
     """
 
     def free_bytes(self) -> int:

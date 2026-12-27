@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass
 from datetime import timedelta
 
+import numpy as np
 import pytest
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
@@ -23,6 +24,7 @@ from experiments.circuit_learning.methods import (
     JointProbabilityTreeBaseline,
     LearnedCircuit,
     TrainingContext,
+    ValidationScore,
 )
 from experiments.circuit_learning.records import BenchmarkRun, RunKind
 from experiments.circuit_learning.settings import ComputationSetting
@@ -74,6 +76,32 @@ def train_for_too_long(keeps_finished_circuit: bool) -> None:
         ):
             time.sleep(body_seconds)
         time.sleep(0.4)
+
+
+# %% the best circuit
+
+
+def test_the_first_circuit_is_kept_until_a_scored_one_replaces_it(tree_circuit):
+    """
+    A circuit without a score counts as finished, and gives way to the first scored one,
+    which only a better one replaces.
+    """
+    [unscored, good, worse] = [
+        LearnedCircuit(circuit=tree_circuit, history=None) for _ in range(3)
+    ]
+    best = BestCircuit()
+
+    best.keep_first(learned=unscored)
+    assert best.learned is unscored
+    for learned, log_likelihood in ((good, -1.0), (worse, -2.0)):
+        best.offer(
+            learned=learned,
+            validation_score=ValidationScore.from_log_likelihoods(
+                log_likelihoods=np.array([log_likelihood])
+            ),
+        )
+
+    assert best.learned is good
 
 
 # %% the alarm

@@ -313,13 +313,23 @@ class BestCircuit:
         self, *, learned: LearnedCircuit, validation_score: ValidationScore
     ) -> None:
         """
-        Keep a circuit if it fits the validation rows better than the one so far.
+        Keep a circuit if it fits the validation rows better than the one so far, or if
+        that one was not scored yet.
 
         :param learned: A finished circuit.
         :param validation_score: Its fit to the validation rows.
         """
-        if self.learned is None or validation_score > self.validation_score:
+        if self.validation_score is None or validation_score > self.validation_score:
             self.learned, self.validation_score = learned, validation_score
+
+    def keep_first(self, *, learned: LearnedCircuit) -> None:
+        """
+        Keep a circuit that is not scored yet if there is none so far.
+
+        :param learned: A finished circuit.
+        """
+        if self.learned is None:
+            self.learned = learned
 
     def forget(self) -> None:
         """
@@ -1635,12 +1645,17 @@ class SumProductNetworkByValidation(BenchmarkMethod, ABC):
         rows = dataset.encoded(frame=dataset.train)
         validation_rows = dataset.encoded(frame=dataset.validation)
         context.best_circuit.forget()
-        for learner in self.limited_by(context=context).candidates(dataset=dataset):
+        learners = self.limited_by(context=context).candidates(dataset=dataset)
+        for learner in learners:
             circuit = learner.build_circuit(data=rows)
+            learned = LearnedCircuit(
+                circuit=setting.placed(circuit=circuit), history=None
+            )
+            context.best_circuit.keep_first(learned=learned)
+            if len(learners) == 1:
+                break
             context.best_circuit.offer(
-                learned=LearnedCircuit(
-                    circuit=setting.placed(circuit=circuit), history=None
-                ),
+                learned=learned,
                 validation_score=context.validation_score(
                     circuit=circuit, setting=setting, validation_rows=validation_rows
                 ),
@@ -2352,6 +2367,9 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
             learned = self.learned_by_phases(
                 host=mixture, rows=rows, setting=setting, context=candidate_context
             )
+            context.best_circuit.keep_first(learned=learned)
+            if len(self.numbers_of_components) == 1:
+                break
             context.best_circuit.offer(
                 learned=learned,
                 validation_score=candidate_context.validation_score(
@@ -2808,6 +2826,9 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
             )
         ]
         log_weights = np.zeros(1)
+        context.best_circuit.learned = self.placed_mixture(
+            components=components, log_weights=log_weights, setting=setting
+        )
         ensemble_log_likelihoods = context.log_likelihood_evaluation(
             circuit=components[0], setting=setting, rows=rows
         ).compute_log_likelihoods(rows=rows)
