@@ -11,6 +11,7 @@
 - A training that overruns returns its best finished circuit; StepMix queries on jax and torch, and the memory of the likelihood timing fixed (found by the smoke run)
 - Asked by the user: every model tried is in the database. Circuits of all trainings, configured methods, loss curves, machine share and limits are stored in results.sqlite (a83db444b5)
 - Fixed from the smoke runs: torch GPU memory limit, room for a step in the GPU share, ensembles without time for a second component, memory probe of huge torch circuits, queries stored one by one, exact queries before truncation; smoke database holds every circuit, all tests pass (fde4defe8f)
+- Clean pause (`runner pause`), asked for by the user
 
 ## Next
 - Read /root/bayes.log (KDD Cup 99 with the constant-column fix of #99)
