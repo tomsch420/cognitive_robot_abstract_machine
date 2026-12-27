@@ -13,12 +13,10 @@ from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.distributions.helper import make_dirac
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
-    ConditionedCopies,
     ProductsOfCopies,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     NodeIndices,
-    VariableIndices,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     Layer,
@@ -29,15 +27,14 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.in
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
     ProductLayer,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
-    QueryCache,
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_chain import (
+    LayeredChain,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.point_conditioned_copies import (
+    PointConditionedCopies,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.stacked_copies import (
-    AlignedCopiesStacker,
     StackedLayer,
-)
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
-    StructuralQuery,
 )
 
 
@@ -87,32 +84,10 @@ class LayeredProducts:
             result.update(component.variables)
         for copies in self.products.conditioned_copies:
             result.update(copies.renaming[variable] for variable in copies.variables)
+        for chain in self.products.chained_copies:
+            for link in chain.links:
+                result.update(link.renaming[variable] for variable in link.variables)
         return result
-
-    def stacked_copies(self, *, copies: ConditionedCopies) -> StackedLayer:
-        """
-        :param copies: Conditioned copies of a circuit.
-        :return: The copies stacked, with node ``i`` of the root belonging to the
-            ``i``-th product, over the variables of the circuit.
-        """
-        circuit = copies.circuit
-        kept = np.array(
-            [variable in copies.variables for variable in circuit.variables]
-        )
-        layers = []
-        for point in self.products.points:
-            conditioned = circuit.root.log_conditional_of_point(
-                point=circuit.encoded_point(point=point),
-                query=StructuralQuery(variables=circuit.variables),
-                cache=QueryCache(),
-            )
-            # a point the circuit deems impossible leaves the copy unconditioned
-            impossible = conditioned.log_probabilities[0] == -np.inf
-            source = circuit.root if impossible else conditioned.layer
-            layers.append(source.marginal(kept=kept))
-        stacked = AlignedCopiesStacker().stack(copies=layers)
-        stacked.layer.normalize()
-        return stacked
 
     @property
     def product_indices(self) -> NodeIndices:
@@ -130,6 +105,7 @@ class LayeredProducts:
             self.conditioned_copy_factors(variables=variables)
             + self.point_mass_factors(variables=variables)
             + self.component_factors(variables=variables)
+            + self.chain_factors(variables=variables)
         )
         edges = InnerLayerEdges(
             nodes=np.concatenate([factor.products for factor in factors]),
@@ -162,39 +138,21 @@ class LayeredProducts:
         for copies in self.products.conditioned_copies:
             key = (id(copies.circuit), tuple(copies.variables))
             if key not in stacked_of_copies:
-                stacked_of_copies[key] = self.stacked_copies(copies=copies)
+                stacked_of_copies[key] = PointConditionedCopies.from_points(
+                    circuit=copies.circuit,
+                    variables=copies.variables,
+                    points=self.products.points,
+                ).stacked
             stacked = stacked_of_copies[key]
             layer = copy.deepcopy(stacked.layer)
             layer.remap_variables(
-                remap=self.variable_remapping(copies=copies, variables=variables)
+                remap=copies.renamed_variable_indices(variables=variables)
             )
             roots = stacked.nodes_of_copy(
                 copy=products, nodes=np.zeros(len(products), dtype=np.int64)
             )
             result.append(ProductFactor(layer=layer, products=products, nodes=roots))
         return result
-
-    @staticmethod
-    def variable_remapping(
-        *, copies: ConditionedCopies, variables: SortedSet[Variable]
-    ) -> VariableIndices:
-        """
-        :param copies: Conditioned copies of a circuit.
-        :param variables: The variables of the circuit the layer is attached to.
-        :return: The index in ``variables`` of the new name of every variable of the
-            copied circuit, ``-1`` for the variables the copies do not keep.
-        """
-        return np.array(
-            [
-                (
-                    variables.index(copies.renaming[variable])
-                    if variable in copies.variables
-                    else -1
-                )
-                for variable in copies.circuit.variables
-            ],
-            dtype=np.int64,
-        )
 
     def point_mass_factors(
         self, *, variables: SortedSet[Variable]
@@ -241,3 +199,21 @@ class LayeredProducts:
                 )
             )
         return result
+
+    def chain_factors(self, *, variables: SortedSet[Variable]) -> list[ProductFactor]:
+        """
+        :param variables: The variables of the circuit the layer is attached to.
+        :return: A factor per chained copies, whose ``i``-th node is the chain of the
+            ``i``-th product.
+        """
+        products = self.product_indices
+        return [
+            ProductFactor(
+                layer=LayeredChain(chain=chain, points=self.products.points).root_layer(
+                    variables=variables
+                ),
+                products=products,
+                nodes=products,
+            )
+            for chain in self.products.chained_copies
+        ]

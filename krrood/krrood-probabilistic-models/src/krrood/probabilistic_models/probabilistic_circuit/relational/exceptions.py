@@ -566,3 +566,25 @@ class OpenRelationNotGroundableError(ProbabilisticModelException):
             "distribution over the structures of the relation, or give the relation "
             "its parts."
         )
+
+
+@dataclass(kw_only=True)
+class PartClassNotChainedError(ProbabilisticModelException):
+    """
+    Raised when the chain of an ordered relation is asked for a class of parts it was not
+    fitted on.
+    """
+
+    part_class: type
+    """
+    The class asked for.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The chain of the relation has no states of {self.part_class.__name__}: "
+            f"no part of that class was in the relation when it was fitted."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Fit the circuit on instances that hold parts of this class in the relation."
