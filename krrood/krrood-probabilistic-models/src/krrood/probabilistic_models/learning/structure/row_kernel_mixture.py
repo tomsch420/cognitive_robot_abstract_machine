@@ -13,6 +13,7 @@ from krrood.random_events.variable import Continuous, Integer
 from typing_extensions import Any, Iterable
 
 from krrood.patterns.called_positionally import called_positionally
+
 from krrood.probabilistic_models.distributions.binomial import BinomialDistribution
 from krrood.probabilistic_models.distributions.distributions import (
     DiracDeltaDistribution,
