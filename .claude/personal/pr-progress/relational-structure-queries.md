@@ -4,11 +4,12 @@
 - Test on neem-4 in the existing containers; then krrood check, code review, PR description.
 
 **Done**
-- The cut, its port, copied patterns keeping implied domains, documentation: pushed at 40e228e302.
-- krrood, probabilistic models and causal experiments suites, and krrood check, at 40e228e302; only container-caused failures.
-- PR description with API breaks and migration.
+- The cut, its port, copied patterns keeping implied domains, documentation.
+- Code review (`medium --fix 109`): 9 of 14 findings fixed with regression tests, pushed at 61cc618bd8.
+- krrood, probabilistic models and causal experiments suites, and krrood check, at 61cc618bd8; only container-caused failures.
+- PR description with API breaks, migration and the 5 open findings.
 
 **Next**
-- Take in the fixes of the code review (`medium --fix 109`), test, push.
+- Decide the 5 open findings listed in the PR description (stated values not weighing structures first).
 - Discuss the API breaks with the code owners before review is requested.
 
