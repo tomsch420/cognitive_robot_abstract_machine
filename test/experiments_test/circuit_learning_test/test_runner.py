@@ -31,6 +31,7 @@ from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecor
 from experiments.circuit_learning.runner import (
     AllocatorVariable,
     BenchmarkRunner,
+    RunInProgress,
 )
 from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import RunStatus
@@ -302,3 +303,46 @@ def test_the_database_keeps_every_model_a_method_was_tried_with(prepared_cache: 
     assert all(record.share.processor_cores for record in records)
     methods = {result.run.key: result.configured_method for result in results}
     assert methods == {record.run.key: record.configured_method for record in records}
+
+
+# %% pausing
+
+
+def test_a_paused_benchmark_ends_its_running_runs_and_continues_later(
+    prepared_cache: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """
+    Once a pause is requested, the running run still ends and is stored but no other run
+    starts, and the next start carries out only the runs that are left.
+    """
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    runner.division = MachineDivision(
+        graphics_processor_shares=0, processor_core_shares=1
+    )
+    runner.methods = [LearningMethod.JOINT_PROBABILITY_TREE]
+    runs = [run for run in runner.runs() if run.kind is RunKind.SEARCH][:2]
+    started = []
+    start = BenchmarkRunner.start
+
+    def start_and_request_pause(
+        runner: BenchmarkRunner, *, run: BenchmarkRun, share: MachineShare
+    ) -> RunInProgress:
+        """
+        :return: The run, started just before a pause is requested.
+        """
+        started.append(run.key)
+        in_progress = start(runner, run=run, share=share)
+        runner.pause_request.touch()
+        return in_progress
+
+    monkeypatch.setattr(BenchmarkRunner, "start", start_and_request_pause)
+
+    runner.run_pending(runs=runs)
+    keys_before_the_pause = [record.run.key for record in runner.database.run_records()]
+    runner.run_pending(runs=runs)
+
+    assert keys_before_the_pause == [runs[0].key]
+    assert started == [run.key for run in runs]
+    assert {
+        record.run.key: record.status for record in runner.database.run_records()
+    } == {run.key: RunStatus.FINISHED for run in runs}

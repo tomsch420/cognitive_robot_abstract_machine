@@ -83,6 +83,7 @@ class OutputFile(StrEnum):
 
     DATABASE = "results.sqlite"
     LOGS = "logs"
+    PAUSE_REQUEST = "pause_requested"
 
 
 class AllocatorVariable(StrEnum):
@@ -325,6 +326,13 @@ class BenchmarkRunner:
         :return: The database of the output directory.
         """
         return BenchmarkDatabase(path=self.output / OutputFile.DATABASE)
+
+    @property
+    def pause_request(self) -> Path:
+        """
+        :return: The file that, once it exists, keeps further runs from starting.
+        """
+        return self.output / OutputFile.PAUSE_REQUEST
 
     @functools.cached_property
     def methods_by_name(self) -> dict[LearningMethod, BenchmarkMethod]:
@@ -626,6 +634,9 @@ class BenchmarkRunner:
 
     def run_pending(self, *, runs: list[BenchmarkRun]) -> None:
         """
+        Run what has not ended yet until all of it has or a pause is requested, after
+        which the running runs still end. A pause requested earlier is lifted.
+
         :param runs: The runs, in the order they are started; those that ended in an
             earlier start are left out.
         :raises NoShareForRunError: If a run is in a setting no share of the machine can
@@ -654,7 +665,10 @@ class BenchmarkRunner:
         pending = [run for run in runs if run.key not in self.finished]
         free = self.division.shares(machine=self.machine())
         running: list[RunInProgress] = []
+        self.pause_request.unlink(missing_ok=True)
         while pending or running:
+            if self.pause_request.exists():
+                pending.clear()
             for current in list(running):
                 status = self.ended_status(running=current)
                 if status is None:
@@ -690,12 +704,24 @@ class Command(StrEnum):
     """
 
     RUN = "run"
+    """
+    Run every run of the benchmark that has not ended yet.
+    """
+
     EXECUTE = "execute"
+    """
+    Carry out one run in the current process.
+    """
+
+    PAUSE = "pause"
+    """
+    Let the benchmark running on the output directory end once its running runs did.
+    """
 
 
 def main() -> None:
     """
-    Parse the command line and run the benchmark or one of its runs.
+    Parse the command line and run or pause the benchmark, or run one of its runs.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=list(Command))
@@ -767,7 +793,7 @@ def main() -> None:
             limits=limits,
         ).execute()
         return
-    BenchmarkRunner(
+    runner = BenchmarkRunner(
         datasets=[DatasetName[name] for name in arguments.datasets],
         methods=[LearningMethod[name] for name in arguments.methods],
         output=arguments.output,
@@ -783,7 +809,11 @@ def main() -> None:
             missing_fractions=tuple(arguments.missing_fractions),
         ),
         first_settings_only=arguments.first_settings_only,
-    ).run()
+    )
+    if Command(arguments.command) is Command.PAUSE:
+        runner.pause_request.touch()
+        return
+    runner.run()
 
 
 if __name__ == "__main__":
