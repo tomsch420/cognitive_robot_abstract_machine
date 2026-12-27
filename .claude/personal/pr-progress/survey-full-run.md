@@ -9,9 +9,11 @@
 - New run prepared: container tom-circuit-learning-benchmark (GPU), frozen copy /root/runs/full-3, start script /root/run-full-3.sh
 
 - A training that overruns returns its best finished circuit; StepMix queries on jax and torch, and the memory of the likelihood timing fixed (found by the smoke run)
+- Asked by the user: every model tried is in the database. Circuits of all trainings, configured methods, loss curves, machine share and limits are stored in results.sqlite (a83db444b5)
+- Fixed from the smoke runs: torch GPU memory limit, room for a step in the GPU share, ensembles without time for a second component, memory probe of huge torch circuits, queries stored one by one
 
 ## Next
-- Finish the repeated smoke cases and the worst overruns (/root/chain3b.log), then push and update #103
+- Read the smoke run with the new storage, the worst overruns and the huge ensemble (/root/chain4.log) and all tests (/root/test-logs/lim10.txt)
 - Start /root/run-full-3.sh only when the user says so
 - Afterwards the trainings with missing values, then the tables and the paper
 - Decided by the user: the heatmap and tables of the paper are generated directly from the benchmark database (no JSON export)
