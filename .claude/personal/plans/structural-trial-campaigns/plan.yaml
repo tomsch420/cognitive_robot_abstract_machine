@@ -44,14 +44,12 @@ items:
   branch: relational-structure-queries
   pull_request_number: 109
   session: local session 5060a673-771e-4a1d-b68a-cff1df1f833a
-  depends_on: []
-  notes: 'Stacks on relation-structure-learning; api-break. From #76: structure_distribution,
-    structure_conditions, open_structure_limits, relational/exchangeable grounding, parameterizer
-    and probabilistic_backend (drawing structures, choosing entities for the parts of a relation,
-    grounding speed-ups; choosing world objects for a field already came with relation-and-entity-features),
-    probabilistic-query docs, causal test updates. Tests: test_structure_distribution.py,
-    test_plan_steps.py, test_open_collections.py, test_probabilistic_queries/, test_causal/.
-    About 4k lines.'
+  depends_on:
+  - open-structure-drawing
+  notes: 'Whole branch: cram2#1308 and #109, drafts, split into six parts opened one at a time,
+    as the description of cram2#1308 lists them. This item is part 6: weighing structures by stated
+    values and conditions on values of parts. The last part must end with the code of this
+    branch, up to merges of main; then both drafts are closed.'
 - id: structure-trial-campaigns
   title: Structure trial campaigns
   track: applications
@@ -149,4 +147,67 @@ items:
     owner''s attributes: decide how to join them and whether positions stay. part-chains (#97)
     chains the parts'' fields, not their classes. Success: unseen and longer sequences keep a
     probability and condition the owner.'
+
+- id: eql-conditions-on-missing-parts
+  title: Leave conditions on missing parts undecided in and_ and or_
+  branch: eql-conditions-on-missing-parts
+  repository: cram2/cognitive_robot_abstract_machine
+  pull_request_number: 1309
+  track: relational-structure
+  session: local session 5060a673-771e-4a1d-b68a-cff1df1f833a
+  depends_on: []
+  status: in progress
+  difficulty: routine
+  kind: bug
+  notes: 'Part 1 of the split of cram2#1308. core_logical_operators.py and test_conditions_on_missing_parts.py.'
+
+- id: faster-discrete-distributions
+  title: Truncate discrete distributions without building events
+  branch: null
+  track: relational-structure
+  depends_on: []
+  status: not started
+  difficulty: routine
+  kind: maintenance
+  notes: 'Part 2 of the split of cram2#1308, on cram2 main; api-break. distributions.py, binomial.py,
+    rx/probabilistic_circuit.py, probabilistic_models/utils.py with their tests.'
+
+- id: relational-grounding-cleanup
+  title: Ground parts without variables and refuse open relations
+  branch: null
+  track: relational-structure
+  depends_on: []
+  status: not started
+  difficulty: routine
+  kind: maintenance
+  notes: 'Part 3 of the split of cram2#1308, on cram2 main; api-break. exchangeable_grounding.py
+    renamed to relational_grounding.py, OpenRelationNotGroundableError, their tests.'
+
+- id: rejection-sampling
+  title: Check drawn instances against the query and redraw rejected ones
+  branch: null
+  track: relational-structure
+  depends_on:
+  - eql-conditions-on-missing-parts
+  status: not started
+  difficulty: intricate
+  kind: feature
+  notes: 'Part 4 of the split of cram2#1308; api-break. For queries that state their structure:
+    constructed_instances.py, without_inexpressible_conditions, are_instances_checked, maximum_number_of_proposals,
+    documentation. Draft on the fork until part 1 is merged.'
+
+- id: open-structure-drawing
+  title: Draw the structure of relations a query leaves open
+  branch: null
+  track: relational-structure
+  depends_on:
+  - faster-discrete-distributions
+  - relational-grounding-cleanup
+  - rejection-sampling
+  status: not started
+  difficulty: intricate
+  kind: feature
+  notes: 'Part 5 of the split of cram2#1308. Pattern copies in match.py, structure_distribution.py,
+    structure_conditions.py for part classes, open_structure_limits.py, nested parts, StructureRegistry,
+    backend, documentation. Draft on the fork until its parts below are merged.'
 landed_item_count: 5
