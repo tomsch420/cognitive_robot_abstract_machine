@@ -38,9 +38,12 @@ items:
 - id: relational-structure-queries
   title: Query and draw relational structures
   track: relational-structure
-  status: not started
+  status: in progress
   kind: feature
   recommended_model: opus
+  branch: relational-structure-queries
+  pull_request_number: 109
+  session: local session 5060a673-771e-4a1d-b68a-cff1df1f833a
   depends_on: []
   notes: 'Stacks on relation-structure-learning; api-break. From #76: structure_distribution,
     structure_conditions, open_structure_limits, relational/exchangeable grounding, parameterizer
