@@ -209,5 +209,7 @@ items:
   kind: feature
   notes: 'Part 5 of the split of cram2#1308. Pattern copies in match.py, structure_distribution.py,
     structure_conditions.py for part classes, open_structure_limits.py, nested parts, StructureRegistry,
-    backend, documentation. Draft on the fork until its parts below are merged.'
+    backend, documentation. Draft on the fork until its parts below are merged. Align the outcomes of
+    structure_conditions.py with cram2#1309 (a true alternative or a false conjunct decides
+    also where the other operand is on a missing part).'
 landed_item_count: 5
