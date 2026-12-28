@@ -9,6 +9,7 @@ import signal
 from datetime import timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from krrood_compute_resources.devices import Device
@@ -303,6 +304,38 @@ def test_the_database_keeps_every_model_a_method_was_tried_with(prepared_cache: 
     assert all(record.share.processor_cores for record in records)
     methods = {result.run.key: result.configured_method for result in results}
     assert methods == {record.run.key: record.configured_method for record in records}
+
+
+# %% rows a training is evaluated on
+
+
+def test_a_run_evaluates_as_many_training_rows_as_the_runner_says(
+    prepared_cache: Path,
+):
+    """
+    The process of a run computes the average training log-likelihood on one row if the
+    runner says so, which is the log-likelihood of one of the different rows.
+    """
+    datasets = PreparedDatasets(cache_directory=prepared_cache)
+    train = pd.DataFrame({"x0000": ["0", "0", "0", "1"], "x0001": ["1", "1", "1", "0"]})
+    train.to_pickle(
+        datasets.split_file(name=DatasetName.NLTCS, split=DatasetSplit.TRAIN)
+    )
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    runner.evaluated_training_rows = 1
+    run = next(
+        run
+        for run in runner.runs()
+        if run.method is LearningMethod.JOINT_PROBABILITY_TREE
+    )
+
+    runner.run_pending(runs=[run])
+
+    [result] = runner.database.stored(record_type=TrainingResult)
+    rows = datasets.load(name=DatasetName.NLTCS).encoded(frame=train.drop_duplicates())
+    circuit = runner.database.trained_circuit(training_run=run)
+    log_likelihoods = circuit.log_likelihood(events=rows)
+    assert np.isclose(log_likelihoods, result.average_train_log_likelihood).sum() == 1
 
 
 # %% pausing

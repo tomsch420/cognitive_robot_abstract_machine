@@ -185,6 +185,35 @@ def test_a_stored_result_keeps_its_run_and_validation_score(
     ]
 
 
+# %% rows a training is evaluated on
+
+
+def test_a_sample_of_the_training_rows_leaves_the_other_scores_alone(
+    dataset, context, chosen_run
+):
+    """
+    With fewer evaluated training rows only the average training log-likelihood is
+    computed on a sample, always the same one, of rows of the training split.
+    """
+    everything = TrainingMeasurement(
+        measured_run=chosen_run,
+        dataset=dataset,
+        method=JointProbabilityTreeBaseline(),
+        context=context,
+    )
+    sampled = dataclasses.replace(everything, evaluated_training_rows=10)
+
+    rows = sampled.training_rows_to_evaluate()
+    result, expected = sampled.run().result, everything.run().result
+
+    assert len(rows) == 10
+    assert rows.equals(dataset.train.loc[rows.index])
+    assert rows.equals(sampled.training_rows_to_evaluate())
+    assert everything.training_rows_to_evaluate() is dataset.train
+    assert result.validation_score == expected.validation_score
+    assert result.average_test_log_likelihood == expected.average_test_log_likelihood
+
+
 # %% inputs of a run
 
 

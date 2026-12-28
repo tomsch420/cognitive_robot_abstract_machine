@@ -141,6 +141,11 @@ class RunExecution:
     The limits of the run.
     """
 
+    evaluated_training_rows: int | None = None
+    """
+    See :attr:`TrainingMeasurement.evaluated_training_rows`.
+    """
+
     def execute(self) -> None:
         """
         Measure and store the rows, for a training together with the circuit it learned.
@@ -185,6 +190,7 @@ class RunExecution:
             dataset=inputs.visible_dataset(dataset=dataset),
             method=inputs.configured_method(),
             context=self.context,
+            evaluated_training_rows=self.evaluated_training_rows,
         ).run()
         self.database.store(
             records=[
@@ -313,6 +319,11 @@ class BenchmarkRunner:
     first_settings_only: bool = False
     """
     Whether only the trainings in each method's first setting and their queries run.
+    """
+
+    evaluated_training_rows: int | None = None
+    """
+    See :attr:`TrainingMeasurement.evaluated_training_rows`.
     """
 
     finished: dict[str, RunStatus] = field(default_factory=dict)
@@ -554,6 +565,11 @@ class BenchmarkRunner:
         inputs = RunInputs(run=run, configuration=self.database.configuration(run=run))
         log = self.log_file(run=run)
         log.parent.mkdir(parents=True, exist_ok=True)
+        sampling = (
+            []
+            if self.evaluated_training_rows is None
+            else ["--evaluated-training-rows", str(self.evaluated_training_rows)]
+        )
         process = subprocess.Popen(
             [
                 sys.executable,
@@ -572,6 +588,7 @@ class BenchmarkRunner:
                 str(limits.overrun_allowance.total_seconds()),
                 "--memory-budget-bytes",
                 str(limits.memory_budget_bytes),
+                *sampling,
             ],
             env=environment,
             stdout=log.open("w"),
@@ -779,6 +796,7 @@ def main() -> None:
     parser.add_argument(
         "--memory-budget-bytes", type=int, default=default_limits.memory_budget_bytes
     )
+    parser.add_argument("--evaluated-training-rows", type=int)
     arguments = parser.parse_args()
     limits = RunLimits(
         training_duration=timedelta(seconds=arguments.training_seconds),
@@ -791,6 +809,7 @@ def main() -> None:
             database=BenchmarkDatabase(path=arguments.output / OutputFile.DATABASE),
             cache_directory=arguments.cache_directory,
             limits=limits,
+            evaluated_training_rows=arguments.evaluated_training_rows,
         ).execute()
         return
     runner = BenchmarkRunner(
@@ -809,6 +828,7 @@ def main() -> None:
             missing_fractions=tuple(arguments.missing_fractions),
         ),
         first_settings_only=arguments.first_settings_only,
+        evaluated_training_rows=arguments.evaluated_training_rows,
     )
     if Command(arguments.command) is Command.PAUSE:
         runner.pause_request.touch()

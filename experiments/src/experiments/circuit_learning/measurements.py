@@ -17,6 +17,7 @@ from types import FrameType, TracebackType
 
 import jax
 import numpy as np
+import pandas as pd
 import torch
 from krrood.random_events.interval import closed_open
 from krrood.random_events.product_algebra import Event, SimpleEvent
@@ -185,6 +186,12 @@ class TrainingMeasurement:
     The limits of training.
     """
 
+    evaluated_training_rows: int | None = None
+    """
+    The most training rows the average training log-likelihood is computed on, ``None``
+    for all of them.
+    """
+
     def run(self) -> MeasuredTraining:
         """
         :return: The measurements and the learned circuit.
@@ -223,7 +230,7 @@ class TrainingMeasurement:
         )
         test = log_likelihoods.compute_log_likelihoods(rows=test_rows)
         train = log_likelihoods.compute_log_likelihoods(
-            rows=self.dataset.encoded(frame=self.dataset.train)
+            rows=self.dataset.encoded(frame=self.training_rows_to_evaluate())
         )
         validation = log_likelihoods.compute_log_likelihoods(
             rows=self.dataset.encoded(frame=self.dataset.validation)
@@ -271,6 +278,21 @@ class TrainingMeasurement:
             ),
         )
         return MeasuredTraining(result=result, circuit=circuit)
+
+    def training_rows_to_evaluate(self) -> pd.DataFrame:
+        """
+        :return: The training rows, or a sample of :attr:`evaluated_training_rows` of
+            them if there are more, drawn without replacement with the seed of the run.
+        """
+        rows = self.dataset.train
+        if (
+            self.evaluated_training_rows is None
+            or len(rows) <= self.evaluated_training_rows
+        ):
+            return rows
+        return rows.sample(
+            n=self.evaluated_training_rows, random_state=self.measured_run.seed
+        )
 
     def longest_training_duration(self) -> timedelta | None:
         """
