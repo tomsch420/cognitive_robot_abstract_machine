@@ -13,7 +13,7 @@
 
 ## Next
 - Full benchmark running on neem-4 since 2026-12-27 20:54 (/root/run-full-3.sh, 21 runs in parallel)
-- Approved by the user: rerun the out-of-memory cases with about 60 GB each, four at a time, same threads and time, with the seeds and queries that depend on them
+- Approved by the user: after the search and again at the end, out-of-memory runs are rerun with 60 GB; automated, logs in /root/memory-rerun of the benchmark container
 - Afterwards the trainings with missing values, then the tables and the paper
 - Decided by the user: the heatmap and tables of the paper are generated directly from the benchmark database (no JSON export)
 - Decided by the user: the decision cycle and CPU/GPU measurements are stored through ORMatic when they are redone, instead of JSON
