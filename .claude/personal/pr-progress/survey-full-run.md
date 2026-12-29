@@ -14,7 +14,7 @@
 ## Next
 - Full benchmark running on neem-4 since 2026-12-27 20:54 (/root/run-full-3.sh, 21 runs in parallel)
 - Decided by the user: no 60 GB rerun, out-of-memory cells stay "mem"; its row-sampling option is reverted; paper states about 12 GB per run
-- Approved by the user: after the run, rerun the 21 KDD searches the kernel killed, and their seeds and queries, fewer in parallel
+- Decided by the user: finish one full pass first; no rerun of the 21 KDD searches the kernel killed for now
 - Afterwards the trainings with missing values, then the tables and the paper
 - Decided by the user: heatmap and tables come directly from the database (no JSON)
 - Decided by the user: the decision cycle and CPU/GPU measurements are stored through ORMatic when they are redone, instead of JSON
