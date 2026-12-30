@@ -5,6 +5,8 @@ Tests of which queries the benchmark measures in a setting.
 from __future__ import annotations
 
 # %% imports
+import gc
+from collections.abc import Iterator
 from datetime import timedelta
 
 import jax
@@ -36,6 +38,18 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 )
 from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 from krrood.random_events.product_algebra import Event
+
+# %% garbage collection after a test
+
+
+@pytest.fixture(autouse=True)
+def unfrozen_afterwards() -> Iterator[None]:
+    """
+    Garbage collection considers every object again after the test.
+    """
+    yield
+    gc.unfreeze()
+
 
 # %% settings off the host
 
@@ -187,3 +201,21 @@ def test_a_failing_truncation_leaves_the_smaller_truncations_and_the_exact_queri
         ExactQueriesResult,
         TruncationSpeedResult,
     ]
+
+
+# %% garbage collection
+
+
+def test_garbage_collection_ignores_the_objects_from_before_the_measurement(
+    host_measurement: QueryMeasurement,
+) -> None:
+    """
+    A collection while a query is timed does not go through an object that existed
+    before the measurement started.
+    """
+    existing = [host_measurement]
+    assert any(tracked is existing for tracked in gc.get_objects())
+
+    next(host_measurement.run())
+
+    assert not any(tracked is existing for tracked in gc.get_objects())

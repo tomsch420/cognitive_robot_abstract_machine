@@ -9,6 +9,7 @@ from __future__ import annotations
 # %% imports
 import dataclasses
 import functools
+import gc
 import signal
 import time
 from dataclasses import dataclass, field
@@ -399,7 +400,12 @@ class QueryMeasurement(DependsOnSeedSequence):
         """
         :return: The rows of every query measured in :attr:`setting`, each as soon as it
             is measured.
+
+        .. note:: From then on, garbage collection ignores the objects that exist when
+            the measurement starts, so that it does not interrupt a timed query.
         """
+        gc.collect()
+        gc.freeze()
         yield self.likelihood_speed()
         circuit = self.setting.placed(circuit=self.circuit)
         yield self.sampling_speed(circuit=circuit)
