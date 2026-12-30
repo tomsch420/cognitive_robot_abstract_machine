@@ -27,6 +27,9 @@ from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
     infer_variables_from_dataframe,
 )
+from krrood.probabilistic_models.learning.structure.symbolic_column import (
+    SymbolicColumn,
+)
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic, Variable
 from sklearn.datasets import fetch_openml
@@ -111,9 +114,12 @@ class BenchmarkDataset:
                 variables.append(Continuous(name=column))
                 continue
             values = sorted(
-                set(self.train[column])
-                | set(self.validation[column])
-                | set(self.test[column])
+                set().union(
+                    *(
+                        split[column].unique()
+                        for split in (self.train, self.validation, self.test)
+                    )
+                )
             )
             variables.append(
                 Symbolic(name=column, domain=Set.from_iterable(iterable=values))
@@ -172,20 +178,38 @@ class BenchmarkDataset:
         result.variables = self.variables
         return result
 
+    def standardized(self) -> Self:
+        """
+        :return: The dataset with every column of floats standardized by the mean and the
+            standard deviation of its training rows, a column that is constant in the
+            training rows only centered.
+        """
+        continuous = self.train.select_dtypes("float")
+        mean, deviation = continuous.mean(), continuous.std(ddof=0)
+        deviation = deviation.where(deviation > 0, 1.0)
+        train, validation, test = (
+            split.assign(**(split[continuous.columns] - mean) / deviation)
+            for split in (self.train, self.validation, self.test)
+        )
+        return dataclasses.replace(self, train=train, validation=validation, test=test)
+
     def encoded(self, *, frame: pd.DataFrame) -> np.ndarray:
         """
         :param frame: Rows of one of the splits.
         :return: The rows with every symbolic value replaced by the position of its
-            element in the domain and a missing value by not a number, the columns in
-            the order of :attr:`variables`.
+            element in the domain and a missing one by NaN, the columns in the order of
+            :attr:`variables`.
         """
         columns = []
         for variable in self.variables:
             values = frame[variable.name]
             if isinstance(variable, Symbolic):
-                columns.append(
-                    values.map(variable.domain.element_indices).to_numpy(dtype=float)
-                )
+                is_known = values.notna().to_numpy()
+                column = np.full(len(values), np.nan)
+                column[is_known] = SymbolicColumn(
+                    variable=variable, values=values[is_known]
+                ).element_indices()
+                columns.append(column)
             else:
                 columns.append(values.to_numpy(dtype=float))
         return np.stack(columns, axis=1)
@@ -772,7 +796,18 @@ class PreparedDatasets:
     def load(self, *, name: DatasetName) -> BenchmarkDataset:
         """
         :param name: A dataset.
-        :return: The dataset, prepared from its source on first use.
+        :return: The dataset, prepared from its source on first use; the continuous
+            columns of a mixed dataset are standardized.
+        """
+        source = DatasetSources(cache_directory=self.cache_directory).find(name=name)
+        dataset = self.prepared(source=source, name=name)
+        return dataset.standardized() if source.kind is DatasetKind.MIXED else dataset
+
+    def prepared(self, *, source: DatasetSource, name: DatasetName) -> BenchmarkDataset:
+        """
+        :param source: The source of the dataset.
+        :param name: Its name.
+        :return: The dataset as its source publishes it, from its files if they exist.
         """
         files = {
             split: self.split_file(name=name, split=split) for split in DatasetSplit
@@ -784,9 +819,7 @@ class PreparedDatasets:
                 validation=pd.read_pickle(files[DatasetSplit.VALIDATION]),
                 test=pd.read_pickle(files[DatasetSplit.TEST]),
             )
-        dataset = (
-            DatasetSources(cache_directory=self.cache_directory).find(name=name).load()
-        )
+        dataset = source.load()
         files[DatasetSplit.TRAIN].parent.mkdir(parents=True, exist_ok=True)
         dataset.train.to_pickle(files[DatasetSplit.TRAIN])
         dataset.validation.to_pickle(files[DatasetSplit.VALIDATION])

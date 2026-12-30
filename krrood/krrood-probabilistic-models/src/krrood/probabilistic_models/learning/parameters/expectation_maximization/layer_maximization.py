@@ -41,6 +41,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.di
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.gaussian_layer import (
     GaussianLayer,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.uniform_layer import (
+    UniformLayer,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.probability_array import (
     ProbabilityArray,
 )
@@ -170,6 +173,21 @@ class StateCounts(SufficientStatistics):
     def from_arrays(cls, *, arrays: list[BackendArray]) -> Self:
         [counts] = arrays
         return cls(counts=counts)
+
+
+@dataclass(kw_only=True)
+class NoStatistics(SufficientStatistics):
+    """
+    The statistics of a layer whose parameters are kept, which needs none.
+    """
+
+    @property
+    def arrays(self) -> list[BackendArray]:
+        return []
+
+    @classmethod
+    def from_arrays(cls, *, arrays: list[BackendArray]) -> Self:
+        return cls()
 
 
 # %% rules
@@ -380,3 +398,25 @@ class DiscreteLayerMaximization(LayerMaximization[DiscreteLayer], DenseTableLaye
                 table.log_probabilities,
             )
         ]
+
+
+@dataclass(kw_only=True)
+class UniformLayerMaximization(LayerMaximization[UniformLayer]):
+    """
+    Keeps the intervals of a uniform layer, which belong to the structure of the
+    circuit: a row outside an interval gives its node no count that could widen it.
+    """
+
+    def expected_statistics(
+        self, *, parameter_gradients: list[BackendArray], node_counts: NodeValues
+    ) -> NoStatistics:
+        return NoStatistics()
+
+    def maximized_parameters(
+        self,
+        *,
+        statistics: NoStatistics,
+        regularization: MaximizationRegularization,
+        step_size: float,
+    ) -> list[BackendArray]:
+        return self.layer.parameters

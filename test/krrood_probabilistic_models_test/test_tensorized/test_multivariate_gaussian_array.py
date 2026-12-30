@@ -13,6 +13,9 @@ from krrood.probabilistic_models.distributions.multivariate_gaussian import (
     Covariance,
     MultivariateGaussianDistribution,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
+    ArrayLibrary,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.multivariate_gaussian.hyperrectangle_array import (
     HyperrectangleArray,
 )
@@ -96,6 +99,25 @@ def test_log_density_is_the_log_likelihood_of_every_distribution(
         axis=1,
     )
     np.testing.assert_allclose(gaussians.log_density(values=points), expected)
+
+
+@pytest.mark.parametrize("array_library", [ArrayLibrary.JAX, ArrayLibrary.TORCH])
+def test_log_density_is_computed_in_the_array_library_of_the_points(
+    gaussians, array_library
+):
+    """
+    Points of jax or torch give the log-densities of the numpy points, in an array of
+    their library.
+    """
+    points = np.array([[0.0, 0.0, 0.0], [1.0, -2.0, 0.5]], dtype=np.float32)
+    converted = array_library.namespace.asarray(points)
+
+    log_density = gaussians.log_density(values=converted)
+
+    assert type(log_density) is type(converted)
+    np.testing.assert_allclose(
+        np.asarray(log_density), gaussians.log_density(values=points), rtol=1e-5
+    )
 
 
 def test_probability_of_hyperrectangles(gaussians, distributions):

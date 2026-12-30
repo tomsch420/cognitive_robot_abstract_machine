@@ -212,6 +212,27 @@ def test_mixture_trains_at_most_its_epochs(
     assert learned.history.epochs == method.most_epochs * len(method.phases)
 
 
+def test_mixture_learns_from_mixed_variables(
+    dataset, context, jax_on_central_processor
+):
+    """
+    Over continuous and symbolic variables every test row gets a positive likelihood.
+    """
+    method = MixtureOfCutsetNetworksByExpectationMaximization(
+        numbers_of_components=(2,), most_epochs=3
+    )
+
+    with jax.enable_x64(True):
+        learned = method.learn(
+            dataset=dataset, setting=jax_on_central_processor, context=context
+        )
+        log_likelihood = mean_log_likelihood(
+            circuit=learned.circuit, rows=dataset.encoded(frame=dataset.test)
+        )
+
+    assert np.isfinite(log_likelihood)
+
+
 def test_mixture_keeps_the_number_of_components_of_the_best_validation_score(
     symbolic_dataset, context, jax_on_central_processor
 ):

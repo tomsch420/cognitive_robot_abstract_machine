@@ -12,7 +12,7 @@ import numpy.typing as npt
 import scipy.stats
 from typing_extensions import Self
 
-from experiments.circuit_learning.methods import LearningMethod
+from experiments.circuit_learning.methods import LearningMethod, LikelihoodQuality
 
 # %% ranks
 
@@ -45,12 +45,12 @@ class RankComparison:
         cls,
         *,
         methods: list[LearningMethod],
-        qualities: list[dict[LearningMethod, tuple[float, float]]],
+        qualities: list[dict[LearningMethod, LikelihoodQuality]],
     ) -> Self:
         """
         :param methods: The methods.
-        :param qualities: For every dataset the quality of the measured methods, compared
-            in lexicographic order, larger is better.
+        :param qualities: For every dataset the quality of the measured methods, larger
+            is better.
         :return: The ranks among the measured methods of every dataset, those of equal
             quality averaged.
         """

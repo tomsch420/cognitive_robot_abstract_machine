@@ -21,7 +21,7 @@ from experiments.circuit_learning.datasets import (
     DatasetSources,
 )
 from experiments.circuit_learning.latex_table import LatexTable
-from experiments.circuit_learning.methods import LearningMethod
+from experiments.circuit_learning.methods import LearningMethod, LikelihoodQuality
 from experiments.circuit_learning.protocol import ConfigurationChoice
 from experiments.circuit_learning.ranks import RankComparison
 from experiments.circuit_learning.records import (
@@ -106,12 +106,16 @@ class RepeatedTraining:
         )
 
     @property
-    def quality(self) -> tuple[float, float]:
+    def quality(self) -> LikelihoodQuality:
         """
-        :return: What methods are ranked by, larger is better: the fraction of test rows
-            of positive likelihood, then their mean log-likelihood.
+        :return: What methods are ranked by on the test rows, larger is better.
         """
-        return -self.fraction_without_support, float(self.test_log_likelihoods.mean())
+        return LikelihoodQuality.from_impossible_rows(
+            fraction_of_impossible_rows=self.fraction_without_support,
+            mean_log_likelihood_of_possible_rows=float(
+                self.test_log_likelihoods.mean()
+            ),
+        )
 
     @property
     def training_seconds(self) -> float:
@@ -239,6 +243,25 @@ class SurveyResults:
             repeated.setdefault(case, RepeatedTraining()).results.append(training)
         return repeated
 
+    def cut_off_trainings(self, *, method: LearningMethod) -> int:
+        """
+        :param method: A method.
+        :return: How many of its trainings a limit ended, with or without a circuit.
+        """
+        stopped = {
+            record.run.key
+            for record in self.run_records
+            if record.run.method is method
+            and record.run.kind is not RunKind.QUERIES
+            and record.status is RunStatus.TIMED_OUT
+        }
+        cut_off = {
+            training.run.key
+            for training in self.trainings
+            if training.run.method is method and training.is_cut_off
+        }
+        return len(stopped | cut_off)
+
     @cached_property
     def cases_beyond_limits(self) -> set[TrainingCase]:
         """
@@ -322,7 +345,10 @@ class SurveyResults:
                     if dataset in of_method
                 }
                 | {
-                    method: (-np.inf, -np.inf)
+                    method: LikelihoodQuality.from_impossible_rows(
+                        fraction_of_impossible_rows=1.0,
+                        mean_log_likelihood_of_possible_rows=-np.inf,
+                    )
                     for method in methods
                     if TrainingCase(dataset=dataset, method=method)
                     in self.cases_beyond_limits
@@ -368,8 +394,8 @@ class SurveyTables:
     def summary(self) -> LatexTable:
         """
         :return: For every method its mean rank on all datasets and on those of every
-            kind, on how many it learned a circuit, and the medians over these of the
-            training time and the number of parameters.
+            kind, on how many it learned a circuit, how many trainings a limit ended, and
+            the medians of the training time and the number of parameters.
         """
         by_kind = self.results.datasets_by_kind()
         mean_ranks = [
@@ -393,6 +419,7 @@ class SurveyTables:
                         for ranks in mean_ranks
                     ),
                     f"{len(trainings)}/{len(self.results.datasets)}",
+                    f"{self.results.cut_off_trainings(method=method)}",
                     f"{seconds:.0f}",
                     f"{parameters / 1000:.1f}",
                 ]
@@ -403,6 +430,7 @@ class SurveyTables:
                 "All",
                 *(kind.capitalize() for kind in by_kind),
                 "Learned",
+                "Cut off",
                 "Time (s)",
                 "Parameters ($10^3$)",
             ],

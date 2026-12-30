@@ -5,6 +5,7 @@ Tests of how the benchmark runner assigns runs to the shares of the machine.
 from __future__ import annotations
 
 # %% imports
+import signal
 from datetime import timedelta
 from pathlib import Path
 
@@ -22,9 +23,16 @@ from experiments.circuit_learning.exceptions import (
     NoShareForRunError,
     SearchExtendedError,
 )
+from experiments.circuit_learning.limits import RunLimits
 from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
+from experiments.circuit_learning.rows import TrainedCircuit, TrainingResult
+from experiments.circuit_learning.protocol import EvaluationProtocol
 from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
-from experiments.circuit_learning.runner import BenchmarkRunner
+from experiments.circuit_learning.runner import (
+    AllocatorVariable,
+    BenchmarkRunner,
+    RunInProgress,
+)
 from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import RunStatus
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
@@ -170,6 +178,26 @@ def compiler_options_of_share(*, cache: Path, device: Device) -> list[str]:
     return environment[CompilerVariable.ACCELERATED_LINEAR_ALGEBRA_OPTIONS].split()
 
 
+def test_a_run_keeps_freed_memory_up_to_the_limit_of_its_share(prepared_cache: Path):
+    """
+    The process of a run maps no allocation of its own and returns no memory below the
+    host memory its share may use.
+    """
+    share = MachineShare(
+        device=Device.CENTRAL_PROCESSOR,
+        processor_cores={0},
+        memory_budget_bytes=2**30,
+        host_memory_limit_bytes=2**30,
+    )
+
+    environment = runner_without_graphics_processor(
+        cache=prepared_cache
+    ).run_environment(share=share)
+
+    assert environment[AllocatorVariable.MEMORY_MAP_THRESHOLD] == str(2**30)
+    assert environment[AllocatorVariable.TRIM_THRESHOLD] == str(2**30)
+
+
 def test_a_run_on_processor_cores_gets_a_jax_device_per_power_of_two_cores(
     prepared_cache: Path,
 ):
@@ -197,3 +225,124 @@ def test_a_run_on_the_graphics_processor_keeps_one_jax_host_device(
         option.startswith(CompilerOption.HOST_PLATFORM_DEVICE_COUNT)
         for option in options
     )
+
+
+# %% how a run ends
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "status"),
+    [
+        (0, RunStatus.FINISHED),
+        (1, RunStatus.FAILED),
+        (-signal.SIGALRM, RunStatus.TIMED_OUT),
+        (-signal.SIGSEGV, RunStatus.FAILED),
+    ],
+)
+def test_a_run_ended_by_the_alarm_of_its_training_timed_out(exit_code, status):
+    """
+    Only the alarm of an overrun training counts as a lack of time.
+    """
+    assert BenchmarkRunner.status_of_exit_code(exit_code=exit_code) is status
+
+
+# %% memory of a step
+
+
+@pytest.mark.parametrize(
+    ("device", "fraction"),
+    [
+        (
+            Device.GRAPHICS_PROCESSOR,
+            RunLimits().graphics_processor_step_fraction,
+        ),
+        (Device.CENTRAL_PROCESSOR, 1.0),
+    ],
+)
+def test_a_step_on_the_graphics_processor_leaves_memory_of_its_share(device, fraction):
+    """
+    Only a step on the GPU is held to a fraction of the memory of its share.
+    """
+    share = MachineShare(
+        device=device,
+        processor_cores={0},
+        memory_budget_bytes=2**30,
+        host_memory_limit_bytes=2**30,
+    )
+
+    limits = RunLimits().on_share(share=share)
+
+    assert limits.memory_budget_bytes == int(fraction * share.memory_budget_bytes)
+
+
+# %% what the database keeps
+
+
+def test_the_database_keeps_every_model_a_method_was_tried_with(prepared_cache: Path):
+    """
+    Every run of the search and of the other seeds leaves its circuit, its configured
+    method and the resources it had in the database.
+    """
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    runner.methods = [LearningMethod.JOINT_PROBABILITY_TREE]
+    runner.protocol = EvaluationProtocol(
+        configurations_per_method=2, seeds=(1, 2), missing_fractions=()
+    )
+    runs = [run for run in runner.runs() if run.kind is not RunKind.QUERIES]
+
+    runner.run_pending(runs=runs)
+
+    database = runner.database
+    keys = {run.key for run in runs}
+    circuits = database.stored(record_type=TrainedCircuit)
+    results = database.stored(record_type=TrainingResult)
+    records = database.run_records()
+    assert {circuit.run.key for circuit in circuits} == keys
+    assert {record.run.key for record in records} == keys
+    assert all(record.limits.memory_budget_bytes > 0 for record in records)
+    assert all(record.share.processor_cores for record in records)
+    methods = {result.run.key: result.configured_method for result in results}
+    assert methods == {record.run.key: record.configured_method for record in records}
+
+
+# %% pausing
+
+
+def test_a_paused_benchmark_ends_its_running_runs_and_continues_later(
+    prepared_cache: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """
+    Once a pause is requested, the running run still ends and is stored but no other run
+    starts, and the next start carries out only the runs that are left.
+    """
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    runner.division = MachineDivision(
+        graphics_processor_shares=0, processor_core_shares=1
+    )
+    runner.methods = [LearningMethod.JOINT_PROBABILITY_TREE]
+    runs = [run for run in runner.runs() if run.kind is RunKind.SEARCH][:2]
+    started = []
+    start = BenchmarkRunner.start
+
+    def start_and_request_pause(
+        runner: BenchmarkRunner, *, run: BenchmarkRun, share: MachineShare
+    ) -> RunInProgress:
+        """
+        :return: The run, started just before a pause is requested.
+        """
+        started.append(run.key)
+        in_progress = start(runner, run=run, share=share)
+        runner.pause_request.touch()
+        return in_progress
+
+    monkeypatch.setattr(BenchmarkRunner, "start", start_and_request_pause)
+
+    runner.run_pending(runs=runs)
+    keys_before_the_pause = [record.run.key for record in runner.database.run_records()]
+    runner.run_pending(runs=runs)
+
+    assert keys_before_the_pause == [runs[0].key]
+    assert started == [run.key for run in runs]
+    assert {
+        record.run.key: record.status for record in runner.database.run_records()
+    } == {run.key: RunStatus.FINISHED for run in runs}

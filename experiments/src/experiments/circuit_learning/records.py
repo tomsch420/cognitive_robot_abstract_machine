@@ -10,8 +10,11 @@ from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
 
+from krrood_compute_resources.machine import MachineShare
+
 from experiments.circuit_learning.datasets import DatasetName
-from experiments.circuit_learning.methods import LearningMethod
+from experiments.circuit_learning.limits import RunLimits
+from experiments.circuit_learning.methods import BenchmarkMethod, LearningMethod
 from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import RunStatus
 
@@ -121,4 +124,20 @@ class RunRecord:
     log_tail: str | None = None
     """
     The end of the output of a run that did not finish, ``None`` for one that did.
+    """
+
+    configured_method: BenchmarkMethod | None = None
+    """
+    The method with the hyperparameters and the seed of the run, ``None`` for a run that
+    never started.
+    """
+
+    share: MachineShare | None = None
+    """
+    The share of the machine the run had, ``None`` for a run that never started.
+    """
+
+    limits: RunLimits | None = None
+    """
+    The limits the run kept to, ``None`` for a run that never started.
     """

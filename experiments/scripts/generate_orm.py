@@ -11,6 +11,7 @@ import experiments
 import experiments.control_loop_experiments.benchmark
 import experiments.control_loop_experiments.scenarios
 import coraplex.orm.ormatic_interface
+import krrood_compute_resources.machine
 
 from krrood.ormatic.ormatic import ORMatic
 from krrood.ormatic.utils import classes_of_module
@@ -31,7 +32,7 @@ ignored_classes |= set(
 
 # Create an ORMatic object with the classes to be mapped
 ormatic = ORMatic.from_package(
-    packages=[experiments],
+    packages=[experiments, krrood_compute_resources.machine],
     ormatic_interface_dependencies=[coraplex.orm.ormatic_interface],
     ignored_classes=ignored_classes,
     type_mappings={},

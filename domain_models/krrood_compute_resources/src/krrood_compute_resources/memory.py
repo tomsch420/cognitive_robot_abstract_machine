@@ -6,6 +6,7 @@ the most that was in use at once.
 from __future__ import annotations
 
 # %% imports
+import ctypes
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum
@@ -135,6 +136,11 @@ class HostMemory(PeakTrackingMemory):
         )
 
     def reset_peak(self) -> None:
+        """
+        Like :meth:`PeakTrackingMemory.reset_peak`, after returning the memory the
+        allocator keeps for reuse to the kernel, since it is resident but not in use.
+        """
+        ctypes.CDLL(None).malloc_trim(0)
         LinuxMemoryFile.CLEAR_REFERENCES.write_text(
             LinuxMemoryValue.RESET_PEAK_RESIDENT
         )

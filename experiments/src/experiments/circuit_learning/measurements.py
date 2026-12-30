@@ -7,10 +7,14 @@ sampling, conditioning and truncation queries.
 from __future__ import annotations
 
 # %% imports
+import dataclasses
 import functools
+import gc
+import signal
 import time
 from dataclasses import dataclass, field
 from datetime import timedelta
+from types import FrameType, TracebackType
 
 import jax
 import numpy as np
@@ -21,12 +25,14 @@ from krrood.random_events.variable import Symbolic
 from sortedcontainers import SortedSet
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.memory import HostMemory
-from typing_extensions import Any, Callable
+from typing_extensions import Any, Callable, Iterator
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
 from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluation
+from experiments.circuit_learning.exceptions import TrainingTimeSpentError
 from experiments.circuit_learning.methods import (
     BenchmarkMethod,
+    BestCircuit,
     TrainingContext,
     ValidationScore,
 )
@@ -47,6 +53,7 @@ from experiments.experiment_definitions import (
     MeanAndStandardDeviation,
     Unit,
 )
+from krrood.patterns.called_positionally import called_positionally
 from krrood.probabilistic_models.seed_sequence import (
     ComparableSeedSequence,
     DependsOnSeedSequence,
@@ -82,6 +89,78 @@ class MeasuredTraining:
 
 
 @dataclass(kw_only=True)
+class TrainingAlarm:
+    """
+    Ends the body of a ``with`` statement that trains for too long: by an exception that
+    the statement absorbs if a circuit is finished, else by ending the process with the
+    signal ``SIGALRM``.
+    """
+
+    duration: timedelta | None
+    """
+    The longest the body may take, no limit if ``None``.
+    """
+
+    best_circuit: BestCircuit
+    """
+    The best circuit the training has finished so far.
+    """
+
+    keeps_finished_circuit: bool
+    """
+    Whether a training that is too long may still return its best circuit.
+    """
+
+    repetition: timedelta = timedelta(seconds=10)
+    """
+    How long after an alarm the next one follows, in case library code swallowed it.
+    """
+
+    def __enter__(self) -> None:
+        """
+        Set the alarm.
+        """
+        if self.duration is None:
+            return
+        if self.keeps_finished_circuit:
+            signal.signal(signal.SIGALRM, self.interrupt)
+        signal.setitimer(
+            signal.ITIMER_REAL,
+            self.duration.total_seconds(),
+            self.repetition.total_seconds(),
+        )
+
+    def __exit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> bool:
+        """
+        Turn the alarm off.
+
+        :return: Whether the body ended by the alarm, whose exception is absorbed.
+        """
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, signal.SIG_DFL)
+        return exception_type is TrainingTimeSpentError
+
+    @called_positionally
+    def interrupt(self, signal_number: int, frame: FrameType | None) -> None:
+        """
+        End the training, as the handler of the alarm.
+
+        :param signal_number: The signal of the alarm.
+        :param frame: The interrupted frame.
+        :raises TrainingTimeSpentError: If a circuit is finished.
+        """
+        if self.best_circuit.learned is not None:
+            raise TrainingTimeSpentError()
+        signal.signal(signal_number, signal.SIG_DFL)
+        signal.raise_signal(signal_number)
+
+
+@dataclass(kw_only=True)
 class TrainingMeasurement:
     """
     Learns a circuit with a method on a dataset in the setting of a run and measures it.
@@ -110,15 +189,28 @@ class TrainingMeasurement:
     def run(self) -> MeasuredTraining:
         """
         :return: The measurements and the learned circuit.
+
+        .. warning:: Ends the process if the training overruns the limits of
+            :attr:`context` without a finished circuit.
         """
         host_memory = HostMemory()
         host_memory.reset_peak()
+        maximum_duration = self.context.convergence.maximum_duration
         start = time.perf_counter()
-        learned = self.method.learn(
-            dataset=self.dataset,
-            setting=self.measured_run.setting,
-            context=self.context,
-        )
+        best_circuit = BestCircuit()
+        with TrainingAlarm(
+            duration=self.longest_training_duration(),
+            best_circuit=best_circuit,
+            keeps_finished_circuit=self.method.stops_at_time_limit,
+        ):
+            best_circuit.learned = self.method.learn(
+                dataset=self.dataset,
+                setting=self.measured_run.setting,
+                context=dataclasses.replace(
+                    self.context, started=time.monotonic(), best_circuit=best_circuit
+                ),
+            )
+        learned = best_circuit.learned
         training_duration = timedelta(seconds=time.perf_counter() - start)
         peak_memory_bytes = (
             self.peak_device_memory_bytes()
@@ -148,7 +240,12 @@ class TrainingMeasurement:
                 setting=self.measured_run.setting,
                 seed_sequence=self.method.seed_sequence,
             ),
+            configured_method=self.method,
+            history=learned.history,
             training_duration=training_duration,
+            reached_time_limit=(
+                maximum_duration is not None and training_duration >= maximum_duration
+            ),
             epochs_until_convergence=(
                 None if learned.history is None else learned.history.epochs
             ),
@@ -175,6 +272,17 @@ class TrainingMeasurement:
             ),
         )
         return MeasuredTraining(result=result, circuit=circuit)
+
+    def longest_training_duration(self) -> timedelta | None:
+        """
+        :return: The time after which the training is stopped without a circuit, the
+            overrun allowance included for a method that stops by itself, ``None``
+            without a limit.
+        """
+        maximum_duration = self.context.convergence.maximum_duration
+        if maximum_duration is None or not self.method.stops_at_time_limit:
+            return maximum_duration
+        return maximum_duration + self.context.overrun_allowance
 
     @staticmethod
     def supported_mean(*, log_likelihoods: np.ndarray) -> float:
@@ -244,9 +352,14 @@ class QueryMeasurement(DependsOnSeedSequence):
     The circuit, with host parameters.
     """
 
+    context: TrainingContext
+    """
+    The limits of the run, of which the queries keep to the memory.
+    """
+
     likelihood_rows: int = 10000
     """
-    The most test rows a likelihood call evaluates.
+    The most test rows a likelihood call evaluates, fewer if they do not fit in memory.
     """
 
     sampled_rows: int = 1000
@@ -283,18 +396,23 @@ class QueryMeasurement(DependsOnSeedSequence):
         """
         return self.seed_sequence.random_number_generator()
 
-    def run(self) -> list[ExperimentResult]:
+    def run(self) -> Iterator[ExperimentResult]:
         """
-        :return: The rows of every query measured in :attr:`setting`.
+        :return: The rows of every query measured in :attr:`setting`, each as soon as it
+            is measured.
+
+        .. note:: From then on, garbage collection ignores the objects that exist when
+            the measurement starts, so that it does not interrupt a timed query.
         """
-        rows: list[ExperimentResult] = [self.likelihood_speed()]
+        gc.collect()
+        gc.freeze()
+        yield self.likelihood_speed()
         circuit = self.setting.placed(circuit=self.circuit)
-        rows.append(self.sampling_speed(circuit=circuit))
-        rows.extend(self.conditioning_speeds(circuit=circuit))
-        rows.extend(self.truncation_speeds(circuit=circuit))
+        yield self.sampling_speed(circuit=circuit)
+        yield from self.conditioning_speeds(circuit=circuit)
         if self.setting == ComputationSetting.host():
-            rows.append(self.exact_queries())
-        return rows
+            yield self.exact_queries()
+        yield from self.truncation_speeds(circuit=circuit)
 
     def timed_calls(self, *, query: Callable[[], Any]) -> QueryTiming:
         """
@@ -321,8 +439,17 @@ class QueryMeasurement(DependsOnSeedSequence):
         :return: How fast the circuit computes the likelihood of test rows.
         """
         circuit = self.setting.placed(circuit=self.circuit)
-        chunk_rows = min(self.likelihood_rows, len(self.dataset.test))
-        rows = self.dataset.encoded(frame=self.dataset.test)[:chunk_rows]
+        test_rows = self.dataset.encoded(frame=self.dataset.test)
+        chunk_rows = min(
+            self.likelihood_rows,
+            len(test_rows),
+            ChunkedLogLikelihoodEvaluation.rows_fitting_in_memory(
+                circuit=circuit,
+                memory=self.context.device_memory(setting=self.setting),
+                rows=test_rows,
+            ),
+        )
+        rows = test_rows[:chunk_rows]
         log_likelihoods = ChunkedLogLikelihoodEvaluation(
             circuit=circuit, chunk_rows=chunk_rows
         )
@@ -353,7 +480,7 @@ class QueryMeasurement(DependsOnSeedSequence):
 
     def conditioning_speeds(
         self, *, circuit: LayeredProbabilisticCircuit
-    ) -> list[ConditioningSpeedResult]:
+    ) -> Iterator[ConditioningSpeedResult]:
         """
         :param circuit: The circuit in :attr:`setting`.
         :return: How long conditioning on the values of a test row takes, for every
@@ -361,7 +488,6 @@ class QueryMeasurement(DependsOnSeedSequence):
         """
         variables = list(circuit.variables)
         test = self.dataset.test
-        results = []
         for size in self.query_sizes:
             if size > len(variables):
                 break
@@ -377,26 +503,22 @@ class QueryMeasurement(DependsOnSeedSequence):
                 start = time.perf_counter()
                 circuit.log_conditional(point=point)
                 milliseconds.append((time.perf_counter() - start) * 1000)
-            results.append(
-                ConditioningSpeedResult(
-                    configuration=self.configuration,
-                    number_of_conditioned_variables=size,
-                    conditioning_time=MeanAndStandardDeviation.from_measurements(
-                        measurements=milliseconds, unit=Unit.MILLISECONDS
-                    ),
-                )
+            yield ConditioningSpeedResult(
+                configuration=self.configuration,
+                number_of_conditioned_variables=size,
+                conditioning_time=MeanAndStandardDeviation.from_measurements(
+                    measurements=milliseconds, unit=Unit.MILLISECONDS
+                ),
             )
-        return results
 
     def truncation_speeds(
         self, *, circuit: LayeredProbabilisticCircuit
-    ) -> list[TruncationSpeedResult]:
+    ) -> Iterator[TruncationSpeedResult]:
         """
         :param circuit: The circuit in :attr:`setting`.
         :return: How long truncating to an event of disjoint simple sets takes, for
             every number of simple sets.
         """
-        results = []
         for size in self.query_sizes:
             milliseconds = []
             for _ in range(self.repetitions):
@@ -404,16 +526,13 @@ class QueryMeasurement(DependsOnSeedSequence):
                 start = time.perf_counter()
                 circuit.log_truncated(event=event)
                 milliseconds.append((time.perf_counter() - start) * 1000)
-            results.append(
-                TruncationSpeedResult(
-                    configuration=self.configuration,
-                    number_of_simple_sets=size,
-                    truncation_time=MeanAndStandardDeviation.from_measurements(
-                        measurements=milliseconds, unit=Unit.MILLISECONDS
-                    ),
-                )
+            yield TruncationSpeedResult(
+                configuration=self.configuration,
+                number_of_simple_sets=size,
+                truncation_time=MeanAndStandardDeviation.from_measurements(
+                    measurements=milliseconds, unit=Unit.MILLISECONDS
+                ),
             )
-        return results
 
     def cells_of_test_rows(
         self,
@@ -512,13 +631,16 @@ class QueryMeasurement(DependsOnSeedSequence):
             variable have disjoint supports over it, which a backdoor adjustment with
             that variable as the cause needs.
         """
-        cause = SortedSet([circuit.variables[0]])
+        first_variable = circuit.variables[0]
+        cause = SortedSet([first_variable])
         for layer in circuit.layers:
             if not isinstance(layer, SumLayer) or 0 not in layer.variables:
                 continue
             for node in layer.component_supports(variables=circuit.variables):
                 supports = [
-                    support.marginal(variables=cause) for support in node.supports
+                    support.marginal(variables=cause)
+                    for support in node.supports
+                    if first_variable in support.variables
                 ]
                 if len(supports) > 1 and not SumLayer.are_pairwise_disjoint(
                     events=supports

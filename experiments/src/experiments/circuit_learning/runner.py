@@ -10,11 +10,11 @@ from __future__ import annotations
 
 # %% imports
 import argparse
-import dataclasses
 import functools
 import json
 import math
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -26,20 +26,17 @@ from pathlib import Path
 import jax
 import numpy as np
 import psutil
-import torch
 from krrood_compute_resources.machine import Machine, MachineDivision, MachineShare
 from krrood_compute_resources.torch_memory import TorchDeviceMemory
 from krrood.adapters.json_serializer import from_json, to_json
 
-from experiments.circuit_learning.database import (
-    BenchmarkDatabase,
-    TrainedCircuitFiles,
-)
+from experiments.circuit_learning.database import BenchmarkDatabase
 from experiments.circuit_learning.datasets import DatasetName, PreparedDatasets
 from experiments.circuit_learning.exceptions import (
     NoShareForRunError,
     SearchExtendedError,
 )
+from experiments.circuit_learning.limits import RunLimits
 from experiments.circuit_learning.measurements import (
     QueryMeasurement,
     TrainingMeasurement,
@@ -51,7 +48,6 @@ from experiments.circuit_learning.methods import (
     TrainingContext,
 )
 from experiments.circuit_learning.protocol import (
-    ConfigurationChoice,
     EvaluationProtocol,
     RunInputs,
 )
@@ -60,10 +56,7 @@ from experiments.circuit_learning.records import (
     RunKind,
     RunRecord,
 )
-from experiments.circuit_learning.rows import (
-    BenchmarkConfiguration,
-    TrainingResult,
-)
+from experiments.circuit_learning.rows import BenchmarkConfiguration, TrainedCircuit
 from experiments.experiment_definitions import RunStatus
 from experiments.circuit_learning.settings import (
     ComputationSetting,
@@ -75,9 +68,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage 
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
     CompilerOption,
     CompilerVariable,
-)
-from krrood.probabilistic_models.learning.parameters.torch_circuit_parameter_learning import (
-    TorchDeviceType,
 )
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
@@ -93,55 +83,33 @@ class OutputFile(StrEnum):
 
     DATABASE = "results.sqlite"
     LOGS = "logs"
-    CIRCUITS = "circuits"
+    PAUSE_REQUEST = "pause_requested"
 
 
-# %% limits
-
-
-@dataclass(kw_only=True)
-class RunLimits:
+class AllocatorVariable(StrEnum):
     """
-    The limits every run of a benchmark keeps to.
+    The environment variables of how a process allocates the memory of host arrays.
     """
 
-    training_duration: timedelta = timedelta(hours=1)
+    MEMORY_MAP_THRESHOLD = "MALLOC_MMAP_THRESHOLD_"
     """
-    The time after which iterative training starts no further epoch.
-    """
-
-    query_duration: timedelta = timedelta(hours=1)
-    """
-    The time after which a run of queries is stopped.
+    The size in bytes from which glibc maps an allocation of its own from the kernel.
     """
 
-    evaluation_allowance: timedelta = timedelta(minutes=30)
+    TRIM_THRESHOLD = "MALLOC_TRIM_THRESHOLD_"
     """
-    The time a training run has beyond its training, for building the structure and
-    evaluating the circuit.
-    """
-
-    training_timeout_factor: float = 2.0
-    """
-    The multiple of :attr:`training_duration` a training run may train before it is
-    stopped, since the epoch that is running when :attr:`training_duration` passes still
-    finishes.
+    The free bytes from which glibc returns memory to the kernel.
     """
 
-    memory_budget_bytes: int = 0
+    ARENAS = "MALLOC_ARENA_MAX"
     """
-    The most memory of its device a training step may allocate.
+    The most arenas of glibc; every arena but the first maps large allocations anew.
     """
 
-    @property
-    def training_timeout(self) -> timedelta:
-        """
-        :return: The time after which a training run is stopped.
-        """
-        return (
-            self.training_timeout_factor * self.training_duration
-            + self.evaluation_allowance
-        )
+    HUGE_PAGES = "NUMPY_MADVISE_HUGEPAGE"
+    """
+    Whether numpy asks the kernel for huge pages, one or zero.
+    """
 
 
 # %% one run
@@ -163,11 +131,6 @@ class RunExecution:
     The database of the benchmark.
     """
 
-    circuits: TrainedCircuitFiles
-    """
-    The files of the circuits the training runs learned.
-    """
-
     cache_directory: Path
     """
     The directory of the downloaded and prepared datasets.
@@ -180,59 +143,67 @@ class RunExecution:
 
     def execute(self) -> None:
         """
-        Measure and store the rows; a run of the search also writes the circuit it
-        learned to its file, for the queries of the chosen configuration.
+        Measure and store the rows, for a training together with the circuit it learned.
         """
         jax.config.update("jax_enable_x64", True)
+        setting = self.run.setting
+        if (
+            setting.uses_graphics_processor
+            and setting.array_library is ArrayLibrary.TORCH
+        ):
+            TorchDeviceMemory().limit_process(
+                budget_bytes=int(
+                    self.limits.memory_budget_bytes
+                    / self.limits.graphics_processor_step_fraction
+                )
+            )
         dataset = PreparedDatasets(cache_directory=self.cache_directory).load(
             name=self.run.dataset
         )
         if self.run.kind is RunKind.QUERIES:
-            chosen = self.configuration_choice().chosen_result(run=self.run)
-            self.database.store(
-                records=QueryMeasurement(
-                    dataset=dataset,
-                    configuration=BenchmarkConfiguration.from_setting(
-                        learning_method=self.run.method,
-                        dataset=self.run.dataset,
-                        setting=self.run.setting,
-                        seed_sequence=chosen.configuration.seed_sequence,
-                    ),
+            chosen = self.database.chosen_result(run=self.run)
+            measurement = QueryMeasurement(
+                dataset=dataset,
+                configuration=BenchmarkConfiguration.from_setting(
+                    learning_method=self.run.method,
+                    dataset=self.run.dataset,
                     setting=self.run.setting,
-                    circuit=self.circuits.read(training_run=chosen.run),
-                ).run()
+                    seed_sequence=chosen.configuration.seed_sequence,
+                ),
+                setting=self.run.setting,
+                circuit=self.database.trained_circuit(training_run=chosen.run),
+                context=self.context,
             )
+            for row in measurement.run():
+                self.database.store(records=[row])
             return
-        configuration = self.run.configuration
-        if configuration is None:
-            configuration = (
-                self.configuration_choice()
-                .chosen_result(run=self.run)
-                .run.configuration
-            )
-        inputs = RunInputs(run=self.run, configuration=configuration)
+        inputs = RunInputs(
+            run=self.run, configuration=self.database.configuration(run=self.run)
+        )
         measured = TrainingMeasurement(
             measured_run=self.run,
             dataset=inputs.visible_dataset(dataset=dataset),
             method=inputs.configured_method(),
-            context=TrainingContext(
-                convergence=Convergence(maximum_duration=self.limits.training_duration),
-                memory_budget_bytes=self.limits.memory_budget_bytes,
-            ),
+            context=self.context,
         ).run()
-        if self.run.kind is RunKind.SEARCH:
-            self.circuits.write(
-                training_run=self.run,
-                circuit=measured.circuit.to_namespace(namespace=np),
-            )
-        self.database.store(records=[measured.result])
+        self.database.store(
+            records=[
+                measured.result,
+                TrainedCircuit(
+                    run=self.run, circuit=measured.circuit.to_namespace(namespace=np)
+                ),
+            ]
+        )
 
-    def configuration_choice(self) -> ConfigurationChoice:
+    @functools.cached_property
+    def context(self) -> TrainingContext:
         """
-        :return: The choice of configurations by the trainings stored so far.
+        :return: The limits of the run.
         """
-        return ConfigurationChoice(
-            results=self.database.stored(record_type=TrainingResult)
+        return TrainingContext(
+            convergence=Convergence(maximum_duration=self.limits.training_duration),
+            memory_budget_bytes=self.limits.memory_budget_bytes,
+            overrun_allowance=self.limits.overrun_allowance,
         )
 
 
@@ -258,6 +229,16 @@ class RunInProgress:
     share: MachineShare
     """
     The share of the machine it uses.
+    """
+
+    configured_method: BenchmarkMethod
+    """
+    The method with the hyperparameters and the seed of the run.
+    """
+
+    limits: RunLimits
+    """
+    The limits it keeps to.
     """
 
     start: float
@@ -345,6 +326,13 @@ class BenchmarkRunner:
         :return: The database of the output directory.
         """
         return BenchmarkDatabase(path=self.output / OutputFile.DATABASE)
+
+    @property
+    def pause_request(self) -> Path:
+        """
+        :return: The file that, once it exists, keeps further runs from starting.
+        """
+        return self.output / OutputFile.PAUSE_REQUEST
 
     @functools.cached_property
     def methods_by_name(self) -> dict[LearningMethod, BenchmarkMethod]:
@@ -468,16 +456,12 @@ class BenchmarkRunner:
         :return: The machine the benchmark runs on, with the memory of the first CUDA
             device if the division has shares of the GPU.
         """
+        if not self.division.graphics_processor_shares:
+            return Machine.from_current_process()
+        memory = TorchDeviceMemory()
         return Machine.from_current_process(
-            graphics_processor_memory=(
-                TorchDeviceMemory(
-                    device=torch.device(
-                        TorchDeviceType.COMPUTE_UNIFIED_DEVICE_ARCHITECTURE
-                    )
-                )
-                if self.division.graphics_processor_shares
-                else None
-            )
+            graphics_processor_memory=memory,
+            graphics_processor_bytes=memory.total_bytes(),
         )
 
     def log_file(self, *, run: BenchmarkRun) -> Path:
@@ -487,23 +471,48 @@ class BenchmarkRunner:
         """
         return self.output / OutputFile.LOGS / f"{run.key}.log"
 
-    def record(
-        self, *, run: BenchmarkRun, status: RunStatus, duration: timedelta
-    ) -> None:
+    def record_skipped(self, *, run: BenchmarkRun) -> None:
         """
-        Store how a run ended.
+        Store that a run never started.
+
+        :param run: The run.
         """
-        self.finished[run.key] = status
-        log = self.log_file(run=run)
+        self.store_record(
+            record=RunRecord(run=run, status=RunStatus.SKIPPED, duration=timedelta())
+        )
+
+    def record_ended(self, *, ended: RunInProgress, status: RunStatus) -> None:
+        """
+        Store how a run ended, with what it learned with and the resources it had.
+
+        :param ended: The run.
+        :param status: How it ended.
+        """
+        log = self.log_file(run=ended.run)
         log_tail = None
         if status is not RunStatus.FINISHED and log.exists():
             log_tail = log.read_text(errors="replace")[-self.log_tail_characters :]
-        self.database.store(
-            records=[
-                RunRecord(run=run, status=status, duration=duration, log_tail=log_tail)
-            ]
+        self.store_record(
+            record=RunRecord(
+                run=ended.run,
+                status=status,
+                duration=ended.elapsed,
+                log_tail=log_tail,
+                configured_method=ended.configured_method,
+                share=ended.share,
+                limits=ended.limits,
+            )
         )
-        print(f"{status} {run.key} {duration}", flush=True)
+
+    def store_record(self, *, record: RunRecord) -> None:
+        """
+        Store and print a record.
+
+        :param record: How a run ended.
+        """
+        self.finished[record.run.key] = record.status
+        self.database.store(records=[record])
+        print(f"{record.status} {record.run.key} {record.duration}", flush=True)
 
     def run_environment(self, *, share: MachineShare) -> dict[str, str]:
         """
@@ -513,6 +522,16 @@ class BenchmarkRunner:
             largest power of two of at most its number of cores.
         """
         environment = share.process_environment(environment=dict(os.environ))
+        # evaluating a large circuit in chunks reuses its arrays instead of mapping them
+        # anew, which took most of the time of an evaluation
+        environment[AllocatorVariable.MEMORY_MAP_THRESHOLD] = str(
+            share.host_memory_limit_bytes
+        )
+        environment[AllocatorVariable.TRIM_THRESHOLD] = str(
+            share.host_memory_limit_bytes
+        )
+        environment[AllocatorVariable.ARENAS] = str(1)
+        environment[AllocatorVariable.HUGE_PAGES] = str(0)
         # autotuning makes compiling a step take minutes on large batches
         options = [CompilerOption.GRAPHICS_PROCESSOR_AUTOTUNE_LEVEL.to_flag(value=0)]
         if share.device is Device.CENTRAL_PROCESSOR:
@@ -531,9 +550,8 @@ class BenchmarkRunner:
         :return: The run, started in a process of its own on the share.
         """
         environment = self.run_environment(share=share)
-        limits = dataclasses.replace(
-            self.limits, memory_budget_bytes=share.memory_budget_bytes
-        )
+        limits = self.limits.on_share(share=share)
+        inputs = RunInputs(run=run, configuration=self.database.configuration(run=run))
         log = self.log_file(run=run)
         log.parent.mkdir(parents=True, exist_ok=True)
         process = subprocess.Popen(
@@ -550,6 +568,8 @@ class BenchmarkRunner:
                 str(self.cache_directory),
                 "--training-seconds",
                 str(limits.training_duration.total_seconds()),
+                "--overrun-seconds",
+                str(limits.overrun_allowance.total_seconds()),
                 "--memory-budget-bytes",
                 str(limits.memory_budget_bytes),
             ],
@@ -562,6 +582,8 @@ class BenchmarkRunner:
             run=run,
             process=process,
             share=share,
+            configured_method=inputs.configured_method(),
+            limits=limits,
             start=time.perf_counter(),
             timeout=(
                 limits.query_duration
@@ -577,7 +599,7 @@ class BenchmarkRunner:
         """
         exit_code = running.process.poll()
         if exit_code is not None:
-            return RunStatus.FINISHED if exit_code == 0 else RunStatus.FAILED
+            return self.status_of_exit_code(exit_code=exit_code)
         if running.elapsed > running.timeout:
             running.process.kill()
             running.process.wait()
@@ -591,6 +613,19 @@ class BenchmarkRunner:
             return RunStatus.OUT_OF_MEMORY
         return None
 
+    @staticmethod
+    def status_of_exit_code(*, exit_code: int) -> RunStatus:
+        """
+        :param exit_code: The exit code of the process of a run, the negative number of
+            the signal that ended it if one did.
+        :return: How the run ended.
+        """
+        if exit_code == 0:
+            return RunStatus.FINISHED
+        if exit_code == -signal.SIGALRM:
+            return RunStatus.TIMED_OUT
+        return RunStatus.FAILED
+
     def run(self) -> None:
         """
         Run every run that has not ended in an earlier start.
@@ -599,6 +634,9 @@ class BenchmarkRunner:
 
     def run_pending(self, *, runs: list[BenchmarkRun]) -> None:
         """
+        Run what has not ended yet until all of it has or a pause is requested, after
+        which the running runs still end. A pause requested earlier is lifted.
+
         :param runs: The runs, in the order they are started; those that ended in an
             earlier start are left out.
         :raises NoShareForRunError: If a run is in a setting no share of the machine can
@@ -627,19 +665,22 @@ class BenchmarkRunner:
         pending = [run for run in runs if run.key not in self.finished]
         free = self.division.shares(machine=self.machine())
         running: list[RunInProgress] = []
+        self.pause_request.unlink(missing_ok=True)
         while pending or running:
+            if self.pause_request.exists():
+                pending.clear()
             for current in list(running):
                 status = self.ended_status(running=current)
                 if status is None:
                     continue
                 running.remove(current)
                 free.append(current.share)
-                self.record(run=current.run, status=status, duration=current.elapsed)
+                self.record_ended(ended=current, status=status)
             for run in list(pending):
                 readiness = self.readiness(run=run)
                 if readiness is RunStatus.SKIPPED:
                     pending.remove(run)
-                    self.record(run=run, status=RunStatus.SKIPPED, duration=timedelta())
+                    self.record_skipped(run=run)
                     continue
                 if readiness is not None:
                     continue
@@ -663,12 +704,24 @@ class Command(StrEnum):
     """
 
     RUN = "run"
+    """
+    Run every run of the benchmark that has not ended yet.
+    """
+
     EXECUTE = "execute"
+    """
+    Carry out one run in the current process.
+    """
+
+    PAUSE = "pause"
+    """
+    Let the benchmark running on the output directory end once its running runs did.
+    """
 
 
 def main() -> None:
     """
-    Parse the command line and run the benchmark or one of its runs.
+    Parse the command line and run or pause the benchmark, or run one of its runs.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=list(Command))
@@ -684,6 +737,11 @@ def main() -> None:
         "--training-seconds",
         type=float,
         default=default_limits.training_duration.total_seconds(),
+    )
+    parser.add_argument(
+        "--overrun-seconds",
+        type=float,
+        default=default_limits.overrun_allowance.total_seconds(),
     )
     parser.add_argument(
         "--datasets", nargs="+", default=[name.name for name in DatasetName]
@@ -724,20 +782,18 @@ def main() -> None:
     arguments = parser.parse_args()
     limits = RunLimits(
         training_duration=timedelta(seconds=arguments.training_seconds),
+        overrun_allowance=timedelta(seconds=arguments.overrun_seconds),
         memory_budget_bytes=arguments.memory_budget_bytes,
     )
     if Command(arguments.command) is Command.EXECUTE:
         RunExecution(
             run=from_json(json.loads(arguments.run)),
             database=BenchmarkDatabase(path=arguments.output / OutputFile.DATABASE),
-            circuits=TrainedCircuitFiles(
-                directory=arguments.output / OutputFile.CIRCUITS
-            ),
             cache_directory=arguments.cache_directory,
             limits=limits,
         ).execute()
         return
-    BenchmarkRunner(
+    runner = BenchmarkRunner(
         datasets=[DatasetName[name] for name in arguments.datasets],
         methods=[LearningMethod[name] for name in arguments.methods],
         output=arguments.output,
@@ -753,7 +809,11 @@ def main() -> None:
             missing_fractions=tuple(arguments.missing_fractions),
         ),
         first_settings_only=arguments.first_settings_only,
-    ).run()
+    )
+    if Command(arguments.command) is Command.PAUSE:
+        runner.pause_request.touch()
+        return
+    runner.run()
 
 
 if __name__ == "__main__":

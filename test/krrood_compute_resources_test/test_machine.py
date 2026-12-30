@@ -5,6 +5,8 @@ Tests of the division of a machine into shares.
 from __future__ import annotations
 
 # %% imports
+import dataclasses
+
 import pytest
 
 from krrood_compute_resources.devices import Device
@@ -171,3 +173,26 @@ def test_a_graphics_processor_share_does_not_preallocate(
 
     assert environment[GraphicsProcessorVariable.JAX_MEMORY_PREALLOCATION] == "false"
     assert GraphicsProcessorVariable.VISIBLE_DEVICES not in environment
+
+
+def test_a_graphics_processor_share_holds_jax_to_its_budget(
+    machine_with_graphics_processor: Machine, division: MachineDivision
+):
+    """
+    Jax may allocate the budget of the share, as a fraction of the whole GPU memory, and
+    is not limited where the size of that memory is not known.
+    """
+    [unlimited, *_] = division.shares(machine=machine_with_graphics_processor)
+    sized_machine = dataclasses.replace(
+        machine_with_graphics_processor, graphics_processor_bytes=1000
+    )
+    [share, *_] = division.shares(machine=sized_machine)
+
+    environment = share.process_environment(environment={})
+
+    fraction = float(environment[GraphicsProcessorVariable.JAX_MEMORY_FRACTION])
+    assert fraction == share.memory_budget_bytes / 1000
+    assert (
+        GraphicsProcessorVariable.JAX_MEMORY_FRACTION
+        not in unlimited.process_environment(environment={})
+    )

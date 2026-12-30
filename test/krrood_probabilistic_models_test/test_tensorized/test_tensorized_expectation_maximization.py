@@ -25,9 +25,11 @@ import numpy as np
 from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 import pytest
 from array_api_compat import array_namespace
+from krrood.random_events.interval import closed_open
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from sortedcontainers import SortedSet
 from typing_extensions import Any
 
@@ -49,6 +51,7 @@ from krrood.probabilistic_models.learning.structure.region_graph.region_graph im
     RegionGraph,
 )
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.layer_maximization import (
+    UniformLayerMaximization,
     EdgeCounts,
     GaussianStatistics,
     StateCounts,
@@ -91,6 +94,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.di
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.gaussian_layer import (
     GaussianLayer,
     TruncatedGaussianLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.uniform_layer import (
+    UniformLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
@@ -430,6 +436,65 @@ def test_rows_impossible_under_the_circuit_are_left_out_as_by_the_host(
         strict=True,
     ):
         np.testing.assert_allclose(learned_parameter, reference, rtol=1e-9, atol=1e-12)
+
+
+# %% layers whose parameters are kept
+
+
+def test_uniform_leaves_keep_their_intervals_and_their_weights_are_learned(
+    differentiable_backend,
+):
+    """
+    Over disjoint intervals, one update gives every interval the fraction of the rows in
+    it as weight, and leaves the intervals as they are.
+    """
+    x = Continuous(name="x")
+    host = ProbabilisticCircuit()
+    mixture = SumUnit(probabilistic_circuit=host)
+    for lower, upper in ((0.0, 1.0), (1.0, 3.0)):
+        mixture.add_subcircuit(
+            subcircuit=leaf(
+                UniformDistribution(
+                    variable=x, interval=closed_open(lower, upper).simple_sets[0]
+                ),
+                host,
+            ),
+            log_weight=np.log(0.5),
+        )
+    circuit = (
+        CircuitRepresentations()
+        .convert(circuit=host, representation=LayeredProbabilisticCircuit)
+        .to_namespace(namespace=differentiable_backend)
+    )
+    [intervals] = [
+        HasParameterArrays.host_copy(array=layer.interval)
+        for layer in circuit.root.all_layers()
+        if isinstance(layer, UniformLayer)
+    ]
+    rows = np.array([[0.2], [1.5], [2.0], [2.5]])
+
+    trained = (
+        learner_of(layer=circuit.root, namespace=differentiable_backend)
+        .minimize_until_converged(
+            differentiable_backend.asarray(rows),
+            convergence=epochs_of(1),
+            mini_batches=MiniBatches(batch_size=None),
+        )
+        .trained_root
+    )
+
+    [learned_intervals] = [
+        HasParameterArrays.host_copy(array=layer.interval)
+        for layer in trained.all_layers()
+        if isinstance(layer, UniformLayer)
+    ]
+    [log_weights] = [
+        HasParameterArrays.host_copy(array=layer.normalized_log_weights)
+        for layer in trained.all_layers()
+        if isinstance(layer, SumLayer)
+    ]
+    np.testing.assert_array_equal(learned_intervals, intervals)
+    np.testing.assert_allclose(np.sort(np.exp(log_weights).ravel()), [0.25, 0.75])
 
 
 # %% online updates
@@ -1093,6 +1158,27 @@ def test_batches_split_across_devices_learn_as_on_one_device():
     np.testing.assert_allclose(four["epoch_losses"], one["epoch_losses"], rtol=1e-12)
     for split, whole in zip(four["parameters"], one["parameters"], strict=True):
         np.testing.assert_allclose(split, whole, rtol=1e-10, atol=1e-12)
+
+
+# %% learners of the same process
+
+
+def test_a_second_learner_of_a_layer_without_statistics_is_created():
+    """
+    Every learner makes the statistics of its layers known to jax, also those without
+    arrays an earlier learner already made known.
+    """
+    with jax.enable_x64(True):
+        layer = UniformLayer(
+            node_variables=np.zeros(1, dtype=np.int64),
+            interval=jnp.array([[0.0, 1.0]]),
+            bounds=np.array([[1, 0]], dtype=np.int64),
+        )
+        learners = [JaxExpectationMaximization(layer=layer) for _ in range(2)]
+
+    assert [learner.layer_maximization_types for learner in learners] == [
+        [UniformLayerMaximization]
+    ] * 2
 
 
 # %% unsupported layers

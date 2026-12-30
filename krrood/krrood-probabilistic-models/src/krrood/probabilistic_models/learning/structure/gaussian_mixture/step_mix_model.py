@@ -9,6 +9,9 @@ from dataclasses import dataclass, field
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from krrood.probabilistic_models.learning.structure.symbolic_column import (
+    SymbolicColumn,
+)
 from krrood.random_events.variable import Continuous, Integer, Symbolic
 from sklearn.base import clone
 from stepmix.stepmix import StepMix
@@ -158,9 +161,8 @@ class StepMixModel(GaussianMixtureLearningMethod):
             and the key of each code in a distribution of the variable.
         """
         if isinstance(variable, Symbolic):
-            element_indices = variable.domain.element_indices
-            codes = np.array([element_indices[value] for value in values])
-            return codes, list(element_indices.values())
+            codes = SymbolicColumn(variable=variable, values=values).element_indices()
+            return codes, list(variable.domain.element_indices.values())
         unique, codes = np.unique(values.to_numpy(), return_inverse=True)
         return codes, [int(value) for value in unique]
 

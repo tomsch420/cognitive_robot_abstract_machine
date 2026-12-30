@@ -162,12 +162,9 @@ class ConfigurationChoice:
         ]
         if not candidates:
             raise NoConfigurationLearnedError(run=run)
-        return min(
+        return max(
             sorted(candidates, key=lambda result: result.run.configuration),
-            key=lambda result: (
-                -result.validation_score.possible_rows,
-                -result.validation_score.mean_log_likelihood_of_possible_rows,
-            ),
+            key=lambda result: result.validation_score,
         )
 
 

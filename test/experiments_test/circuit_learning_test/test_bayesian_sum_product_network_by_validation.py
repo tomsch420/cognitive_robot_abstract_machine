@@ -6,6 +6,8 @@ networks drawn from their posterior :cite:`trapp2019bayesian`.
 from __future__ import annotations
 
 # %% imports
+from datetime import timedelta
+
 import numpy as np
 import pytest
 
@@ -45,6 +47,28 @@ def test_the_grid_has_one_learner_per_depth(dataset, short_sampling):
 
     assert sorted(learner.depth for learner in learners) == list(short_sampling.depths)
     assert all(learner.schedule == short_sampling.schedule for learner in learners)
+
+
+@pytest.mark.parametrize(
+    ("maximum_duration", "duration_per_depth"),
+    [(timedelta(hours=1), timedelta(minutes=30)), (None, None)],
+)
+def test_the_depths_share_the_training_time_of_the_context(
+    dataset, short_sampling, maximum_duration, duration_per_depth
+):
+    """
+    The time the sweeps may take is the training time, divided among the depths.
+    """
+    context = TrainingContext(
+        convergence=Convergence(maximum_duration=maximum_duration),
+        memory_budget_bytes=2**30,
+    )
+
+    learners = short_sampling.limited_by(context=context).candidates(dataset=dataset)
+
+    assert [learner.schedule.maximum_duration for learner in learners] == [
+        duration_per_depth
+    ] * len(short_sampling.depths)
 
 
 def test_the_benchmark_lists_the_method():

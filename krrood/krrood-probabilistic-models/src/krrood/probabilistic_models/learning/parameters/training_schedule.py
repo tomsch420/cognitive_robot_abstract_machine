@@ -133,13 +133,13 @@ class Convergence:
         """
         :param epoch_losses: The average loss of every epoch so far.
         :return: Whether each of the last :attr:`patience` epochs improved the loss by
-            less than :attr:`tolerance`.
+            less than :attr:`tolerance`; a loss that stays infinite does not improve.
         """
         if len(epoch_losses) <= self.patience:
             return False
         recent = epoch_losses[-(self.patience + 1) :]
         return all(
-            earlier - later < self.tolerance
+            not earlier - later >= self.tolerance
             for earlier, later in zip(recent, recent[1:])
         )
 

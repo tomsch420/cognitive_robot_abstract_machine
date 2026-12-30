@@ -71,8 +71,8 @@ class UnsupportedLayerError(ProbabilisticModelException, TypeError):
 
     def suggest_correction(self) -> str:
         return (
-            "Learn circuits whose layers with parameters are sum and Gaussian layers, "
-            "or train the circuit by gradient descent."
+            "Learn circuits whose layers with parameters are sum, Gaussian, "
+            "discrete or uniform layers, or train the circuit by gradient descent."
         )
 
 

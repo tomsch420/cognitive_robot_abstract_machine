@@ -368,6 +368,12 @@ class CircuitRelearning(ABC):
         """
         raise NotImplementedError
 
+    def has_time_left(self) -> bool:
+        """
+        :return: Whether another iteration may start, always by default.
+        """
+        return True
+
     @abstractmethod
     def expected_edge_counts(
         self, *, circuit: LayeredProbabilisticCircuit
@@ -416,7 +422,7 @@ class PruningAndGrowing(DependsOnSeedSequence):
     """
     Alternates pruning, growing and relearning the parameters of a trained circuit
     :cite:`dang2022sparse`, until an iteration does not raise the validation log-
-    likelihood or the most iterations are done.
+    likelihood, the most iterations are done or the relearning has no time left.
 
     Every fit draws the noise of its growing from a new generator of its seed sequence,
     so a repeated fit repeats the circuits.
@@ -454,6 +460,8 @@ class PruningAndGrowing(DependsOnSeedSequence):
             relearning.validation_log_likelihood(circuit=circuit)
         ]
         for _ in range(self.most_iterations):
+            if not relearning.has_time_left():
+                break
             pruned = self.pruning.pruned_root(
                 root=best.to_namespace(namespace=np).root,
                 expected_edge_counts=relearning.expected_edge_counts(circuit=best),

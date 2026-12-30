@@ -18,6 +18,20 @@ if TYPE_CHECKING:
 
 
 @dataclass(kw_only=True)
+class TrainingTimeSpentError(DataclassException, TimeoutError):
+    """
+    Exception raised inside a training that overran its time although it already has a
+    circuit to return.
+    """
+
+    def error_message(self) -> str:
+        return "The training time and the time to finish the running step have passed."
+
+    def suggest_correction(self) -> str:
+        return "Use the best circuit that was finished, or give the training more time."
+
+
+@dataclass(kw_only=True)
 class NoShareForRunError(DataclassException, RuntimeError):
     """
     Exception raised when a run needs a kind of share of the machine of which the
