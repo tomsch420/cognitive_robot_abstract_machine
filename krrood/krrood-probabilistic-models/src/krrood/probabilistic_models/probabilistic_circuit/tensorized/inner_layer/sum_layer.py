@@ -5,6 +5,7 @@ The layer of sum units of a layered probabilistic circuit.
 from __future__ import annotations
 
 import dataclasses
+import functools
 from dataclasses import dataclass
 
 import numpy as np
@@ -575,40 +576,51 @@ class SumLayer(HasParameterArrays, InnerLayer):
         return [Event() if support is None else support for support in result]
 
     @memoized
-    def log_mode_of_nodes(
+    def log_likelihoods_of_modes_by_edge(
         self, *, variables: SortedSet, cache: QueryCache | None = None
-    ) -> tuple[list[Event], NodeValues]:
-        child_modes = [
-            child_layer.log_mode_of_nodes(variables=variables, cache=cache)
-            for child_layer in self.child_layers
-        ]
+    ) -> EdgeValues:
+        """
+        :param variables: The variables of the circuit.
+        :param cache: The shared cache of the current query.
+        :return: The log-likelihood each edge gives the mode of its child node, its
+            log-weight included.
+        """
+        return self.normalized_edge_log_weights + self.values_of_edges(
+            child_results=[
+                child_layer.log_likelihoods_of_modes(variables=variables, cache=cache)
+                for child_layer in self.child_layers
+            ]
+        )
 
-        best_value = np.full(self.number_of_nodes, -np.inf)
-        candidates: list[list[Event]] = [[] for _ in range(self.number_of_nodes)]
+    @memoized
+    def log_likelihoods_of_modes(
+        self, *, variables: SortedSet, cache: QueryCache | None = None
+    ) -> NodeValues:
+        result = np.full(self.number_of_nodes, -np.inf)
+        # fmax skips the nan weights of a node whose weights are all -inf
+        np.fmax.at(
+            result,
+            self.edges.rows,
+            self.log_likelihoods_of_modes_by_edge(variables=variables, cache=cache),
+        )
+        return result
 
-        for edge, log_weight in zip(
-            self.iterate_edges(), self.normalized_edge_log_weights
-        ):
-            child_events, child_values = child_modes[edge.child_layer_index]
-            value = log_weight + child_values[edge.child_node]
-            mode = child_events[edge.child_node]
-            if value > best_value[edge.node]:
-                best_value[edge.node] = value
-                candidates[edge.node] = [mode]
-            elif value == best_value[edge.node]:
-                candidates[edge.node].append(mode)
+    def edges_reaching_mode_of_node(
+        self, *, node: int, variables: SortedSet, cache: QueryCache
+    ) -> npt.NDArray[np.int64]:
+        edges = self.edges_of_node(node=node)
+        by_edge = self.log_likelihoods_of_modes_by_edge(
+            variables=variables, cache=cache
+        )
+        best = self.log_likelihoods_of_modes(variables=variables, cache=cache)[node]
+        return edges[by_edge[edges] == best]
 
-        modes = []
-        for events in candidates:
-            if not events:
-                modes.append(Event())
-                continue
-            mode = events[0]
-            for event in events[1:]:
-                mode = mode | event
-            modes.append(mode)
-
-        return modes, best_value
+    def combine_modes_of_children(
+        self, *, modes: list[Event], variables: SortedSet
+    ) -> Event:
+        if not modes:
+            return Event()
+        return functools.reduce(Event.__or__, modes)
 
     @memoized
     def moment_of_nodes(

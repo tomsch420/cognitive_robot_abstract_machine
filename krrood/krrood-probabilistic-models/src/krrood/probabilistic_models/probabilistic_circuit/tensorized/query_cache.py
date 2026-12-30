@@ -40,6 +40,12 @@ class QueryCacheKey:
     parameters are still two layers with two results.
     """
 
+    node: int | None = None
+    """
+    The node of the layer it was evaluated for, ``None`` for a query that is evaluated
+    for every node at once.
+    """
+
     @classmethod
     def from_query(cls, *, query: Callable, layer: Any) -> QueryCacheKey:
         """
