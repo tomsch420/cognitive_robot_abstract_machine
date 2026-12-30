@@ -10,10 +10,10 @@
 - Asked by the user: every model tried is in the database. Circuits of all trainings, configured methods, loss curves, machine share and limits are stored in results.sqlite (a83db444b5)
 - Fixed from the smoke runs: torch GPU memory limit, room for a step in the GPU share, ensembles without time for a second component, memory probe of huge torch circuits, queries stored one by one, exact queries before truncation (fde4defe8f)
 - Clean pause (`runner pause`)
-- Query times: garbage collection pauses kept out (d42b75e92c); running benchmark lacks this, user decides on repeating the queries
+- Query times: garbage collection pauses kept out (d42b75e92c); approved by the user: query runs restarted with it
 
 ## Next
-- Full benchmark running on neem-4 since 2026-12-27 20:54 (/root/run-full-3.sh, 21 runs in parallel)
+- Full benchmark running on neem-4 since 2026-12-27 20:54 (now /root/run-full-5.sh, 21 in parallel)
 - Decided by the user: no 60 GB rerun, out-of-memory cells stay "mem"; its row-sampling option is reverted; paper states about 12 GB per run
 - Decided by the user: finish one full pass first; no rerun of the 21 KDD searches the kernel killed for now
 - Afterwards the trainings with missing values, then the tables and the paper
