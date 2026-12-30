@@ -19,6 +19,9 @@ from krrood.random_events.product_algebra import VariableMap
 from krrood.random_events.variable import Variable, Continuous, Integer, Symbolic
 
 from krrood.probabilistic_models.learning.structure.jpt.impurity import Impurity
+from krrood.probabilistic_models.learning.structure.symbolic_column import (
+    SymbolicColumn,
+)
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
     infer_variables_from_dataframe,
@@ -287,11 +290,9 @@ class JointProbabilityTree(
         for variable_index, variable in enumerate(self.variables):
             column = data[variable.name]
             if isinstance(variable, Symbolic):
-                all_elements = {
-                    element: index
-                    for index, element in enumerate(variable.domain.all_elements)
-                }
-                column = column.apply(lambda x: all_elements[x])
+                column = SymbolicColumn(
+                    variable=variable, values=column
+                ).element_indices()
             result[:, variable_index] = column
 
         return result
@@ -505,95 +506,62 @@ class JointProbabilityTree(
 
         An impurity object is used to calculate the best split.
         """
-        minimum_samples_leaf = self.minimum_samples_leaf
+        variable_indices = {
+            variable: index for index, variable in enumerate(self.variables)
+        }
 
-        numeric_vars = np.array(
-            [
-                index
-                for index, variable in enumerate(self.variables)
-                if variable in self.numeric_targets
-            ],
-            dtype=np.int64,
-        )
-        symbolic_vars = np.array(
-            [
-                index
-                for index, variable in enumerate(self.variables)
-                if variable in self.symbolic_targets
-            ],
-            dtype=np.int64,
-        )
+        def sorted_indices(*, variables: Iterable[Variable]) -> np.ndarray:
+            """
+            :param variables: Some of the variables of the model.
+            :return: Their columns in ascending order.
+            """
+            return np.array(
+                sorted({variable_indices[variable] for variable in variables}),
+                dtype=np.int64,
+            )
 
-        invert_impurity = np.array([0] * len(self.symbolic_targets), dtype=np.int64)
-
-        n_sym_vars_total = len(self.symbolic_variables)
-        n_num_vars_total = len(self.numeric_variables)
-
-        numeric_features = np.array(
-            [
-                index
-                for index, variable in enumerate(self.variables)
-                if variable in self.numeric_features
-            ],
-            dtype=np.int64,
-        )
-        symbolic_features = np.array(
-            [
-                index
-                for index, variable in enumerate(self.variables)
-                if variable in self.symbolic_features
-            ],
-            dtype=np.int64,
-        )
-
-        symbols = np.array(
-            [len(variable.domain.simple_sets) for variable in self.symbolic_variables],
-            dtype=np.int64,
-        )
-        maximum_variances = np.array(
-            [
-                (annotated_variable.maximum_standard_deviation or 0.0) ** 2
-                for annotated_variable in self.annotated_variables
-                if annotated_variable.variable in self.numeric_targets
-            ],
-            dtype=np.float64,
-        )
-
-        minimum_impurity_improvement = np.array(
-            [
-                annotated_variable.minimum_impurity_improvement
-                for annotated_variable in self.annotated_variables
-                if annotated_variable.variable in self.numeric_features
-            ]
-            + [
-                annotated_variable.minimum_impurity_improvement
-                for annotated_variable in self.annotated_variables
-                if annotated_variable.variable in self.symbolic_features
-            ],
-            dtype=np.float64,
-        )
-
-        dependency_indices = dict()
-
-        for variable, dep_vars in self.dependencies.items():
-            # get the index version of the dependent variables and store them
-            idx_var = self.variables.index(variable)
-            idc_dep = [self.variables.index(var) for var in dep_vars]
-            dependency_indices[idx_var] = idc_dep
+        numeric_targets = sorted_indices(variables=self.numeric_targets)
+        symbolic_targets = sorted_indices(variables=self.symbolic_targets)
+        numeric_features = sorted_indices(variables=self.numeric_features)
+        symbolic_features = sorted_indices(variables=self.symbolic_features)
 
         return Impurity(
-            minimum_samples_per_leaf=minimum_samples_leaf,
-            numeric_targets=numeric_vars,
-            symbolic_targets=symbolic_vars,
-            inverted_symbolic_targets=invert_impurity,
-            symbolic_variable_count=n_sym_vars_total,
-            numeric_variable_count=n_num_vars_total,
+            minimum_samples_per_leaf=self.minimum_samples_leaf,
+            numeric_targets=numeric_targets,
+            symbolic_targets=symbolic_targets,
+            inverted_symbolic_targets=np.zeros(len(symbolic_targets), dtype=np.int64),
+            symbolic_variable_count=len(self.symbolic_variables),
+            numeric_variable_count=len(self.numeric_variables),
             numeric_features=numeric_features,
             symbolic_features=symbolic_features,
-            symbolic_domain_sizes=symbols,
-            maximum_variances=maximum_variances,
-            minimum_impurity_improvements=minimum_impurity_improvement,
-            dependencies=dependency_indices,
+            symbolic_domain_sizes=np.array(
+                [
+                    len(variable.domain.simple_sets)
+                    for variable in self.symbolic_variables
+                ],
+                dtype=np.int64,
+            ),
+            maximum_variances=np.array(
+                [
+                    (self.annotated_variables[index].maximum_standard_deviation or 0.0)
+                    ** 2
+                    for index in numeric_targets
+                ],
+                dtype=np.float64,
+            ),
+            minimum_impurity_improvements=np.array(
+                [
+                    self.annotated_variables[index].minimum_impurity_improvement
+                    for index in np.concatenate((numeric_features, symbolic_features))
+                ],
+                dtype=np.float64,
+            ),
+            dependencies={
+                variable_indices[feature]: [
+                    variable_indices[target] for target in targets
+                ]
+                for feature, targets in self.dependencies.items()
+            },
         )
 
     def _variable_dependencies_to_json(self) -> dict[str, list[str]]:

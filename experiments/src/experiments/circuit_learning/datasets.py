@@ -23,6 +23,9 @@ from pathlib import Path
 import h5py
 import numpy as np
 import pandas as pd
+from krrood.probabilistic_models.learning.structure.symbolic_column import (
+    SymbolicColumn,
+)
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic, Variable
 from sklearn.datasets import fetch_openml
@@ -95,9 +98,12 @@ class BenchmarkDataset:
                 variables.append(Continuous(name=column))
                 continue
             values = sorted(
-                set(self.train[column])
-                | set(self.validation[column])
-                | set(self.test[column])
+                set().union(
+                    *(
+                        split[column].unique()
+                        for split in (self.train, self.validation, self.test)
+                    )
+                )
             )
             variables.append(
                 Symbolic(name=column, domain=Set.from_iterable(iterable=values))
@@ -128,15 +134,19 @@ class BenchmarkDataset:
         """
         :param frame: Rows of one of the splits.
         :return: The rows with every symbolic value replaced by the position of its
-            element in the domain, the columns in the order of :attr:`variables`.
+            element in the domain and a missing one by NaN, the columns in the order of
+            :attr:`variables`.
         """
         columns = []
         for variable in self.variables:
             values = frame[variable.name]
             if isinstance(variable, Symbolic):
-                columns.append(
-                    values.map(variable.domain.element_indices).to_numpy(dtype=float)
-                )
+                is_known = values.notna().to_numpy()
+                column = np.full(len(values), np.nan)
+                column[is_known] = SymbolicColumn(
+                    variable=variable, values=values[is_known]
+                ).element_indices()
+                columns.append(column)
             else:
                 columns.append(values.to_numpy(dtype=float))
         return np.stack(columns, axis=1)

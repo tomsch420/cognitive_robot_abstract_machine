@@ -5,6 +5,7 @@ the Python Array API standard does not define, for every supported array backend
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from types import ModuleType
@@ -167,7 +168,12 @@ class TorchNormalDistributionFunctions(NormalDistributionFunctions[ArrayType]):
         return is_torch_namespace(namespace)
 
     def standard_cumulative_distribution(self, *, values: ArrayType) -> ArrayType:
-        return self.namespace.special.ndtr(values)
+        """
+        :meth:`NormalDistributionFunctions.standard_cumulative_distribution` from the
+        complementary error function, since :func:`torch.special.ndtr` rounds the lower
+        tail to zero.
+        """
+        return self.namespace.special.erfc(-values / math.sqrt(2)) / 2
 
     def log_density(
         self, *, values: ArrayType, location: ArrayType, scale: ArrayType

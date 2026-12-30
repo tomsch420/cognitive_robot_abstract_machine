@@ -8,6 +8,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+import torch
 from scipy.stats import norm
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized import (
@@ -152,3 +153,21 @@ def test_jax_cumulative_distribution_is_that_of_scipy(
     np.testing.assert_allclose(
         np.asarray(result), norm.cdf(values, loc=location, scale=scale)
     )
+
+
+# %% torch
+
+
+def test_torch_cumulative_distribution_is_that_of_scipy_far_below_the_mean():
+    """
+    On torch the distribution function keeps its relative precision where it is close to
+    zero, so that a Gaussian truncated to its tail still has a probability to divide by.
+    """
+    values = np.array([-np.inf, -30.0, -12.0, -9.0, -5.0, -1.0, 0.0, 1.0, 9.0, np.inf])
+    tensor = torch.asarray(values)
+
+    result = NormalDistributionFunctions.from_arrays(
+        tensor
+    ).standard_cumulative_distribution(values=tensor)
+
+    np.testing.assert_allclose(result.numpy(), norm.cdf(values), rtol=1e-10)
