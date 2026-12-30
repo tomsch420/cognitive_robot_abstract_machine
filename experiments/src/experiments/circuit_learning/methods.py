@@ -977,14 +977,17 @@ class TrainedByExpectationMaximizationPhases(BenchmarkMethod, ABC):
         :param host: The circuit to train, with numpy parameters.
         :param rows: The encoded training rows.
         :param setting: The setting that trains.
-        :param context: The limits of the training.
+        :param context: The limits of the training, whose training time the phases share.
         :return: The circuit placed as the setting says and trained by every phase in
             order, each until the context's convergence stops it.
         """
+        training_times = ComponentTrainingTimes(
+            context=context, number_of_components=len(self.phases)
+        )
         circuit = setting.placed(circuit=host)
         histories = []
         for phase in self.phases:
-            run = context.train_until_converged(
+            run = training_times.next_context().train_until_converged(
                 learner=phase.learner(root=circuit.root, setting=setting),
                 circuit=circuit,
                 setting=setting,
@@ -1427,6 +1430,11 @@ class BenchmarkRelearning(CircuitRelearning):
     The limits of the training.
     """
 
+    training_times: ComponentTrainingTimes
+    """
+    The training time of the context, shared by every learning.
+    """
+
     histories: list[ConvergenceHistory] = field(default_factory=list)
     """
     The history of every relearning so far, in order.
@@ -1436,7 +1444,10 @@ class BenchmarkRelearning(CircuitRelearning):
         self, *, circuit: LayeredProbabilisticCircuit
     ) -> LayeredProbabilisticCircuit:
         learned = self.method.learned_by_phases(
-            host=circuit, rows=self.rows, setting=self.setting, context=self.context
+            host=circuit,
+            rows=self.rows,
+            setting=self.setting,
+            context=self.training_times.next_context(),
         )
         self.histories.append(learned.history)
         return learned.circuit
@@ -1525,6 +1536,10 @@ class PruningAndGrowingFromHiddenChowLiuTree(
             validation_rows=dataset.encoded(frame=dataset.validation),
             setting=setting,
             context=context,
+            training_times=ComponentTrainingTimes(
+                context=context,
+                number_of_components=1 + self.pruning_and_growing.most_iterations,
+            ),
         )
         trained = relearning.relearned_circuit(
             circuit=self.initial_circuit(dataset=dataset, setting=setting)
@@ -1955,13 +1970,13 @@ class ComponentSeedSequences:
 @dataclass(kw_only=True)
 class ComponentTrainingTimes:
     """
-    The training time of an ensemble, shared by its components in the order they are
-    learned, so that together they train no longer than one method would.
+    The training time of one learning, shared by the components it trains one after
+    another, such as the circuits of an ensemble or the phases of a training.
     """
 
     context: TrainingContext
     """
-    The limits of the ensemble's training.
+    The limits of the whole training.
     """
 
     number_of_components: int
@@ -1969,9 +1984,9 @@ class ComponentTrainingTimes:
     The number of components that share the training time.
     """
 
-    started: float = field(default_factory=time.monotonic)
+    started: float = field(default_factory=lambda: time.monotonic())
     """
-    When the ensemble started training, in seconds of :func:`time.monotonic`.
+    When the whole training started, in seconds of :func:`time.monotonic`.
     """
 
     learned_components: int = 0
@@ -1982,7 +1997,7 @@ class ComponentTrainingTimes:
     def next_context(self) -> TrainingContext:
         """
         :return: The limits of the next component: the training time left, shared
-            equally by the components still to learn, or none if the ensemble has none.
+            equally by the components still to learn, or no limit if there is none.
         """
         maximum_duration = self.context.convergence.maximum_duration
         components_left = self.number_of_components - self.learned_components
