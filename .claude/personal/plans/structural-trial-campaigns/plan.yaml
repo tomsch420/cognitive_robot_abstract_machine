@@ -150,10 +150,13 @@ items:
 
 - id: faster-discrete-distributions
   title: Truncate discrete distributions without building events
-  branch: null
+  branch: faster-discrete-distributions
+  repository: cram2/cognitive_robot_abstract_machine
+  pull_request_number: 1311
   track: relational-structure
+  session: local session 5060a673-771e-4a1d-b68a-cff1df1f833a
   depends_on: []
-  status: not started
+  status: in progress
   difficulty: routine
   kind: maintenance
   notes: 'Part 2 of the split of cram2#1308, on cram2 main; api-break. distributions.py, binomial.py,
@@ -180,7 +183,7 @@ items:
   kind: feature
   notes: 'Part 4 of the split of cram2#1308; api-break. For queries that state their structure:
     constructed_instances.py, without_inexpressible_conditions, are_instances_checked, maximum_number_of_proposals,
-    documentation. Draft on the fork until part 1 is merged.'
+    documentation. Part 1 (cram2#1309) is merged, so this goes to cram2 main.'
 
 - id: open-structure-drawing
   title: Draw the structure of relations a query leaves open
