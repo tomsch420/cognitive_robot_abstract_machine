@@ -20,6 +20,7 @@ from typing_extensions import (
     Callable,
     Generic,
     Iterable,
+    Iterator,
     Self,
     get_args,
     get_origin,
@@ -31,6 +32,7 @@ from krrood.class_diagrams.call_arguments import CallArguments
 from krrood.class_diagrams.call_signature import CallSignature
 from krrood.class_diagrams.collection_kind import DeclaredValueKind
 from krrood.entity_query_language.core.base_expressions import (
+    ComputedFromOperands,
     UnaryExpression,
     Bindings,
     OperationResult,
@@ -514,7 +516,9 @@ class CanBehaveLikeAVariable(
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
+class MappedVariable(
+    UnaryExpression, ComputedFromOperands, CanBehaveLikeAVariable[T], ABC
+):
     """
     A symbolic expression the maps the values of symbolic variables.
     """
@@ -550,24 +554,21 @@ class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
         # Default implementation is that the type is the child type.
         self._type_ = self._child_._type_ if self._type_ is None else self._type_
 
-    def _evaluate__(
-        self,
-        *,
-        sources: OperationResult,
+    def _evaluate_operands_(
+        self, *, sources: OperationResult
+    ) -> Iterator[OperationResult]:
+        return self._child_._evaluate_(sources=sources, includes_undecided=True)
+
+    def _compute_results_(
+        self, *, operands_result: OperationResult, sources: OperationResult
     ) -> Iterable[OperationResult]:
-        """
-        Apply the mapping to the child's values.
-        """
-        yield from (
-            self._build_operation_result_(
-                bindings=child_result.bindings | {self._id_: mapped_value},
-                child_result=child_result,
+        for mapped_value in self._apply_mapping_(
+            value=operands_result.value, sources=sources
+        ):
+            yield self._build_operation_result_(
+                bindings=operands_result.bindings | {self._id_: mapped_value},
+                child_result=operands_result,
             )
-            for child_result in self._child_._evaluate_(sources=sources)
-            for mapped_value in self._apply_mapping_(
-                value=child_result.value, sources=sources
-            )
-        )
 
     @abstractmethod
     def _apply_mapping_(
@@ -1191,23 +1192,29 @@ class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
         if term_value is not None:
             yield term_value.value
 
-    def _evaluate__(
-        self,
-        *,
-        sources: OperationResult,
+    def _evaluate_operands_(
+        self, *, sources: OperationResult
+    ) -> Iterator[OperationResult]:
+        """
+        Overrides :meth:`MappedVariable._evaluate_operands_`: the arguments are operands
+        as well, so each result keeps the bindings they take.
+        """
+        return cartesian_product_while_passing_the_bindings_around(
+            self._ground_term_operands_, sources, includes_undecided=True
+        )
+
+    def _compute_results_(
+        self, *, operands_result: OperationResult, sources: OperationResult
     ) -> Iterable[OperationResult]:
         """
-        Overrides :meth:`MappedVariable._evaluate__`: the bindings the arguments take
-        are kept in each result.
+        Overrides :meth:`MappedVariable._compute_results_`: calls the bound child with
+        the bound arguments.
         """
-        for operands_result in cartesian_product_while_passing_the_bindings_around(
-            self._ground_term_operands_, sources
-        ):
-            for value in self._values_returned_(bindings=operands_result.bindings):
-                yield self._build_operation_result_(
-                    bindings=operands_result.bindings | {self._id_: value},
-                    child_result=operands_result,
-                )
+        for value in self._values_returned_(bindings=operands_result.bindings):
+            yield self._build_operation_result_(
+                bindings=operands_result.bindings | {self._id_: value},
+                child_result=operands_result,
+            )
 
     def _apply_mapping_(
         self, *, value: Any, sources: OperationResult | None = None
