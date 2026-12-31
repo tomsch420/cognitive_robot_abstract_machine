@@ -1,0 +1,17 @@
+# Proof of concept of the learning-path documentation. Not built by CI.
+title: Probabilistic Models - learning path (proof of concept)
+author: Tom Schierenbeck
+copyright: "2026"
+only_build_toc_files: true
+
+execute:
+  execute_notebooks: force
+  raise_on_error: true
+
+sphinx:
+  local_extensions:
+    learning_path: _ext
+  config:
+    html_static_path: [_static]
+    graphviz_output_format: svg
+    suppress_warnings: ["mystnb.unknown_mime_type"]

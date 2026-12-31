@@ -1,0 +1,5 @@
+.lesson-video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; margin: 0.5rem 0 1.25rem; background: #000; }
+.learning-path-graph { text-align: center; margin: 1rem 0; }
+.learning-path-graph svg, .learning-path-graph object { max-width: 100%; }
+.learning-path-prerequisites ul { margin-bottom: 0; }
+.page-summary { font-size: 1.1rem; }

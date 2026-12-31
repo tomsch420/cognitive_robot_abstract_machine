@@ -1,0 +1,6 @@
+# The reading order. The build fails when a page comes before one of its prerequisites.
+format: jb-book
+root: intro
+chapters:
+- file: distributions
+- file: likelihood
