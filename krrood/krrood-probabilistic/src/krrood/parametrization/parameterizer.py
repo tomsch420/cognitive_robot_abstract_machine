@@ -16,6 +16,7 @@ from types import EllipsisType
 import numpy as np
 from typing_extensions import (
     Any,
+    Collection,
     Hashable,
     Iterable,
     Iterator,
@@ -78,6 +79,7 @@ from krrood.parametrization.feature_extraction.feature_definition import (
 )
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.entity_query_language.class_diagram_lookup import get_method_return_type
+from krrood.probabilistic_models.query_results import LogTruncation
 from krrood.random_events.interval import singleton
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
@@ -116,6 +118,18 @@ class UnderspecifiedParameters(ModelQueryParameters):
     )
     """
     What generates the fields the statement does not state.
+    """
+
+    parameter_condition: Event | None = None
+    """
+    A condition on the parameters that the statement does not state itself, which the
+    model is truncated on together with the where conditions.
+    """
+
+    are_instances_checked: bool = False
+    """
+    Whether the instances drawn are checked against the statement, so that where
+    conditions no random event represents are left out instead of refused.
     """
 
     _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
@@ -195,12 +209,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
     search should optimize the interventional probability of.
     """
 
-    _feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
-        init=False, default_factory=dict
+    feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
+        default_factory=dict
     )
     """
     The features of the objects pattern variables range over, keyed by the identities of
-    the objects, computed once for every variable over the same objects.
+    the objects, computed once for every variable over the same objects, and shared by
+    the parameters of every instance drawn from one unchanged world.
     """
 
     _domain_object_features: dict[str, DomainObjectFeature] = field(
@@ -230,14 +245,37 @@ class UnderspecifiedParameters(ModelQueryParameters):
         self.statement._get_expression_().build()
         conditions = self.statement._where_conditions_beyond_stated_values_
         self._random_event_compiler = WhereExpressionToRandomEventTranslator(
-            conditions_root=and_(*conditions)
+            conditions_root=and_(*conditions) if conditions else None
         )
-        if conditions:
+        if self.are_instances_checked:
+            self._random_event_compiler = (
+                self._random_event_compiler.without_inexpressible_conditions()
+            )
+        if self._random_event_compiler.conditions_root is not None:
             self.truncation_assignments_from_where_conditions = (
                 self._random_event_compiler.translate()
             )
+        if self.parameter_condition is not None:
+            self.restrict_truncation(condition=self.parameter_condition)
         _ = self.variables  # make variables available
         self._extract_effect_variables_from_causes_effect_conditions()
+
+    def restrict_truncation(self, *, condition: Event) -> None:
+        """
+        Restrict :attr:`truncation_assignments_from_where_conditions` to where the
+        condition holds too.
+
+        :param condition: A condition on parameters of the statement.
+        """
+        if self.truncation_assignments_from_where_conditions is None:
+            self.truncation_assignments_from_where_conditions = condition
+            return
+        where_event = self.truncation_assignments_from_where_conditions
+        variables = set(where_event.variables) | set(condition.variables)
+        self.truncation_assignments_from_where_conditions = (
+            where_event.fill_missing_variables_pure(variables=variables)
+            & condition.fill_missing_variables_pure(variables=variables)
+        )
 
     def adjustment_variables_of(
         self, *, cause_variable: krrood.random_events.variable.Variable
@@ -343,22 +381,50 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param model: The model to condition and truncate.
         :return: The resulting model, or ``None`` if any step leaves no solution.
         """
-        conditioned = model.conditional(
-            point=self.conditioning_assignments_from_literal_values
-        ).distribution
-        if conditioned is None:
-            return None
-
-        if self.truncation_assignments_from_where_conditions:
-            truncated = conditioned.truncated(
-                event=self.truncation_assignments_from_where_conditions
-            ).distribution
-        else:
-            truncated = conditioned
+        truncated = self.log_truncated_to_statement(model=model).distribution
         if truncated is None:
             return None
-
         return self.apply_krrood_variable_truncation(model=truncated)
+
+    def log_truncated_to_statement(
+        self,
+        *,
+        model: ProbabilisticModel,
+        ignored_values: Collection[krrood.random_events.variable.Variable] = (),
+    ) -> LogTruncation[ProbabilisticModel]:
+        """
+        Condition the model on the literal values the match states and truncate it to
+        the match's conditions.
+
+        :param model: The model to condition and truncate.
+        :param ignored_values: The variables whose literal value is ignored.
+        :return: The resulting model, with the log-density of the literal values and the
+            conditions together; the objects a variable of the match ranges over are
+            left out.
+        """
+        conditioned = model.log_conditional(
+            point={
+                variable: value
+                for variable, value in self.conditioning_assignments_from_literal_values.items()
+                if variable not in ignored_values
+            }
+        )
+        if conditioned.distribution is None:
+            return LogTruncation.impossible()
+        event = self.truncation_assignments_from_where_conditions
+        if event is None:
+            return LogTruncation(
+                distribution=conditioned.distribution,
+                log_probability=conditioned.log_likelihood,
+            )
+        event = event.fill_missing_variables_pure(
+            variables=conditioned.distribution.variables
+        )
+        truncation = conditioned.distribution.log_truncated(event=event)
+        return LogTruncation(
+            distribution=truncation.distribution,
+            log_probability=conditioned.log_likelihood + truncation.log_probability,
+        )
 
     @property
     def truncation_assignments_from_krrood_variables(self) -> list[Event]:
@@ -838,13 +904,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
             that ranges over the same objects.
         """
         key = tuple(id(domain_object) for domain_object in domain_objects)
-        if key not in self._feature_values_of_objects:
-            self._feature_values_of_objects[key] = (
+        if key not in self.feature_values_of_objects:
+            self.feature_values_of_objects[key] = (
                 FeatureValuesOfObjects.from_domain_objects(
                     domain_objects=domain_objects
                 )
             )
-        return self._feature_values_of_objects[key]
+        return self.feature_values_of_objects[key]
 
     def _extract_variables_from_non_primitive_krrood_variable(
         self, *, attribute_match: AttributeMatch, domain_objects: list[Any]

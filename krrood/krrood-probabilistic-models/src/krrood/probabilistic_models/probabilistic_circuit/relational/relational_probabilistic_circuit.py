@@ -12,7 +12,9 @@ Relational probabilistic circuits.
 from __future__ import annotations
 
 import copy
+import functools
 import itertools
+import operator
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -33,14 +35,19 @@ from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
     EmptyPosition,
 )
+from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
 from krrood.patterns.field_metadata import JSONMetadata
+from krrood.entity_query_language.core.mapped_variable import Index
 from krrood.entity_query_language.query.match import Match
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
-from krrood.probabilistic_models.probabilistic_model import PartialPointType
+from krrood.probabilistic_models.probabilistic_model import (
+    EventsOverVariables,
+    ProbabilisticModel,
+)
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
     GroundableCircuit,
 )
@@ -53,7 +60,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     UnknownExchangeablePartsError,
     UnknownPartClassError,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     CircuitType,
     GroundedPartTemplate,
     GroundingMode,
@@ -65,6 +72,8 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_
 from krrood.probabilistic_models.probabilistic_circuit.relational.template import (
     RelationalDistributionTemplate,
 )
+from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.set import SetElement
 from krrood.random_events.variable import Symbolic, Variable
 
 
@@ -225,6 +234,120 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
             part_classes=part_classes, position_variables=self.position_variables
         )
 
+    def sequence_event(
+        self, *, classes_at_positions: Sequence[Sequence[type]]
+    ) -> Event:
+        """
+        :param classes_at_positions: The classes admitted at every position up to the
+            last part, in order.
+        :return: The event that the relation holds as many parts, of these classes, and
+            every later position is empty.
+        """
+        return SimpleEvent.from_data(
+            {
+                position: position.make_value(
+                    value=(
+                        classes_at_positions[index]
+                        if index < len(classes_at_positions)
+                        else [EmptyPosition.PAST_THE_LAST_PART]
+                    )
+                )
+                for index, position in enumerate(self.position_variables)
+            }
+        ).as_composite_set()
+
+    def sample_of_positions(self, *, part_classes: Sequence[type]) -> list[int]:
+        """
+        :param part_classes: The classes of the parts, as :meth:`position_values` takes
+            them.
+        :return: What a sample of the class circuit holds for the
+            :attr:`position_variables`.
+        """
+        return [
+            variable.domain.element_indices[value]
+            for variable, value in self.position_values(
+                part_classes=part_classes
+            ).items()
+        ]
+
+    def possible_sequences(
+        self,
+        *,
+        sequences: Sequence[Sequence[type]],
+        class_circuit: ProbabilisticModel,
+    ) -> list[Sequence[type]]:
+        """
+        :param sequences: The classes of the parts of structures of the relation, for
+            each of which :meth:`has_position_for_every_part` holds.
+        :param class_circuit: The circuit of the owner class.
+        :return: Those the circuit gives a probability.
+        """
+        if not sequences:
+            return []
+        positions = self.position_variables
+        [log_likelihoods] = class_circuit.log_likelihoods_under_marginals(
+            event_groups=[
+                EventsOverVariables(
+                    variables=positions,
+                    events=np.array(
+                        [
+                            self.sample_of_positions(part_classes=sequence)
+                            for sequence in sequences
+                        ]
+                    ),
+                )
+            ]
+        )
+        return [
+            sequence
+            for sequence, log_likelihood in zip(sequences, log_likelihoods)
+            if log_likelihood > -np.inf
+        ]
+
+    def event_of_sequences(self, *, sequences: Sequence[Sequence[type]]) -> Event:
+        """
+        :param sequences: The classes of the parts of different structures of the
+            relation.
+        :return: The event that the relation holds one of the structures.
+        """
+        if not sequences:
+            return self.event_union(events=[])
+        value_of_class = {
+            element: SetElement.from_index(
+                index=index, all_elements=self.position_variables[0].domain.all_elements
+            ).as_composite_set()
+            for element, index in self.position_variables[
+                0
+            ].domain.element_indices.items()
+        }
+        return Event.from_simple_sets(
+            *(
+                SimpleEvent.from_data(
+                    {
+                        position: value_of_class[value]
+                        for position, value in self.position_values(
+                            part_classes=sequence
+                        ).items()
+                    }
+                )
+                for sequence in sequences
+            )
+        )
+
+    def event_union(self, *, events: Sequence[Event]) -> Event:
+        """
+        :param events: Events over the positions of the relation.
+        :return: Their union, which holds nowhere if there are none.
+        """
+        impossible = (
+            SimpleEvent.from_data(
+                {position: position.domain for position in self.position_variables}
+            )
+            .as_composite_set()
+            .complement()
+        )
+        return functools.reduce(operator.or_, events, impossible)
+
     @property
     def template_distribution(self) -> RelationalProbabilisticCircuit:
         """
@@ -302,10 +425,17 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         ).query_shape(query=part)
 
     def grounded_templates_of_parts(
-        self, *, parts: list[Match], ground: Callable[[Match], CircuitType]
+        self,
+        *,
+        parts: list[Match | Any],
+        ground: Callable[[Match], CircuitType],
+        collection_name: str | None = None,
     ) -> list[GroundedPartTemplate[CircuitType]]:
         """
         :param parts: The query parts, one per child object of the relation.
+        :param collection_name: The name of the collection of the parts in the query,
+            which names every part that is not a pattern by its position; without it,
+            such a part is named by its index alone.
         :param ground: Grounds the template of the class of one query part for it.
         :return: The grounded template of every part. Parts whose queries have the same
             shape share one grounding.
@@ -313,7 +443,11 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         groundings: dict[Hashable, tuple[CircuitType, str]] = {}
         result = []
         for index, part in enumerate(parts):
-            prefix = self._prefix_for_part(part=part, index=index)
+            prefix = (
+                self._prefix_for_part(part=part, index=index)
+                if isinstance(part, Match) or collection_name is None
+                else Index._name_of_element_(container_name=collection_name, key=index)
+            )
             shape = self.query_shape_of_part(part=part)
             if shape not in groundings:
                 groundings[shape] = (ground(part), prefix)
@@ -440,6 +574,26 @@ class RelationalProbabilisticCircuit:
             template.relation
             for template in self.collection_distribution_templates.values()
         ]
+
+    def models_relation(self, *, owner_class: type | None, relation_name: str) -> bool:
+        """
+        :param owner_class: A class, or the alternative mapping it is stored through.
+        :param relation_name: The name of a field of the class.
+        :return: Whether this circuit or a nested template models the structure of the
+            field, which it does only if a training instance held a part in it.
+        """
+        if relation_name in self.collection_distribution_templates and owner_class in (
+            self.class_,
+            get_alternative_mapping(self.class_),
+        ):
+            return True
+        return any(
+            part_template.models_relation(
+                owner_class=owner_class, relation_name=relation_name
+            )
+            for template in self.collection_distribution_templates.values()
+            for part_template in template.part_class_templates
+        )
 
     @staticmethod
     def _build_class_dataframe(

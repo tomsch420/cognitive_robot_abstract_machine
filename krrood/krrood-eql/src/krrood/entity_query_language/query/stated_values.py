@@ -48,6 +48,34 @@ if TYPE_CHECKING:
 # %% values a pattern states for a field
 
 
+class PositionedElements(list):
+    """
+    The elements of a collection without order, such as a set, each at a position of its
+    own, for a backend that draws them by position; the collection built from them has
+    the type of its field.
+    """
+
+    @property
+    def collection_type(self) -> type:
+        """
+        The type of the collection built from the elements.
+        """
+        return set
+
+
+class PositionedFrozenElements(PositionedElements):
+    """
+    The :class:`PositionedElements` of a field that holds a frozen set.
+    """
+
+    @property
+    def collection_type(self) -> type:
+        """
+        Unlike :attr:`PositionedElements.collection_type`, a frozen set.
+        """
+        return frozenset
+
+
 @dataclass(kw_only=True)
 class ResolvedStatedValue:
     """
@@ -81,8 +109,11 @@ class StatedValue(ABC):
             :attr:`~krrood.class_diagrams.collection_kind.CollectionKind.ELEMENT_SEQUENCE`
             with a pattern, a variable or ``...`` among its elements, a
             :class:`CollectionPattern` if it is a set and a :class:`SequencePattern`
-            otherwise; a :class:`SingleStatedValue` for any other value.
+            otherwise; a :class:`SequencePattern` for any :class:`PositionedElements`,
+            and a :class:`SingleStatedValue` for any other value.
         """
+        if isinstance(value, PositionedElements):
+            return SequencePattern(elements=value)
         if not isinstance(value, CollectionKind.ELEMENT_SEQUENCE.value) or not any(
             ElementwisePattern.is_matched_alone(element=element) for element in value
         ):
@@ -207,9 +238,15 @@ class ElementwisePattern(StatedValue, ABC):
     ) -> Any:
         """
         The collection is rebuilt, of the type the pattern states, from the value of
-        every attribute match.
+        every attribute match; :class:`PositionedElements` are rebuilt as their
+        :attr:`~PositionedElements.collection_type`.
         """
-        return type(self.elements)(
+        collection_type = (
+            self.elements.collection_type
+            if isinstance(self.elements, PositionedElements)
+            else type(self.elements)
+        )
+        return collection_type(
             attribute_match.construct_value_from_bindings(bindings=bindings)
             for attribute_match in attribute_matches
         )
@@ -272,8 +309,10 @@ class SequencePattern(ElementwisePattern):
         collection_class = (
             None if parameter is None else get_origin(parameter.resolved_type)
         )
-        if isclass(collection_class) and issubclass(
-            collection_class, collections.abc.Set
+        if (
+            not isinstance(self.elements, PositionedElements)
+            and isclass(collection_class)
+            and issubclass(collection_class, collections.abc.Set)
         ):
             raise SequencePatternForUnorderedCollection(
                 match=match, field_name=field_name
