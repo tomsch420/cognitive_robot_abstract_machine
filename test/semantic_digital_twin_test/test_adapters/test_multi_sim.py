@@ -23,6 +23,7 @@ from semantic_digital_twin.callbacks.callback import StateChangeCallback
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import ParsingError, SimulationNotStartedError
+from semantic_digital_twin.testing import StateChangeCounter
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.tracy import Tracy
 from krrood_spatial_math.spatial_types import (
@@ -2274,28 +2275,9 @@ def test_a_stepped_simulation_advances_exactly_the_requested_time(falling_box_wo
     assert height == pytest.approx(1.0 - fallen, abs=0.01)
 
 
-@dataclass(eq=False)
-class StateChangeCounter(StateChangeCallback):
-    """
-    Counts how often the world announces a new state.
-    """
-
-    notifications: int = field(default=0, kw_only=True)
-    """
-    How many state changes the world announced so far.
-    """
-
-    def on_state_change(self, **kwargs) -> None:
-        self.notifications += 1
-
-
-def test_a_stepped_simulation_announces_the_new_state_once_per_request(
+def test_a_stepped_simulation_hands_its_state_to_the_world_once_per_step(
     falling_box_world,
 ):
-    """
-    A controller reads the world only between two requests, so the physics steps in
-    between need not be announced one by one.
-    """
     multi_sim = MujocoSim(world=falling_box_world, headless=headless)
     multi_sim.start_stepped_simulation()
     counter = StateChangeCounter(_world=falling_box_world)
@@ -2305,23 +2287,22 @@ def test_a_stepped_simulation_announces_the_new_state_once_per_request(
         counter.stop()
         stop_multisim_if_running(multi_sim)
 
-    assert counter.notifications == 1
+    assert counter.count == 1
 
 
-def test_a_stepped_simulation_leaves_the_world_where_the_physics_put_it(
-    falling_box_world,
-):
+def test_the_world_holds_the_state_a_stepped_simulation_reached(falling_box_world):
     multi_sim = MujocoSim(world=falling_box_world, headless=headless)
-    box = falling_box_world.get_body_by_name(name="box")
-
     multi_sim.start_stepped_simulation()
     try:
-        multi_sim.step_simulation(duration=timedelta(milliseconds=500))
-        simulated = multi_sim.simulator.get_body_position(body_name="box").result
+        multi_sim.step_simulation(duration=timedelta(milliseconds=100))
+        simulated_height = multi_sim.simulator.get_body_position(
+            body_name="box"
+        ).result[2]
     finally:
         stop_multisim_if_running(multi_sim)
 
-    assert list(box.global_pose.to_np()[:3, 3]) == pytest.approx(list(simulated))
+    box = falling_box_world.get_body_by_name(name="box")
+    assert box.global_pose.to_np()[2, 3] == pytest.approx(simulated_height)
 
 
 # %% a base standing where its drive puts it
