@@ -142,6 +142,9 @@ from krrood.probabilistic_models.learning.parameters.tractable_regularization.da
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy_regularization import (
     EntropyRegularization,
 )
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.sharpness_regularization import (
+    SharpnessRegularization,
+)
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
     ConvergenceHistory,
@@ -198,6 +201,7 @@ class LearningMethod(StrEnum):
     MIXED_SUM_PRODUCT_NETWORK = "MSPN"
     PRUNING_AND_GROWING = "pruning and growing"
     REGULARIZED_HIDDEN_CHOW_LIU_TREE = "regularized hidden Chow-Liu tree"
+    SHARPNESS_AWARE_HIDDEN_CHOW_LIU_TREE = "sharpness-aware hidden Chow-Liu tree"
     RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT = (
         "RAT-SPN, gradient descent with probabilistic dropout"
     )
@@ -427,6 +431,12 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
     The regularization of the weights by the entropy of the circuit, none if ``None``.
     """
 
+    sharpness_regularization: SharpnessRegularization | None = None
+    """
+    The regularization of the weights by the sharpness of the log-likelihood, none if
+    ``None``.
+    """
+
     @classmethod
     def mini_batch(cls) -> Self:
         """
@@ -448,6 +458,7 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
                 regularization=self.regularization,
                 data_softening=self.data_softening,
                 entropy_regularization=self.entropy_regularization,
+                sharpness_regularization=self.sharpness_regularization,
                 records_cuda_graphs=True,
             )
         return JaxExpectationMaximization(
@@ -459,6 +470,7 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
             regularization=self.regularization,
             data_softening=self.data_softening,
             entropy_regularization=self.entropy_regularization,
+            sharpness_regularization=self.sharpness_regularization,
         )
 
 
@@ -1133,6 +1145,42 @@ class RegularizedHiddenChowLiuTree(HiddenChowLiuTreeByExpectationMaximization):
         method.
         """
         return LearningMethod.REGULARIZED_HIDDEN_CHOW_LIU_TREE
+
+
+@dataclass(kw_only=True)
+class SharpnessAwareHiddenChowLiuTree(HiddenChowLiuTreeByExpectationMaximization):
+    """
+    The hidden Chow-Liu tree of :class:`HiddenChowLiuTreeByExpectationMaximization`,
+    every phase trained with the sharpness-aware maximization step of
+    :cite:`suresh2025sharpness`.
+    """
+
+    sharpness_regularization: SharpnessRegularization = field(
+        default_factory=lambda: SharpnessRegularization(strength=0.1)
+    )
+    """
+    The sharpness regularization of every phase, by default the middle of the paper's
+    search grid.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Regularize the sharpness in every phase.
+        """
+        self.phases = [
+            dataclasses.replace(
+                phase, sharpness_regularization=self.sharpness_regularization
+            )
+            for phase in self.phases
+        ]
+
+    @property
+    def name(self) -> LearningMethod:
+        """
+        :attr:`HiddenChowLiuTreeByExpectationMaximization.name` of the sharpness-aware
+        method.
+        """
+        return LearningMethod.SHARPNESS_AWARE_HIDDEN_CHOW_LIU_TREE
 
 
 @dataclass(kw_only=True)
@@ -2205,6 +2253,7 @@ class BenchmarkMethods:
             MixedSumProductNetworkByValidation(),
             PruningAndGrowingFromHiddenChowLiuTree(),
             RegularizedHiddenChowLiuTree(),
+            SharpnessAwareHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
             StrudelByValidation(),
             LearnProbabilisticSententialDecisionDiagramByValidation(),
