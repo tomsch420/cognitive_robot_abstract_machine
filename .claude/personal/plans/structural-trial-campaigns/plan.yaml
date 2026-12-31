@@ -148,19 +148,6 @@ items:
     chains the parts'' fields, not their classes. Success: unseen and longer sequences keep a
     probability and condition the owner.'
 
-- id: eql-conditions-on-missing-parts
-  title: Leave conditions on missing parts undecided in and_ and or_
-  branch: eql-conditions-on-missing-parts
-  repository: cram2/cognitive_robot_abstract_machine
-  pull_request_number: 1309
-  track: relational-structure
-  session: local session 5060a673-771e-4a1d-b68a-cff1df1f833a
-  depends_on: []
-  status: in progress
-  difficulty: routine
-  kind: bug
-  notes: 'Part 1 of the split of cram2#1308. core_logical_operators.py and test_conditions_on_missing_parts.py. Also fixes the race of SimulatedPlanExecutor with ThreadedNode that failed its CI, at the request of the user.'
-
 - id: faster-discrete-distributions
   title: Truncate discrete distributions without building events
   branch: null
@@ -187,8 +174,7 @@ items:
   title: Check drawn instances against the query and redraw rejected ones
   branch: null
   track: relational-structure
-  depends_on:
-  - eql-conditions-on-missing-parts
+  depends_on: []
   status: not started
   difficulty: intricate
   kind: feature
@@ -212,4 +198,4 @@ items:
     backend, documentation. Draft on the fork until its parts below are merged. Align the outcomes of
     structure_conditions.py with cram2#1309 (a true alternative or a false conjunct decides
     also where the other operand is on a missing part).'
-landed_item_count: 5
+landed_item_count: 6
