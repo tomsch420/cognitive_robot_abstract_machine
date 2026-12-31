@@ -37,6 +37,9 @@ from krrood.probabilistic_models.learning.parameters.tractable_regularization.da
 from krrood.probabilistic_models.learning.parameters.tractable_regularization.entropy_regularization import (
     EntropyRegularization,
 )
+from krrood.probabilistic_models.learning.parameters.tractable_regularization.sharpness_regularization import (
+    SharpnessRegularization,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
     SampleArray,
@@ -285,6 +288,12 @@ class TensorizedExpectationMaximization(CircuitParameterLearning[LayerType], ABC
     It needs a root that is a sum layer with one node.
     """
 
+    sharpness_regularization: SharpnessRegularization | None = None
+    """
+    The regularization of the maximized weights by the sharpness of the log-likelihood,
+    applied after :attr:`entropy_regularization`, none if ``None``.
+    """
+
     layer_maximization_types: list[type[LayerMaximization]] = field(init=False)
     """
     The rule of every learned layer, in the order of :meth:`learned_layers`.
@@ -518,7 +527,8 @@ class TensorizedExpectationMaximization(CircuitParameterLearning[LayerType], ABC
         :param statistics_average: The running average before the update, ``None``
             without :attr:`statistics_momentum`.
         :return: The updated parameter arrays, the weights regularized if
-            :attr:`entropy_regularization` is set, and the running average, stated
+            :attr:`entropy_regularization` or :attr:`sharpness_regularization` is set,
+            and the running average, stated
             with the updated parameters.
         """
         if self.statistics_momentum is None:
@@ -578,7 +588,7 @@ class TensorizedExpectationMaximization(CircuitParameterLearning[LayerType], ABC
         :param statistics: The sufficient statistics of every learned layer to maximize.
         :param rows: The number of rows the statistics were counted on, a scalar array.
         :return: The updated parameter arrays, the weights regularized if
-            :attr:`entropy_regularization` is set.
+            :attr:`entropy_regularization` or :attr:`sharpness_regularization` is set.
         """
         root = self.layer.copy_with_circuit_parameters(parameters=parameters)
         step_size = self.step_size
@@ -590,6 +600,10 @@ class TensorizedExpectationMaximization(CircuitParameterLearning[LayerType], ABC
         if self.entropy_regularization is not None:
             statistics = self.entropy_regularization.regularized_statistics(
                 root=root, layers=self.learned_layers(root=root), statistics=statistics
+            )
+        if self.sharpness_regularization is not None:
+            statistics = self.sharpness_regularization.regularized_statistics(
+                statistics=statistics
             )
         return [
             parameter

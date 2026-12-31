@@ -1,7 +1,7 @@
 """
-Runs the circuit learning benchmark: every method on every dataset in every setting it
-supports, and the queries of every circuit learned in a method's first setting, each run
-in a process of its own on a share of the GPU or the processor cores.
+Runs the circuit learning benchmark: the evaluation protocol of every method on every
+dataset, the queries of the chosen circuits and the trainings in every other setting,
+each run in a process of its own on a share of the GPU or the processor cores.
 
 A restarted benchmark resumes after the runs its database records.
 """
@@ -36,22 +36,34 @@ from experiments.circuit_learning.database import (
     TrainedCircuitFiles,
 )
 from experiments.circuit_learning.datasets import DatasetName, PreparedDatasets
-from experiments.circuit_learning.exceptions import NoShareForRunError
+from experiments.circuit_learning.exceptions import (
+    NoShareForRunError,
+    SearchExtendedError,
+)
 from experiments.circuit_learning.measurements import (
     QueryMeasurement,
     TrainingMeasurement,
 )
 from experiments.circuit_learning.methods import (
+    BenchmarkMethod,
     BenchmarkMethods,
     LearningMethod,
     TrainingContext,
+)
+from experiments.circuit_learning.protocol import (
+    ConfigurationChoice,
+    EvaluationProtocol,
+    RunInputs,
 )
 from experiments.circuit_learning.records import (
     BenchmarkRun,
     RunKind,
     RunRecord,
 )
-from experiments.circuit_learning.rows import BenchmarkConfiguration
+from experiments.circuit_learning.rows import (
+    BenchmarkConfiguration,
+    TrainingResult,
+)
 from experiments.experiment_definitions import RunStatus
 from experiments.circuit_learning.settings import (
     ComputationSetting,
@@ -168,15 +180,15 @@ class RunExecution:
 
     def execute(self) -> None:
         """
-        Measure and store the rows; a training run also writes the circuit it learned to
-        its file.
+        Measure and store the rows; a run of the search also writes the circuit it
+        learned to its file, for the queries of the chosen configuration.
         """
         jax.config.update("jax_enable_x64", True)
         dataset = PreparedDatasets(cache_directory=self.cache_directory).load(
             name=self.run.dataset
         )
-        method = BenchmarkMethods().find(name=self.run.method)
         if self.run.kind is RunKind.QUERIES:
+            chosen = self.configuration_choice().chosen_result(run=self.run)
             self.database.store(
                 records=QueryMeasurement(
                     dataset=dataset,
@@ -184,26 +196,44 @@ class RunExecution:
                         learning_method=self.run.method,
                         dataset=self.run.dataset,
                         setting=self.run.setting,
-                        seed_sequence=method.seed_sequence,
+                        seed_sequence=chosen.configuration.seed_sequence,
                     ),
                     setting=self.run.setting,
-                    circuit=self.circuits.read(training_run=self.run.training_run()),
+                    circuit=self.circuits.read(training_run=chosen.run),
                 ).run()
             )
             return
+        configuration = self.run.configuration
+        if configuration is None:
+            configuration = (
+                self.configuration_choice()
+                .chosen_result(run=self.run)
+                .run.configuration
+            )
+        inputs = RunInputs(run=self.run, configuration=configuration)
         measured = TrainingMeasurement(
-            dataset=dataset,
-            method=method,
-            setting=self.run.setting,
+            measured_run=self.run,
+            dataset=inputs.visible_dataset(dataset=dataset),
+            method=inputs.configured_method(),
             context=TrainingContext(
                 convergence=Convergence(maximum_duration=self.limits.training_duration),
                 memory_budget_bytes=self.limits.memory_budget_bytes,
             ),
         ).run()
-        self.circuits.write(
-            training_run=self.run, circuit=measured.circuit.to_namespace(namespace=np)
-        )
+        if self.run.kind is RunKind.SEARCH:
+            self.circuits.write(
+                training_run=self.run,
+                circuit=measured.circuit.to_namespace(namespace=np),
+            )
         self.database.store(records=[measured.result])
+
+    def configuration_choice(self) -> ConfigurationChoice:
+        """
+        :return: The choice of configurations by the trainings stored so far.
+        """
+        return ConfigurationChoice(
+            results=self.database.stored(record_type=TrainingResult)
+        )
 
 
 # %% scheduling
@@ -294,6 +324,11 @@ class BenchmarkRunner:
     How much of the end of a failed run's output its record keeps.
     """
 
+    protocol: EvaluationProtocol = field(default_factory=EvaluationProtocol)
+    """
+    The configurations, seeds and missing values every method is evaluated with.
+    """
+
     first_settings_only: bool = False
     """
     Whether only the trainings in each method's first setting and their queries run.
@@ -311,57 +346,74 @@ class BenchmarkRunner:
         """
         return BenchmarkDatabase(path=self.output / OutputFile.DATABASE)
 
+    @functools.cached_property
+    def methods_by_name(self) -> dict[LearningMethod, BenchmarkMethod]:
+        """
+        :return: Every method of the benchmark in its default configuration.
+        """
+        return {method.name: method for method in BenchmarkMethods().methods}
+
+    def settings_on_shares(
+        self, *, settings: list[ComputationSetting]
+    ) -> list[ComputationSetting]:
+        """
+        :param settings: Settings.
+        :return: Those the shares of the machine can compute in.
+        """
+        return [
+            setting
+            for setting in settings
+            if self.division.shares_device(device=setting.device)
+        ]
+
+    def query_settings(self) -> list[ComputationSetting]:
+        """
+        :return: The settings the queries run in, the host setting first.
+        """
+        settings = self.settings_on_shares(
+            settings=[
+                *ComputationSetting.grid(
+                    array_libraries=(ArrayLibrary.NUMPY,),
+                    devices=(Device.CENTRAL_PROCESSOR,),
+                ),
+                *ComputationSetting.grid(
+                    array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
+                ),
+            ]
+        )
+        return sorted(
+            settings, key=lambda setting: setting != ComputationSetting.host()
+        )
+
     def runs(self) -> list[BenchmarkRun]:
         """
         :return: Every run in a setting the shares of the machine can compute in, in the
-            order it is started: the training in each method's first such setting, the
-            queries of those circuits, then every other setting.
+            order it is started: the search, the other seeds, the queries, the missing
+            values, then every setting after each method's first.
         """
-        methods = BenchmarkMethods()
         datasets = PreparedDatasets(cache_directory=self.cache_directory)
-        first, queries, rest = [], [], []
-        query_settings = [
-            *ComputationSetting.grid(
-                array_libraries=(ArrayLibrary.NUMPY,),
-                devices=(Device.CENTRAL_PROCESSOR,),
-            ),
-            *ComputationSetting.grid(
-                array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
-            ),
-        ]
-        query_settings = [
-            setting
-            for setting in query_settings
-            if self.division.shares_device(device=setting.device)
-        ]
-        query_settings.sort(key=lambda setting: setting != ComputationSetting.host())
+        search, repeated, queries, missing, rest = [], [], [], [], []
         for name in self.datasets:
             dataset = datasets.load(name=name)
             for method_name in self.methods:
-                method = methods.find(name=method_name)
-                settings = [
-                    setting
-                    for setting in method.settings()
-                    if self.division.shares_device(device=setting.device)
-                ]
+                method = self.methods_by_name[method_name]
+                settings = self.settings_on_shares(settings=method.settings())
                 if not settings or not method.supports(dataset=dataset):
                     continue
-                first.append(
-                    BenchmarkRun(
-                        kind=RunKind.TRAINING,
-                        dataset=name,
-                        method=method_name,
-                        setting=settings[0],
-                    )
-                )
+                cell = dict(dataset=name, method=method_name, setting=settings[0])
+                search.extend(self.search_runs(dataset=name, method=method_name))
+                repeated.extend(self.protocol.repeated_runs(**cell))
+                if method.learns_from_missing_values:
+                    missing.extend(self.protocol.missing_value_runs(**cell))
                 queries.extend(
                     BenchmarkRun(
                         kind=RunKind.QUERIES,
                         dataset=name,
                         method=method_name,
                         setting=setting,
+                        seed=self.protocol.seeds[0],
                     )
-                    for setting in query_settings
+                    for setting in self.query_settings()
                 )
                 rest.extend(
                     BenchmarkRun(
@@ -369,25 +421,45 @@ class BenchmarkRunner:
                         dataset=name,
                         method=method_name,
                         setting=setting,
+                        seed=self.protocol.seeds[0],
                     )
                     for setting in settings[1:]
                 )
         if self.first_settings_only:
-            return first + queries
-        return first + queries + rest
+            return search + repeated + queries + missing
+        return search + repeated + queries + missing + rest
+
+    def search_runs(
+        self, *, dataset: DatasetName, method: LearningMethod
+    ) -> list[BenchmarkRun]:
+        """
+        :param dataset: A dataset.
+        :param method: A method with a setting the shares of the machine can compute in.
+        :return: The search over the configurations of the method on the dataset, in its
+            first such setting.
+        """
+        described = self.methods_by_name[method]
+        return self.protocol.search_runs(
+            dataset=dataset,
+            method=described,
+            setting=self.settings_on_shares(settings=described.settings())[0],
+        )
 
     def readiness(self, *, run: BenchmarkRun) -> RunStatus | None:
         """
         :param run: A run that has not started.
         :return: ``None`` if it can start, :attr:`RunStatus.SKIPPED` if it never can,
-            :attr:`RunStatus.FINISHED` if it has to wait.
+            :attr:`RunStatus.FINISHED` if it has to wait for the search to end.
         """
-        if run.kind is RunKind.TRAINING:
+        if run.kind is RunKind.SEARCH:
             return None
-        trained = self.finished.get(run.training_run().key)
-        if trained is None:
+        searched = [
+            self.finished.get(search_run.key)
+            for search_run in self.search_runs(dataset=run.dataset, method=run.method)
+        ]
+        if None in searched:
             return RunStatus.FINISHED
-        if trained is RunStatus.FINISHED:
+        if RunStatus.FINISHED in searched:
             return None
         return RunStatus.SKIPPED
 
@@ -492,9 +564,9 @@ class BenchmarkRunner:
             share=share,
             start=time.perf_counter(),
             timeout=(
-                limits.training_timeout
-                if run.kind is RunKind.TRAINING
-                else limits.query_duration
+                limits.query_duration
+                if run.kind is RunKind.QUERIES
+                else limits.training_timeout
             ),
         )
 
@@ -531,6 +603,8 @@ class BenchmarkRunner:
             earlier start are left out.
         :raises NoShareForRunError: If a run is in a setting no share of the machine can
             compute in.
+        :raises SearchExtendedError: If a finished run used a configuration chosen by a
+            smaller search.
         """
         impossible = [
             run
@@ -542,6 +616,14 @@ class BenchmarkRunner:
         self.finished.update(
             {record.run.key: record.status for record in self.database.run_records()}
         )
+        extended = [
+            run
+            for run in runs
+            if run.key in self.finished
+            and self.readiness(run=run) is RunStatus.FINISHED
+        ]
+        if extended:
+            raise SearchExtendedError(runs=extended)
         pending = [run for run in runs if run.key not in self.finished]
         free = self.division.shares(machine=self.machine())
         running: list[RunInProgress] = []
@@ -619,6 +701,21 @@ def main() -> None:
         type=int,
         default=default_division.processor_core_shares,
     )
+    default_protocol = EvaluationProtocol()
+    parser.add_argument(
+        "--configurations-per-method",
+        type=int,
+        default=default_protocol.configurations_per_method,
+    )
+    parser.add_argument(
+        "--seeds", nargs="+", type=int, default=list(default_protocol.seeds)
+    )
+    parser.add_argument(
+        "--missing-fractions",
+        nargs="*",
+        type=float,
+        default=list(default_protocol.missing_fractions),
+    )
     parser.add_argument("--first-settings-only", action="store_true")
     parser.add_argument("--run")
     parser.add_argument(
@@ -649,6 +746,11 @@ def main() -> None:
         division=MachineDivision(
             graphics_processor_shares=arguments.graphics_processor_shares,
             processor_core_shares=arguments.processor_core_shares,
+        ),
+        protocol=EvaluationProtocol(
+            configurations_per_method=arguments.configurations_per_method,
+            seeds=tuple(arguments.seeds),
+            missing_fractions=tuple(arguments.missing_fractions),
         ),
         first_settings_only=arguments.first_settings_only,
     ).run()

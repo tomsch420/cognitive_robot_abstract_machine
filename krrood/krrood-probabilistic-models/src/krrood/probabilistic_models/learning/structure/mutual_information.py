@@ -78,28 +78,32 @@ class BinnedMutualInformation(MutualInformationEstimator):
         :param variables: The variables, one per column.
         :param data: The rows, encoded as the circuits read them.
         :return: The level of every value, counted from zero per variable; every state
-            of a symbolic variable is a level of its own.
+            of a symbolic variable is a level of its own, and so is a missing value.
         """
         result = np.zeros(data.shape, dtype=np.int64)
-        continuous_columns = [
-            index
-            for index, variable in enumerate(variables)
-            if isinstance(variable, Continuous)
-        ]
-        if continuous_columns:
-            frame = pd.DataFrame(
-                {variables[index].name: data[:, index] for index in continuous_columns}
-            )
-            result[:, continuous_columns] = (
-                Discretizer(bin_count=self.number_of_bins)
-                .fit_transform(frame)
-                .to_numpy(dtype=np.int64)
-            )
         for index, variable in enumerate(variables):
-            if isinstance(variable, Continuous):
-                continue
-            result[:, index] = self.symbolic_levels(values=data[:, index])
+            levels_of_values = (
+                self.continuous_levels
+                if isinstance(variable, Continuous)
+                else self.symbolic_levels
+            )
+            result[:, index] = levels_of_values(values=data[:, index])
         return result
+
+    def continuous_levels(
+        self, *, values: npt.NDArray[np.float64]
+    ) -> npt.NDArray[np.int64]:
+        """
+        :param values: The values of a continuous variable, not a number where missing.
+        :return: The level of every value as the :class:`Discretizer` bins the others,
+            after the level zero of the missing ones if there are any.
+        """
+        is_observed = ~np.isnan(values)
+        levels = np.zeros(len(values), dtype=np.int64)
+        levels[is_observed] = Discretizer(bin_count=self.number_of_bins).fit_transform(
+            pd.DataFrame({"values": values[is_observed]})
+        ).to_numpy(dtype=np.int64)[:, 0] + int(not is_observed.all())
+        return levels
 
     @staticmethod
     def symbolic_levels(*, values: npt.NDArray[np.float64]) -> npt.NDArray[np.int64]:

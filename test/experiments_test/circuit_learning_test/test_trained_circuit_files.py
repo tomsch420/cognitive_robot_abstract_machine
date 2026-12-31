@@ -16,7 +16,6 @@ from experiments.circuit_learning.database import TrainedCircuitFiles
 from experiments.circuit_learning.datasets import BenchmarkDataset, DatasetName
 from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
 from experiments.circuit_learning.records import BenchmarkRun, RunKind
-from experiments.circuit_learning.settings import ComputationSetting
 from krrood.probabilistic_models.learning.structure.cutset_network.cutset_network import (
     CutsetNetworkLearning,
 )
@@ -115,24 +114,18 @@ def test_every_training_run_has_a_file_named_after_it(
     assert files.path(training_run=training_run).exists()
 
 
-def test_a_query_run_reads_the_circuit_of_its_training_run(
+def test_a_circuit_is_read_back_with_its_likelihoods(
     tmp_path: Path, training_run, circuit, dataset
 ):
     """
-    A run that measures queries in another setting finds the circuit its training run
-    wrote.
+    The circuit read from the file of a run gives rows the likelihoods of the written
+    one.
     """
     files = TrainedCircuitFiles(directory=tmp_path)
     files.write(training_run=training_run, circuit=circuit)
-    query_run = BenchmarkRun(
-        kind=RunKind.QUERIES,
-        dataset=training_run.dataset,
-        method=training_run.method,
-        setting=ComputationSetting.host(),
-    )
     rows = dataset.encoded(frame=dataset.test)
 
-    read = files.read(training_run=query_run.training_run())
+    read = files.read(training_run=training_run)
 
     np.testing.assert_allclose(
         read.log_likelihood(events=rows), circuit.log_likelihood(events=rows)

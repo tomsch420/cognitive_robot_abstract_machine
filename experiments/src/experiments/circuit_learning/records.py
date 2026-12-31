@@ -11,7 +11,7 @@ from datetime import timedelta
 from enum import StrEnum
 
 from experiments.circuit_learning.datasets import DatasetName
-from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
+from experiments.circuit_learning.methods import LearningMethod
 from experiments.circuit_learning.settings import ComputationSetting
 from experiments.experiment_definitions import RunStatus
 
@@ -23,8 +23,20 @@ class RunKind(StrEnum):
     What a run measures.
     """
 
+    SEARCH = "search"
+    """
+    The training of one configuration of a method, to choose among them.
+    """
+
     TRAINING = "training"
+    """
+    A training of the chosen configuration.
+    """
+
     QUERIES = "queries"
+    """
+    The queries of the circuit the search learned with the chosen configuration.
+    """
 
 
 # %% runs
@@ -56,25 +68,32 @@ class BenchmarkRun:
     The setting the run computes in.
     """
 
+    seed: int = 69
+    """
+    The entropy of the seed sequence of the method.
+    """
+
+    configuration: int | None = None
+    """
+    The position of the configuration among those of the method, ``None`` for the
+    chosen one.
+    """
+
+    missing_fraction: float = 0.0
+    """
+    The fraction of the training values that are missing.
+    """
+
     @property
     def key(self) -> str:
         """
         :return: A name of the run unique within a benchmark, usable as a file name.
         """
+        configuration = "chosen" if self.configuration is None else self.configuration
         return (
             f"{self.kind}.{self.dataset}.{self.method.name.lower()}.{self.setting.key}"
-        )
-
-    def training_run(self) -> BenchmarkRun:
-        """
-        :return: The training run whose circuit a query run measures: the training of
-            the same method on the same dataset in the method's first setting.
-        """
-        return BenchmarkRun(
-            kind=RunKind.TRAINING,
-            dataset=self.dataset,
-            method=self.method,
-            setting=BenchmarkMethods().find(name=self.method).settings()[0],
+            f".seed_{self.seed}.configuration_{configuration}"
+            f".missing_{self.missing_fraction}"
         )
 
 

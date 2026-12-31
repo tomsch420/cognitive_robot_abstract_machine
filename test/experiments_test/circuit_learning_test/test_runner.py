@@ -5,6 +5,7 @@ Tests of how the benchmark runner assigns runs to the shares of the machine.
 from __future__ import annotations
 
 # %% imports
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -17,11 +18,15 @@ from experiments.circuit_learning.datasets import (
     DatasetSplit,
     PreparedDatasets,
 )
-from experiments.circuit_learning.exceptions import NoShareForRunError
-from experiments.circuit_learning.methods import LearningMethod
-from experiments.circuit_learning.records import BenchmarkRun, RunKind
+from experiments.circuit_learning.exceptions import (
+    NoShareForRunError,
+    SearchExtendedError,
+)
+from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
+from experiments.circuit_learning.records import BenchmarkRun, RunKind, RunRecord
 from experiments.circuit_learning.runner import BenchmarkRunner
 from experiments.circuit_learning.settings import ComputationSetting
+from experiments.experiment_definitions import RunStatus
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
     CompilerOption,
     CompilerVariable,
@@ -63,12 +68,21 @@ def test_runs_without_graphics_processor_stay_on_processor_cores(
     prepared_cache: Path,
 ):
     """
-    Without a share of the GPU, every method trains in a setting on the processor cores.
+    Without a share of the GPU, every method that supports the dataset trains in a
+    setting on the processor cores.
     """
-    runs = runner_without_graphics_processor(cache=prepared_cache).runs()
-    assert {run.method for run in runs if run.kind is RunKind.TRAINING} == set(
-        LearningMethod
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    dataset = PreparedDatasets(cache_directory=prepared_cache).load(
+        name=DatasetName.NLTCS
     )
+
+    runs = runner.runs()
+
+    assert {run.method for run in runs if run.kind is RunKind.TRAINING} == {
+        method.name
+        for method in BenchmarkMethods().methods
+        if method.supports(dataset=dataset)
+    }
     assert not any(run.setting.uses_graphics_processor for run in runs)
 
 
@@ -84,6 +98,55 @@ def test_run_without_a_share_fails(prepared_cache: Path):
     )
     with pytest.raises(NoShareForRunError):
         runner_without_graphics_processor(cache=prepared_cache).run_pending(runs=[run])
+
+
+# %% the search comes first
+
+
+def test_runs_of_the_chosen_configuration_wait_for_the_whole_search(
+    prepared_cache: Path,
+):
+    """
+    A training of the chosen configuration waits until every configuration ended, then
+    starts if one of them finished, and is skipped if none did.
+    """
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    method = LearningMethod.JOINT_PROBABILITY_TREE
+    runs = [run for run in runner.runs() if run.method is method]
+    [first, *others] = [run for run in runs if run.kind is RunKind.SEARCH]
+    waiting = next(run for run in runs if run.kind is RunKind.TRAINING)
+
+    assert runner.readiness(run=first) is None
+    runner.finished[first.key] = RunStatus.FAILED
+    assert runner.readiness(run=waiting) is RunStatus.FINISHED
+    runner.finished.update({run.key: RunStatus.TIMED_OUT for run in others})
+    assert runner.readiness(run=waiting) is RunStatus.SKIPPED
+    runner.finished[others[0].key] = RunStatus.FINISHED
+    assert runner.readiness(run=waiting) is None
+
+
+def test_a_benchmark_is_not_resumed_with_a_larger_search(prepared_cache: Path):
+    """
+    Once a run of the chosen configuration finished, a search over more configurations
+    than it was chosen from is refused.
+    """
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    runs = [
+        run
+        for run in runner.runs()
+        if run.method is LearningMethod.JOINT_PROBABILITY_TREE
+    ]
+    first_search = next(run for run in runs if run.kind is RunKind.SEARCH)
+    chosen = next(run for run in runs if run.kind is RunKind.TRAINING)
+    runner.database.store(
+        records=[
+            RunRecord(run=run, status=RunStatus.FINISHED, duration=timedelta())
+            for run in (first_search, chosen)
+        ]
+    )
+
+    with pytest.raises(SearchExtendedError):
+        runner.run_pending(runs=runs)
 
 
 # %% compiler options of a run
