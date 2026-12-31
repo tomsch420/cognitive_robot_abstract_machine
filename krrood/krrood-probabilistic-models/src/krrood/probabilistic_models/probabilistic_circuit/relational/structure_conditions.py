@@ -424,19 +424,17 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     def outcomes_of_operands(self, *, expression: AND | OR) -> ConditionOutcomes:
         """
         :param expression: A conjunction or disjunction.
-        :return: Its outcomes: that of the left operand where it decides the condition
-            or is neither true nor false, that of the right operand elsewhere.
+        :return: Its outcomes: one false operand makes a conjunction false and one true
+            operand a disjunction true, also where the other operand is neither.
         """
         left = self.outcomes(expression=expression.left)
         right = self.outcomes(expression=expression.right)
         if isinstance(expression, AND):
             return ConditionOutcomes(
-                holds=left.holds & right.holds,
-                fails=left.fails | (left.holds & right.fails),
+                holds=left.holds & right.holds, fails=left.fails | right.fails
             )
         return ConditionOutcomes(
-            holds=left.holds | (left.fails & right.holds),
-            fails=left.fails & right.fails,
+            holds=left.holds | right.holds, fails=left.fails & right.fails
         )
 
     def complement(self, *, event: Event) -> Event:
