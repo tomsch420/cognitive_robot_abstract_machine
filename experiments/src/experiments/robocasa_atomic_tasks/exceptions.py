@@ -1,3 +1,7 @@
+"""
+What goes wrong when a robot performs RoboCasa's atomic tasks.
+"""
+
 from __future__ import annotations
 
 from abc import ABC
@@ -436,6 +440,61 @@ class NothingTouched(PlanFailure):
             "Start lower or above the bodies to touch, or let the tool frame go further "
             "down."
         )
+
+
+# %% turning a knob
+
+
+@dataclass(kw_only=True)
+class NoClearStandAtTheKnob(DataclassException):
+    """
+    Raised when the robot does not keep clear of the kitchen where it is to stand to
+    turn a knob.
+    """
+
+    joint_name: str
+    """
+    The name of the joint the knob turns about.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The robot has no clear place to stand at the knob of {self.joint_name}."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Stand at another distance from the knob or further to one side of it."
+
+
+@dataclass(kw_only=True)
+class KnobNotTurned(DataclassException):
+    """
+    Raised when a knob is not at its goal after the hand took it as often as it may.
+    """
+
+    joint_name: str
+    """
+    The name of the joint the knob turns about.
+    """
+
+    distance_left: float
+    """
+    How far the knob still is from its goal, in radians.
+    """
+
+    number_of_holds: int
+    """
+    How often the hand took the knob.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.joint_name} is still {self.distance_left:.2f} rad from its goal "
+            f"after the hand took the knob {self.number_of_holds} times."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Take the knob deeper, at another tilt or from another place to stand."
 
 
 # %% where the robot starts

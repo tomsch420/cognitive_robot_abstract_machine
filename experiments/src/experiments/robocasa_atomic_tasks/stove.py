@@ -8,9 +8,13 @@ range has them on a panel at the back, beyond the reach of a PR2 standing clear 
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
+from experiments.robocasa_atomic_tasks.knob_turning import (
+    KnobParameters,
+    KnobTurner,
+)
 from experiments.robocasa_atomic_tasks.tasks import JointGoal, JointGoalTask
 from semantic_digital_twin.adapters.robocasa_dataset.mujoco_compat import (
     robocasa_version_assertions_relaxed,
@@ -65,6 +69,67 @@ class TurnOffStove(TurnOnStove):
     """
 
     knob_position: float = 0.0
+
+    straight_hold: KnobParameters = field(
+        default_factory=lambda: KnobParameters(
+            stand_distance=0.73,
+            stand_offset_to_the_left=-0.16,
+            approach_tilt=0.117,
+            hand_turned_around=True,
+            grasp_height=0.0026,
+        )
+    )
+    """
+    How the robot stands and takes a knob its fingers close on sideways.
+    """
+
+    tilted_hold: KnobParameters = field(
+        default_factory=lambda: KnobParameters(
+            stand_distance=0.73,
+            stand_offset_to_the_left=-0.19,
+            approach_tilt=0.43,
+            hand_turned_around=True,
+            grasp_height=0.006,
+        )
+    )
+    """
+    How the robot stands and takes a knob its fingers close on towards the kitchen,
+    where a deep straight hold runs into the counter.
+    """
+
+    tilted_hold_from: float = 0.7
+    """
+    The :attr:`GraspedKnob.share_closing_towards_the_kitchen` from which on the knob is
+    taken by :attr:`tilted_hold`.
+    """
+
+    def turner(self, *, episode: RoboCasaEpisode) -> KnobTurner:
+        """
+        :param episode: The episode, physically simulated.
+        :return: What turns the knob, taking it by the hold that suits how it stands.
+        """
+        [goal] = self.joint_goals(episode)
+        straight = KnobTurner(episode=episode, goal=goal, parameters=self.straight_hold)
+        share = straight.grasped_knob().share_closing_towards_the_kitchen
+        if share < self.tilted_hold_from:
+            return straight
+        return replace(straight, parameters=self.tilted_hold)
+
+    def solve(self, episode: RoboCasaEpisode) -> None:
+        """
+        Differs from :meth:`JointGoalTask.solve` in taking the knob again where the hand
+        slips off it, by :class:`~experiments.robocasa_atomic_tasks.knob_turning.
+        KnobTurner`, when the episode is simulated physically.
+        """
+        if not episode.physically_simulated:
+            super().solve(episode)
+            return
+        turner = self.turner(episode=episode)
+        knob = episode.joints.part_moved_by(turner.goal.joint_name)
+        with episode.allowances.gripper_may_touch(
+            episode.arm, episode.fixtures.bodies_around(knob.root)
+        ):
+            turner.turn()
 
 
 @dataclass

@@ -59,6 +59,16 @@ from experiments.robocasa_atomic_tasks.sink_trials import (
     TurnTheWaterColdSpace,
     TurnTheWaterHotSpace,
 )
+from experiments.robocasa_atomic_tasks.knob_turning import GraspedKnob, KnobTurner
+from experiments.robocasa_atomic_tasks.stove_knob_trials import (
+    ChangedScripts,
+    KnobParameterSpace,
+    KnobPerformer,
+    KnobSetup,
+    KnobStructureSpace,
+    KnobTrialModel,
+    KnobTrialsInADatabase,
+)
 import experiments.spatial_math_experiments.benchmark
 
 # benchmarking measures a running system instead of describing it
@@ -74,6 +84,7 @@ ignored_classes |= set(
 ignored_classes |= {
     GraspDatabase,
     CategoryGraspModels,
+    ChangedScripts,
     CloseOvenDoorPerformer,
     CloseOvenDoorSetup,
     CloseOvenDoorSpace,
@@ -88,6 +99,14 @@ ignored_classes |= {
     OpenOvenDoorSpace,
     OpenOvenDoorTrialsInADatabase,
     DriveToTheStand,
+    GraspedKnob,
+    KnobParameterSpace,
+    KnobPerformer,
+    KnobSetup,
+    KnobStructureSpace,
+    KnobTrialModel,
+    KnobTrialsInADatabase,
+    KnobTurner,
     OvenDoorScene,
     OvenDoorSetup,
     OvenRackPerformer,
