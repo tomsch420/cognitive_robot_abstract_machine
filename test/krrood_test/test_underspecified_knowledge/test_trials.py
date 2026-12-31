@@ -1130,6 +1130,23 @@ def test_drawing_from_the_successes_keeps_to_the_number_of_steps_of_the_space(
     assert {len(parameters.steps) for parameters in source.parameters_to_try()} == {2}
 
 
+def test_drawing_only_from_the_successes_never_lists_every_structure(
+    explored_throws, monkeypatch
+):
+    monkeypatch.setattr(
+        ThrowStructureSpace,
+        ThrowStructureSpace.structures.__name__,
+        lambda space: pytest.fail("Every structure was listed."),
+    )
+    source = StructureThenParameters(
+        structure_space=steep_structure_space(),
+        trial_model=ModelOfThrowsWithSteps(trials=explored_throws),
+        number_of_draws=5,
+        exploration_share=0.0,
+    )
+    assert len(source.parameters_to_try()) == source.number_of_draws
+
+
 def test_a_full_exploration_share_ignores_the_model(explored_throws):
     source = StructureThenParameters(
         structure_space=steep_structure_space(),

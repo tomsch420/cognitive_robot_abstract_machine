@@ -293,6 +293,8 @@ class StructureThenParameters(
         :return: Parameters of structures drawn uniformly from the structure space, and
             of values drawn uniformly from where it allows them.
         """
+        if number_of_draws == 0:
+            return []
         structures = self.structure_space.structures()
         return self.structure_space.drawn_parameters(
             structures=[
