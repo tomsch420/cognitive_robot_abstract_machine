@@ -68,11 +68,19 @@ from .dataset import (
     wrapped_fields,
 )
 from .dataset.throwing_trials import (
+    Catch,
+    CatchStep,
+    Clap,
     Court,
+    Grab,
+    Release,
     ReleasePoint,
     Throw,
     ThrowMeasurements,
     ThrowParameters,
+    ThrowStep,
+    ThrowWithSteps,
+    WindUp,
 )
 from .dataset.example_classes import (
     KRROODPhysicalObject,
@@ -123,6 +131,8 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(semantic_world_like_classes))
     all_classes |= set(classes_of_module(derived_summaries))
     all_classes |= set(classes_of_module(ordered_and_unordered_parts))
+    all_classes |= {ThrowStep, WindUp, Release, ThrowWithSteps}
+    all_classes |= {CatchStep, Clap, Grab, Catch}
     all_classes |= set(
         classes_of_module(university_ontology_like_classes_without_descriptors)
     )
