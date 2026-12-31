@@ -337,6 +337,7 @@ class ReplayedPlanExecutor(PlanExecutor, StatechartExecutor):
         recorded = self.recorded_states[self.shown_state_count]
         shown = StateHistoryItem(
             tick_count=recorded.tick_count,
+            time=recorded.time,
             life_cycle_state=recorded.life_cycle_state.copy_covering_every_node(),
             observation_state=recorded.observation_state.copy_covering_every_node(),
         )
