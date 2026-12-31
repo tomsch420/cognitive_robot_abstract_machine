@@ -87,8 +87,8 @@ class PutIntoAFixtureFromAboveAction(
 
     room_for_the_arm: float = 0.3
     """
-    How far below every obstacle the carry with the whole body keeps the object out, in
-    metres: the room the arm above the object needs.
+    How far below every obstacle the reach keeps the tool frame, and the carry with the
+    whole body the object, in metres: the room the arm above them needs.
     """
 
     lowering_distance: float = 0.25
@@ -137,6 +137,7 @@ class PutIntoAFixtureFromAboveAction(
                         grasp_candidate=self.grasp,
                     ).pre_grasp,
                     arm=self.arm,
+                    room_below_obstacles=self.room_for_the_arm,
                 ),
             ),
             Deferred(

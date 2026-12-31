@@ -214,6 +214,12 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
     before the reach counts as colliding, in metres.
     """
 
+    room_below_obstacles: float = 0.0
+    """
+    How far below every obstacle the path also keeps the tool frame out, in metres: the
+    room the hand and the arm above it need where they come from above.
+    """
+
     def tool_goal(self) -> Pose3Dimensional:
         """
         :return: The pose the tool frame is led to.
@@ -254,7 +260,10 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
             .to_np()
         )
         path = FreeSpacePathPlanner(
-            world=world, robot=self.robot, clearance=self.clearance
+            world=world,
+            robot=self.robot,
+            clearance=self.clearance,
+            room_below_obstacles=self.room_below_obstacles,
         ).path(world_T_start[:3, 3], world_T_goal[:3, 3])
         onto_the_goal = self.tool_center_point_goal(target=goal, arm=self.arm)
         if path is None or len(path) <= 2:
