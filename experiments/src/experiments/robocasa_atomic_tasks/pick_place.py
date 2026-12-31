@@ -10,6 +10,7 @@ places objects in, and the top of a receptacle.
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -20,13 +21,20 @@ from experiments.robocasa_atomic_tasks.counter_to_oven import (
     MoveFromTheCounterOntoTheOvenTray,
 )
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
+from experiments.robocasa_atomic_tasks.into_fixtures import (
+    PutIntoAFixtureFromAboveAction,
+)
 from experiments.robocasa_atomic_tasks.robocasa_names import (
     FixtureRegionPrefix,
     RoboCasaObjectName,
     SinkJoint,
 )
+from experiments.robocasa_atomic_tasks.sink import SinkActions
 from experiments.robocasa_atomic_tasks.sink_to_plate import MoveFromTheSinkOntoAPlate
+from experiments.robocasa_atomic_tasks.skills import StandAction
 from experiments.robocasa_atomic_tasks.tasks import PickAndPlaceTask
+from krrood_spatial_math.spatial_types import Point3Dimensional
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.adapters.robocasa_dataset.mujoco_compat import (
     robocasa_version_assertions_relaxed,
 )
@@ -153,6 +161,43 @@ class PickPlaceCounterToSink(IntoFixture):
 
     def fixture(self, episode: RoboCasaEpisode) -> Fixture:
         return episode.environment.sink
+
+    def solve(self, episode: RoboCasaEpisode) -> None:
+        """
+        Differs from :meth:`PickAndPlaceTask.solve` in taking the object from straight
+        above and setting it down in the basin, by :class:`~experiments.robocasa_atomic_
+        tasks.into_fixtures.PutIntoAFixtureFromAboveAction`, when the episode is
+        simulated physically and the object fits between the fingers.
+        """
+        graspable = episode.graspable(self.picked_object)
+        grasps = episode.grasps.keep_the_grasps_that_fit(
+            episode.grasps.from_above(graspable, pitches=(math.pi / 2,)),
+            episode.arm.end_effector.separation_when_open,
+        )
+        if not episode.physically_simulated or not grasps:
+            super().solve(episode)
+            return
+        sink = SinkActions(episode=episode)
+        if sink.hand_is_in_the_basin:
+            episode.run([sink.lift_the_hand_out()]).raise_if_failed()
+        stand = episode.stands.stands_facing(graspable.root.global_pose.to_np()[:3, 3])[
+            0
+        ]
+        episode.run(
+            [StandAction(planar_goal_pose=Pose2Dimensional.from_pose(pose=stand))]
+        ).raise_if_failed()
+        episode.run(
+            [
+                PutIntoAFixtureFromAboveAction(
+                    arm=episode.arm,
+                    grasp=grasps[0],
+                    spot=Point3Dimensional(
+                        *self.spots(episode)[0], reference_frame=episode.world.root
+                    ),
+                    fixture_bodies=episode.fixtures.bodies_of(self.fixture(episode)),
+                )
+            ]
+        ).raise_if_failed()
 
 
 @dataclass
