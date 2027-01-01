@@ -349,3 +349,103 @@ class TruncationSpeedResult(ExperimentResult):
     """
     Time to build the truncated circuit, over the events of this size.
     """
+
+
+# %% decision cycle
+
+
+@dataclass(kw_only=True)
+class DecisionCycleCircuit(ExperimentResult):
+    """
+    What is measured once for a circuit before it answers the requests of an agent.
+    """
+
+    configuration: BenchmarkConfiguration
+    """
+    The setting the requests are answered in.
+    """
+
+    number_of_units: int
+    """
+    Number of units of the learned circuit.
+    """
+
+    has_tractable_mode: bool
+    """
+    Whether the circuit has an exact mode.
+    """
+
+    mode_check_duration: timedelta
+    """
+    Time to check whether the mode is exact.
+    """
+
+
+@dataclass(kw_only=True)
+class AnsweredRequest(ExperimentResult):
+    """
+    How long a learned circuit takes for every step of one request of an agent.
+
+    A step that the request does not need or reach is ``None``.
+    """
+
+    configuration: BenchmarkConfiguration
+    """
+    The setting the request was answered in.
+    """
+
+    position: int
+    """
+    The position among the requests, which every circuit of a dataset shares.
+    """
+
+    translation_duration: timedelta
+    """
+    Time to translate the request into conditions on random variables.
+    """
+
+    conditioning_duration: timedelta | None = None
+    """
+    Time to condition on the given values.
+    """
+
+    truncation_duration: timedelta | None = None
+    """
+    Time to truncate to the given intervals.
+    """
+
+    sampling_duration: timedelta | None = None
+    """
+    Time to draw the answers.
+    """
+
+    likelihood_duration: timedelta | None = None
+    """
+    Time to compute the likelihood of the drawn answers.
+    """
+
+    mode_duration: timedelta | None = None
+    """
+    Time to compute the exact mode.
+    """
+
+    complete_duration: timedelta | None = None
+    """
+    Time of the whole request without the mode, the construction of the answers
+    included.
+    """
+
+    number_of_units_after_conditioning: int | None = None
+    """
+    Number of units of the conditioned circuit.
+    """
+
+    number_of_units_after_truncation: int | None = None
+    """
+    Number of units of the truncated circuit.
+    """
+
+    number_of_answers: int = 0
+    """
+    Number of answers, zero if the circuit gives the request no probability.
+    """

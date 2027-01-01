@@ -252,7 +252,7 @@ class SurveyResults:
             record.run.key
             for record in self.run_records
             if record.run.method is method
-            and record.run.kind is not RunKind.QUERIES
+            and record.run.kind.trains_circuit
             and record.status is RunStatus.TIMED_OUT
         }
         cut_off = {
