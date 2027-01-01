@@ -50,8 +50,8 @@ items:
     as the description of cram2#1308 lists them. This item is part 6: weighing structures by stated
     values and conditions on values of parts. The last part must end with the code of this
     branch, up to merges of main; then both drafts are closed. Since 2027-01-01 the branch also
-    weighs structures by the objects to choose from, which goes into parts 5 and 6. Proposed after
-    cram2#1317: one pull request on main with 9714c216ba (general speed-ups of circuits).'
+    weighs structures by the objects to choose from, which goes into parts 5 and 6. The general
+    speed-ups of circuits are cram2#1320.'
 - id: structure-trial-campaigns
   title: Structure trial campaigns
   track: applications
@@ -150,21 +150,6 @@ items:
     chains the parts'' fields, not their classes. Success: unseen and longer sequences keep a
     probability and condition the owner.'
 
-- id: relational-grounding-cleanup
-  title: Rename the grounding module and two of its methods
-  branch: relational-grounding-cleanup
-  pull_request_number: 1319
-  session: local session 5060a673-771e-4a1d-b68a-cff1df1f833a
-  track: relational-structure
-  depends_on: []
-  status: in progress
-  difficulty: routine
-  kind: maintenance
-  notes: 'Part 3 of the split of cram2#1308, draft cram2#1319 on cram2 main; api-break. Renames
-    only: module relational_grounding, assignment_key, instance_statistics. Tested at da4f6aa73e.
-    Parts without variables and OpenRelationNotGroundableError moved to open-structure-drawing,
-    since they change behaviour.'
-
 - id: rejection-sampling
   title: Check drawn instances against the query and redraw rejected ones
   branch: null
@@ -182,7 +167,6 @@ items:
   branch: null
   track: relational-structure
   depends_on:
-  - relational-grounding-cleanup
   - rejection-sampling
   status: not started
   difficulty: intricate
@@ -193,4 +177,16 @@ items:
     structure_conditions.py with cram2#1309 (a true alternative or a false conjunct decides
     also where the other operand is on a missing part).'
 
-landed_item_count: 8
+- id: circuit-speed-ups
+  title: Leave the parts of a circuit alone that a query does not touch
+  branch: circuit-speed-ups
+  pull_request_number: 1320
+  session: https://claude.ai/code/session_01T5nTYRk8Z8AJBA9GmLKeYT
+  track: relational-structure
+  depends_on: []
+  status: in progress
+  difficulty: routine
+  kind: maintenance
+  notes: 'Split of cram2#1308, draft cram2#1320 on cram2 main; api-break (condition_on_stated_structure).
+    9714c216ba and df90a0744c of the big branch. Suites and rule check at 4710982533.'
+landed_item_count: 9
