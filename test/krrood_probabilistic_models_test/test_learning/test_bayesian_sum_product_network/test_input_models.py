@@ -163,6 +163,17 @@ def test_drawn_gaussians_center_on_many_rows(gaussian_model):
         )
 
 
+def test_a_constant_variable_keeps_its_scale():
+    """
+    The scale of a constant variable is one, also where rounding makes its computed
+    standard deviation positive.
+    """
+    data = np.full((1000, 1), 0.1)
+    assert data.std() > 0
+    model = GaussianInputModel.from_data(columns=np.arange(1), data=data)
+    np.testing.assert_array_equal(model.scales, [1.0])
+
+
 def test_the_mean_of_drawn_probabilities_is_the_posterior_mean(
     symbolic_data, symbolic_model
 ):

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from krrood.entity_query_language.factories import an, entity, variable
 from krrood.ormatic.data_access_objects.helper import to_data_access_object
-from krrood.ormatic.eql_interface import eql_to_sql
+from krrood.ormatic.eql_interface import HasExpression, eql_to_sql
 from krrood.ormatic.utils import create_engine
 import sqlalchemy
 from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
@@ -561,9 +561,15 @@ class ExperimentDatabase:
         :param record_type: A class the ORM of the experiments maps.
         :return: Every stored object of the class, in the order they were stored.
         """
-        record = variable(record_type, domain=None)
+        return self.matching(query=an(entity(variable(record_type, domain=None))))
+
+    def matching(self, *, query: HasExpression) -> list[Any]:
+        """
+        :param query: A query for objects of a class the ORM of the experiments maps.
+        :return: Every stored object that satisfies it, in the order they were stored.
+        """
         with self.session_maker() as session:
-            stored = eql_to_sql(an(entity(record)), session).evaluate()
+            stored = eql_to_sql(query, session).evaluate()
             return [
                 dao.from_data_access_object()
                 for dao in sorted(stored, key=lambda dao: dao.database_id)

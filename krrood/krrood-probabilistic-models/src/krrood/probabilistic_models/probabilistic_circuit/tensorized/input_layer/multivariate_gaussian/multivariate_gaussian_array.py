@@ -8,6 +8,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from array_api_compat import array_namespace, device
 from krrood.random_events.variable import Variable
 from scipy.special import log_ndtr
 from scipy.stats import multivariate_normal
@@ -90,6 +91,15 @@ class MultivariateGaussianArray:
         :return: The log-density of every Gaussian at every point, shape (#points,
             #Gaussians).
         """
+        namespace = array_namespace(values)
+
+        def placed(array: np.ndarray) -> SampleNodeValues:
+            """
+            :param array: An array computed from the parameters.
+            :return: The array in the library, type and device of the points.
+            """
+            return namespace.asarray(array, dtype=values.dtype, device=device(values))
+
         cholesky = np.linalg.cholesky(self.covariance.matrices)
         # whiten by every node at once: one matrix product of the points with the
         # stacked inverse Cholesky factors, shape (#points, #nodes * #variables)
@@ -97,16 +107,16 @@ class MultivariateGaussianArray:
         dimension = self.dimension
         stacked = whitening.reshape(-1, dimension)
         whitened_means = np.einsum("nij,nj->ni", whitening, self.mean).reshape(-1)
-        whitened = (values @ stacked.T - whitened_means).reshape(
-            len(values), self.number_of_gaussians, dimension
+        whitened = namespace.reshape(
+            values @ placed(stacked.T) - placed(whitened_means),
+            (values.shape[0], self.number_of_gaussians, dimension),
         )
         log_determinant = 2 * np.log(np.diagonal(cholesky, axis1=1, axis2=2)).sum(
             axis=1
         )
         return -0.5 * (
-            np.einsum("snd,snd->sn", whitened, whitened)
-            + dimension * math.log(2 * math.pi)
-            + log_determinant
+            namespace.sum(whitened**2, axis=-1)
+            + placed(dimension * math.log(2 * math.pi) + log_determinant)
         )
 
     def probability_of_hyperrectangles(

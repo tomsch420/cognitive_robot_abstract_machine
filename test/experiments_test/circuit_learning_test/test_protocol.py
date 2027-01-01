@@ -14,10 +14,7 @@ import pytest
 from krrood.random_events.variable import Symbolic
 from krrood_compute_resources.devices import Device
 
-from experiments.circuit_learning.database import (
-    BenchmarkDatabase,
-    TrainedCircuitFiles,
-)
+from experiments.circuit_learning.database import BenchmarkDatabase
 from experiments.circuit_learning.datasets import BenchmarkDataset, DatasetName
 from experiments.circuit_learning.exceptions import NoConfigurationLearnedError
 from experiments.circuit_learning.methods import (
@@ -150,7 +147,9 @@ def test_the_configuration_of_the_best_validation_score_is_chosen(
         best,
         run=dataclasses.replace(best.run, method=LearningMethod.STRUDEL),
         validation_score=ValidationScore(
-            possible_rows=10**9, mean_log_likelihood_of_possible_rows=0.0
+            possible_rows=10**9,
+            evaluated_rows=10**9,
+            mean_log_likelihood_of_possible_rows=0.0,
         ),
     )
 

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import jax.numpy as jnp
 import numpy as np
 import pytest
+import torch
 from krrood_compute_resources.memory import DeviceMemory
 from krrood.random_events.variable import Continuous
 from sortedcontainers import SortedSet
@@ -107,6 +108,25 @@ def test_chunks_have_the_rows_whose_measured_memory_fits(jax_circuit):
     assert evaluation.chunk_rows == 10
 
 
+def test_the_rows_fitting_in_memory_are_not_limited_to_a_chunk(jax_circuit):
+    """
+    Twice the memory fits twice the rows, however many rows a chunk has by default.
+    """
+    rows = np.random.default_rng(0).normal(size=(64, 4))
+    probe = ChunkedLogLikelihoodEvaluation(circuit=jax_circuit, chunk_rows=8)
+    bytes_per_row = probe.chunk_bytes(chunk=rows[:8]) / 8
+    wanted_rows = 2 * ChunkedLogLikelihoodEvaluation.chunk_rows
+
+    fitting = ChunkedLogLikelihoodEvaluation.rows_fitting_in_memory(
+        circuit=jax_circuit,
+        memory=FixedFreeMemory(free=int((wanted_rows + 0.5) * bytes_per_row)),
+        rows=rows,
+        probe_rows=8,
+    )
+
+    assert fitting == wanted_rows
+
+
 def test_chunks_have_at_most_the_default_rows(jax_circuit):
     """
     However much memory is free, a chunk has at most the default number of rows.
@@ -184,3 +204,31 @@ def test_the_threads_of_a_host_circuit_share_the_free_memory(host_circuit):
     )
 
     assert 1 <= evaluation.threads * evaluation.chunk_rows <= 3
+
+
+# %% torch circuits
+
+
+def test_a_large_probe_that_would_not_fit_is_never_evaluated(host_circuit, monkeypatch):
+    """
+    The memory of a torch circuit is measured on few rows only if more would not fit.
+    """
+    probed_rows = []
+
+    def chunk_bytes(evaluation, *, chunk) -> int:
+        """
+        :return: A hundred bytes per row of the chunk, whose size is recorded.
+        """
+        probed_rows.append(len(chunk))
+        return 100 * len(chunk)
+
+    monkeypatch.setattr(ChunkedLogLikelihoodEvaluation, "chunk_bytes", chunk_bytes)
+
+    fitting = ChunkedLogLikelihoodEvaluation.rows_fitting_in_memory(
+        circuit=host_circuit.to_namespace(namespace=torch),
+        memory=FixedFreeMemory(free=2000),
+        rows=np.zeros((256, 4)),
+    )
+
+    assert fitting == 20
+    assert max(probed_rows) <= fitting

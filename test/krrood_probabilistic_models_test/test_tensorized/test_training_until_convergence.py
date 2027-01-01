@@ -131,6 +131,20 @@ def test_one_large_improvement_within_the_patience_has_not_converged(convergence
     assert not convergence.has_converged(epoch_losses=[5.0, 2.0, 1.5, 1.45])
 
 
+def test_a_loss_that_stays_infinite_has_converged(convergence):
+    """
+    Epochs that leave an infinite loss infinite do not improve it.
+    """
+    assert convergence.has_converged(epoch_losses=[np.inf, np.inf, np.inf])
+
+
+def test_a_loss_that_becomes_finite_has_not_converged(convergence):
+    """
+    An infinite loss that becomes finite improves by more than any tolerance.
+    """
+    assert not convergence.has_converged(epoch_losses=[np.inf, np.inf, 5.0])
+
+
 def test_fewer_epochs_than_the_patience_have_not_converged(convergence):
     """
     Training never stops before it has seen as many improvements as the patience.

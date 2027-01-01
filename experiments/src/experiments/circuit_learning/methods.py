@@ -11,6 +11,7 @@ import dataclasses
 import itertools
 import time
 from datetime import timedelta
+from functools import total_ordering
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -293,6 +294,51 @@ class LearnedCircuit:
 
 
 @dataclass(kw_only=True)
+class BestCircuit:
+    """
+    The best circuit a training has finished so far.
+    """
+
+    learned: LearnedCircuit | None = None
+    """
+    The circuit, ``None`` before the first one is finished.
+    """
+
+    validation_score: ValidationScore | None = None
+    """
+    Its fit to the validation rows, ``None`` if circuits are not compared by it.
+    """
+
+    def offer(
+        self, *, learned: LearnedCircuit, validation_score: ValidationScore
+    ) -> None:
+        """
+        Keep a circuit if it fits the validation rows better than the one so far, or if
+        that one was not scored yet.
+
+        :param learned: A finished circuit.
+        :param validation_score: Its fit to the validation rows.
+        """
+        if self.validation_score is None or validation_score > self.validation_score:
+            self.learned, self.validation_score = learned, validation_score
+
+    def keep_first(self, *, learned: LearnedCircuit) -> None:
+        """
+        Keep a circuit that is not scored yet if there is none so far.
+
+        :param learned: A finished circuit.
+        """
+        if self.learned is None:
+            self.learned = learned
+
+    def forget(self) -> None:
+        """
+        Forget the circuit, for a training that starts anew.
+        """
+        self.learned, self.validation_score = None, None
+
+
+@dataclass(kw_only=True)
 class TrainingContext:
     """
     The limits a method trains within.
@@ -307,6 +353,40 @@ class TrainingContext:
     """
     The most memory of its device a training step may allocate.
     """
+
+    overrun_allowance: timedelta = timedelta(minutes=10)
+    """
+    The time a part of the training that is running once the training time has passed
+    may still take.
+    """
+
+    started: float = field(default_factory=lambda: time.monotonic())
+    """
+    When the training started, in seconds of :func:`time.monotonic`.
+    """
+
+    best_circuit: BestCircuit = field(default_factory=BestCircuit)
+    """
+    The best circuit finished so far, which is returned if the training is interrupted.
+    """
+
+    @property
+    def time_left(self) -> timedelta | None:
+        """
+        :return: The training time left, ``None`` without a limit.
+        """
+        maximum_duration = self.convergence.maximum_duration
+        if maximum_duration is None:
+            return None
+        spent = timedelta(seconds=time.monotonic() - self.started)
+        return max(maximum_duration - spent, timedelta())
+
+    @property
+    def remaining_convergence(self) -> Convergence:
+        """
+        :return: :attr:`convergence` for an iterative training that starts now.
+        """
+        return dataclasses.replace(self.convergence, maximum_duration=self.time_left)
 
     def device_memory(self, *, setting: ComputationSetting) -> DeviceMemory:
         """
@@ -345,7 +425,26 @@ class TrainingContext:
         """
         :return: Whether no training time is left within the limits.
         """
-        return self.convergence.is_out_of_time(elapsed=timedelta())
+        return self.remaining_convergence.is_out_of_time(elapsed=timedelta())
+
+    def validation_score(
+        self,
+        *,
+        circuit: LayeredProbabilisticCircuit,
+        setting: ComputationSetting,
+        validation_rows: npt.NDArray[np.float64],
+    ) -> ValidationScore:
+        """
+        :param circuit: A circuit.
+        :param setting: The setting it is evaluated in.
+        :param validation_rows: The encoded validation rows.
+        :return: The fit of the circuit to the rows.
+        """
+        return ValidationScore.from_log_likelihoods(
+            log_likelihoods=self.log_likelihood_evaluation(
+                circuit=circuit, setting=setting, rows=validation_rows
+            ).compute_log_likelihoods(rows=validation_rows)
+        )
 
     def rows_per_step(
         self,
@@ -354,25 +453,31 @@ class TrainingContext:
         setting: ComputationSetting,
         rows: npt.NDArray[np.float64],
         learner_builder: ParameterLearnerBuilder,
+        most_rows: int | None = None,
     ) -> int:
         """
         :param circuit: The circuit, with host parameters.
         :param setting: The setting that trains.
         :param rows: The encoded training rows.
         :param learner_builder: The builder of the learner that trains.
-        :return: The most rows a training step of the builder's learner fits in the
-            memory budget, as XLA measures the step in jax on the setting's device with
-            the setting's edges, at most all rows.
+        :param most_rows: The most rows a step should train on, all rows if ``None``.
+        :return: The most of these rows a training step of the builder's learner fits in
+            the memory budget, as XLA measures the step in jax on the setting's device
+            with the setting's edges.
         """
+        wanted_rows = min(most_rows or len(rows), len(rows))
         jax_setting = dataclasses.replace(setting, array_library=ArrayLibrary.JAX)
         placed = jax_setting.placed(circuit=circuit)
-        step_memory = learner_builder.learner(
-            root=placed.root, setting=jax_setting
-        ).step_memory(jax_setting.asarray(rows=rows))
+        learner = learner_builder.learner(root=placed.root, setting=jax_setting)
+        placed_rows = jax_setting.asarray(rows=rows)
+        memory = self.device_memory(setting=setting)
+        wanted_step = learner.measure_step(arguments=(placed_rows,), rows=wanted_rows)
+        if wanted_step.step_bytes <= memory.free_bytes():
+            return wanted_rows
         batch_size = MiniBatches.fitting_in_memory(
-            memory=self.device_memory(setting=setting), step_memory=step_memory
+            memory=memory, step_memory=learner.step_memory(placed_rows)
         ).batch_size
-        return min(batch_size, len(rows))
+        return min(batch_size, wanted_rows)
 
     def train_until_converged(
         self,
@@ -399,7 +504,7 @@ class TrainingContext:
         )
         return learner.minimize_until_converged(
             setting.asarray(rows=rows),
-            convergence=self.convergence,
+            convergence=self.remaining_convergence,
             mini_batches=mini_batches,
         )
 
@@ -556,6 +661,15 @@ class BenchmarkMethod(DependsOnSeedSequence, ABC):
         """
         return False
 
+    @property
+    def stops_at_time_limit(self) -> bool:
+        """
+        :return: Whether the method ends by itself once its training time has passed,
+            with the best circuit so far; a method that cannot has no circuit until it
+            is done.
+        """
+        return False
+
     @abstractmethod
     def configurations(self) -> list[Self]:
         """
@@ -656,6 +770,10 @@ class RandomTensorizedSumProductNetworkByMiniBatches(
     The most rows per step, fewer if they do not fit in memory.
     """
 
+    @property
+    def stops_at_time_limit(self) -> bool:
+        return True
+
     def learn(
         self,
         *,
@@ -671,11 +789,12 @@ class RandomTensorizedSumProductNetworkByMiniBatches(
             circuit=circuit,
             setting=setting,
             rows=rows,
-            most_rows_per_step=min(
-                self.batch_size,
-                context.rows_per_step(
-                    circuit=host, setting=setting, rows=rows, learner_builder=self
-                ),
+            most_rows_per_step=context.rows_per_step(
+                circuit=host,
+                setting=setting,
+                rows=rows,
+                learner_builder=self,
+                most_rows=self.batch_size,
             ),
             seed_sequence=self.row_order_seed_sequence,
         )
@@ -910,7 +1029,7 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
             representation=ProbabilisticCircuit,
         )
         rows = dataset.encoded(frame=dataset.train)
-        history = context.convergence.history_until_converged(
+        history = context.remaining_convergence.history_until_converged(
             training=ExpectationMaximizationTraining(
                 arguments=(rows,),
                 mini_batches=MiniBatches(),
@@ -1076,6 +1195,10 @@ class TrainedByExpectationMaximizationPhases(BenchmarkMethod, ABC):
     The phases of training, in order.
     """
 
+    @property
+    def stops_at_time_limit(self) -> bool:
+        return True
+
     def learned_by_phases(
         self,
         *,
@@ -1103,14 +1226,12 @@ class TrainedByExpectationMaximizationPhases(BenchmarkMethod, ABC):
                 circuit=circuit,
                 setting=setting,
                 rows=rows,
-                most_rows_per_step=min(
-                    phase.batch_size or len(rows),
-                    context.rows_per_step(
-                        circuit=host,
-                        setting=setting,
-                        rows=rows,
-                        learner_builder=phase,
-                    ),
+                most_rows_per_step=context.rows_per_step(
+                    circuit=host,
+                    setting=setting,
+                    rows=rows,
+                    learner_builder=phase,
+                    most_rows=phase.batch_size,
                 ),
                 seed_sequence=self.row_order_seed_sequence,
             )
@@ -1385,18 +1506,66 @@ class LatentVariableDistillationByExpectationMaximization(
 
 
 @dataclass(kw_only=True, order=True, frozen=True)
+class LikelihoodQuality:
+    """
+    What circuits are compared by on the same rows; a larger quality fits better.
+
+    A circuit that rules out more rows than tolerated is worse than one that rules out
+    fewer, whatever their log-likelihoods; the others are compared by their mean.
+    """
+
+    fraction_of_possible_rows: float
+    """
+    The fraction of the rows with a positive likelihood, one if the fraction of the
+    others is tolerated.
+    """
+
+    mean_log_likelihood_of_possible_rows: float
+    """
+    The mean log-likelihood of the rows with a positive likelihood.
+    """
+
+    @classmethod
+    def from_impossible_rows(
+        cls,
+        *,
+        fraction_of_impossible_rows: float,
+        mean_log_likelihood_of_possible_rows: float,
+        tolerated_fraction: float = 0.001,
+    ) -> Self:
+        """
+        :param fraction_of_impossible_rows: The fraction of the rows of likelihood zero.
+        :param mean_log_likelihood_of_possible_rows: The mean log-likelihood of the
+            other rows.
+        :param tolerated_fraction: The largest fraction of rows of likelihood zero that
+            is ignored.
+        :return: The quality.
+        """
+        is_tolerated = fraction_of_impossible_rows <= tolerated_fraction
+        return cls(
+            fraction_of_possible_rows=(
+                1.0 if is_tolerated else 1.0 - fraction_of_impossible_rows
+            ),
+            mean_log_likelihood_of_possible_rows=mean_log_likelihood_of_possible_rows,
+        )
+
+
+@total_ordering
+@dataclass(kw_only=True, frozen=True)
 class ValidationScore:
     """
-    How well a candidate circuit fits the validation rows; a larger score fits better.
-
-    A circuit that gives more rows a positive likelihood scores higher, whatever their
-    log-likelihoods; among circuits with as many such rows, the higher mean scores
-    higher.
+    How well a candidate circuit fits the validation rows, ordered by its
+    :attr:`quality`; a larger score fits better.
     """
 
     possible_rows: int
     """
     The number of rows with a positive likelihood.
+    """
+
+    evaluated_rows: int
+    """
+    The number of validation rows.
     """
 
     mean_log_likelihood_of_possible_rows: float
@@ -1413,10 +1582,29 @@ class ValidationScore:
         possible = log_likelihoods[np.isfinite(log_likelihoods)]
         return cls(
             possible_rows=len(possible),
+            evaluated_rows=len(log_likelihoods),
             mean_log_likelihood_of_possible_rows=(
                 float(possible.mean()) if len(possible) else -np.inf
             ),
         )
+
+    @property
+    def quality(self) -> LikelihoodQuality:
+        """
+        :return: What the score is compared by.
+        """
+        return LikelihoodQuality.from_impossible_rows(
+            fraction_of_impossible_rows=(self.evaluated_rows - self.possible_rows)
+            / self.evaluated_rows,
+            mean_log_likelihood_of_possible_rows=self.mean_log_likelihood_of_possible_rows,
+        )
+
+    def __lt__(self, other: ValidationScore) -> bool:
+        """
+        :param other: The score of another circuit on the same rows.
+        :return: Whether the other circuit fits better.
+        """
+        return self.quality < other.quality
 
 
 @dataclass(kw_only=True)
@@ -1439,6 +1627,14 @@ class SumProductNetworkByValidation(BenchmarkMethod, ABC):
         """
         raise NotImplementedError
 
+    def limited_by(self, *, context: TrainingContext) -> Self:
+        """
+        :param context: The limits of the training.
+        :return: The method whose learners together keep to the training time, by
+            default this one, whose learners end by themselves.
+        """
+        return self
+
     def learn(
         self,
         *,
@@ -1448,19 +1644,23 @@ class SumProductNetworkByValidation(BenchmarkMethod, ABC):
     ) -> LearnedCircuit:
         rows = dataset.encoded(frame=dataset.train)
         validation_rows = dataset.encoded(frame=dataset.validation)
-        circuits = (
-            learner.build_circuit(data=rows)
-            for learner in self.candidates(dataset=dataset)
-        )
-        best = max(
-            circuits,
-            key=lambda circuit: ValidationScore.from_log_likelihoods(
-                log_likelihoods=context.log_likelihood_evaluation(
-                    circuit=circuit, setting=setting, rows=validation_rows
-                ).compute_log_likelihoods(rows=validation_rows)
-            ),
-        )
-        return LearnedCircuit(circuit=setting.placed(circuit=best), history=None)
+        context.best_circuit.forget()
+        learners = self.limited_by(context=context).candidates(dataset=dataset)
+        for learner in learners:
+            circuit = learner.build_circuit(data=rows)
+            learned = LearnedCircuit(
+                circuit=setting.placed(circuit=circuit), history=None
+            )
+            context.best_circuit.keep_first(learned=learned)
+            if len(learners) == 1:
+                break
+            context.best_circuit.offer(
+                learned=learned,
+                validation_score=context.validation_score(
+                    circuit=circuit, setting=setting, validation_rows=validation_rows
+                ),
+            )
+        return context.best_circuit.learned
 
 
 @dataclass(kw_only=True)
@@ -1624,17 +1824,20 @@ class BayesianSumProductNetworkByValidation(SumProductNetworkByValidation):
     The number of units of every input region.
     """
 
-    schedule: SamplingSchedule = field(
-        default_factory=lambda: SamplingSchedule(maximum_duration=timedelta(minutes=10))
-    )
+    schedule: SamplingSchedule = field(default_factory=SamplingSchedule)
     """
-    The sweeps of the sampler of every depth and the states it keeps.
+    The sweeps of the sampler of every depth and the states it keeps, whose time limit
+    the training context sets.
     """
 
     row_sample: RowSample = field(default_factory=lambda: RowSample(most_rows=50000))
     """
     The rows the posterior is conditioned on.
     """
+
+    @property
+    def stops_at_time_limit(self) -> bool:
+        return True
 
     @property
     def name(self) -> LearningMethod:
@@ -1650,6 +1853,21 @@ class BayesianSumProductNetworkByValidation(SumProductNetworkByValidation):
         :attr:`BenchmarkMethod.learns_from_missing_values`.
         """
         return True
+
+    def limited_by(self, *, context: TrainingContext) -> Self:
+        """
+        Divide the training time equally among the depths, see
+        :meth:`SumProductNetworkByValidation.limited_by`.
+        """
+        maximum_duration = context.convergence.maximum_duration
+        if maximum_duration is not None:
+            maximum_duration /= len(self.depths)
+        return dataclasses.replace(
+            self,
+            schedule=dataclasses.replace(
+                self.schedule, maximum_duration=maximum_duration
+            ),
+        )
 
     def candidates(
         self, *, dataset: BenchmarkDataset
@@ -1722,6 +1940,13 @@ class BenchmarkRelearning(CircuitRelearning):
         self.histories.append(learned.history)
         return learned.circuit
 
+    def has_time_left(self) -> bool:
+        """
+        Whether the training time fits another iteration, see
+        :meth:`CircuitRelearning.has_time_left`.
+        """
+        return not self.training_times.are_spent
+
     def expected_edge_counts(
         self, *, circuit: LayeredProbabilisticCircuit
     ) -> ExpectedEdgeCounts:
@@ -1743,13 +1968,19 @@ class BenchmarkRelearning(CircuitRelearning):
     def validation_log_likelihood(
         self, *, circuit: LayeredProbabilisticCircuit
     ) -> float:
-        return float(
-            self.context.log_likelihood_evaluation(
-                circuit=circuit, setting=self.setting, rows=self.validation_rows
-            )
-            .compute_log_likelihoods(rows=self.validation_rows)
-            .mean()
+        log_likelihoods = self.context.log_likelihood_evaluation(
+            circuit=circuit, setting=self.setting, rows=self.validation_rows
+        ).compute_log_likelihoods(rows=self.validation_rows)
+        self.context.best_circuit.offer(
+            learned=LearnedCircuit(
+                circuit=circuit,
+                history=ConvergenceHistory.from_consecutive(histories=self.histories),
+            ),
+            validation_score=ValidationScore.from_log_likelihoods(
+                log_likelihoods=log_likelihoods
+            ),
         )
+        return float(log_likelihoods.mean())
 
 
 @dataclass(kw_only=True)
@@ -1808,6 +2039,7 @@ class PruningAndGrowingFromHiddenChowLiuTree(
         :meth:`HiddenChowLiuTreeByExpectationMaximization.learn`; the history holds the
         training of the tree and every relearning, in order.
         """
+        context.best_circuit.forget()
         relearning = BenchmarkRelearning(
             method=self,
             rows=dataset.encoded(frame=dataset.train),
@@ -1852,6 +2084,10 @@ class GreedyStructureSearchByValidation(
     The search, whose time limit the training context sets.
     """
 
+    @property
+    def stops_at_time_limit(self) -> bool:
+        return True
+
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
 
@@ -1863,7 +2099,7 @@ class GreedyStructureSearchByValidation(
         context: TrainingContext,
     ) -> LearnedCircuit:
         run = dataclasses.replace(
-            self.search, maximum_duration=context.convergence.maximum_duration
+            self.search, maximum_duration=context.time_left
         ).learn(
             variables=dataset.variables,
             data=dataset.encoded(frame=dataset.train),
@@ -2110,8 +2346,7 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
             ),
             number_of_components=len(self.numbers_of_components),
         )
-        best: LearnedCircuit | None = None
-        best_score: ValidationScore | None = None
+        context.best_circuit.forget()
         for number_of_components, seed_sequence in zip(
             self.numbers_of_components,
             self.structure_seed_sequence.children(
@@ -2124,19 +2359,26 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
                 seed_sequence=seed_sequence,
             )
             candidate_context = training_times.next_context()
-            if best is not None and candidate_context.is_out_of_time():
+            if (
+                context.best_circuit.learned is not None
+                and candidate_context.is_out_of_time()
+            ):
                 break
             learned = self.learned_by_phases(
                 host=mixture, rows=rows, setting=setting, context=candidate_context
             )
-            score = ValidationScore.from_log_likelihoods(
-                log_likelihoods=candidate_context.log_likelihood_evaluation(
-                    circuit=learned.circuit, setting=setting, rows=validation_rows
-                ).compute_log_likelihoods(rows=validation_rows)
+            context.best_circuit.keep_first(learned=learned)
+            if len(self.numbers_of_components) == 1:
+                break
+            context.best_circuit.offer(
+                learned=learned,
+                validation_score=candidate_context.validation_score(
+                    circuit=learned.circuit,
+                    setting=setting,
+                    validation_rows=validation_rows,
+                ),
             )
-            if best_score is None or score > best_score:
-                best, best_score = learned, score
-        return best
+        return context.best_circuit.learned
 
     def initial_circuit(
         self,
@@ -2294,6 +2536,10 @@ class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
     """
 
     @property
+    def stops_at_time_limit(self) -> bool:
+        return True
+
+    @property
     @abstractmethod
     def kind(self) -> EnsembleKind:
         """
@@ -2434,26 +2680,38 @@ class ComponentTrainingTimes:
     The number of components that share the training time.
     """
 
-    started: float = field(default_factory=lambda: time.monotonic())
+    component_starts: list[float] = field(default_factory=list)
     """
-    When the whole training started, in seconds of :func:`time.monotonic`.
+    When every component given its share so far started, in seconds of
+    :func:`time.monotonic`.
     """
 
-    learned_components: int = 0
-    """
-    The number of components that were given their share.
-    """
+    @property
+    def longest_component(self) -> timedelta:
+        """
+        :return: The time the slowest component so far took, the last one until now.
+        """
+        ends = [*self.component_starts[1:], time.monotonic()]
+        return timedelta(
+            seconds=max(
+                (end - start for start, end in zip(self.component_starts, ends)),
+                default=0.0,
+            )
+        )
 
     @property
     def are_spent(self) -> bool:
         """
-        :return: Whether a component was learned and no training time is left.
+        :return: Whether a component was learned and no training time is left, or so
+            little that another one as slow as the slowest would overrun it by more
+            than :attr:`TrainingContext.overrun_allowance`.
         """
-        maximum_duration = self.context.convergence.maximum_duration
+        time_left = self.context.time_left
+        if not self.component_starts or time_left is None:
+            return False
         return (
-            self.learned_components > 0
-            and maximum_duration is not None
-            and time.monotonic() - self.started >= maximum_duration.total_seconds()
+            self.context.is_out_of_time()
+            or self.longest_component - time_left > self.context.overrun_allowance
         )
 
     def next_context(self) -> TrainingContext:
@@ -2461,20 +2719,18 @@ class ComponentTrainingTimes:
         :return: The limits of the next component: the training time left, shared
             equally by the components still to learn, or no limit if there is none.
         """
-        maximum_duration = self.context.convergence.maximum_duration
-        components_left = self.number_of_components - self.learned_components
-        self.learned_components += 1
-        if maximum_duration is None:
+        time_left = self.context.time_left
+        components_left = self.number_of_components - len(self.component_starts)
+        self.component_starts.append(time.monotonic())
+        if time_left is None:
             return self.context
-        time_left = maximum_duration - timedelta(
-            seconds=time.monotonic() - self.started
-        )
         return dataclasses.replace(
             self.context,
             convergence=dataclasses.replace(
-                self.context.convergence,
-                maximum_duration=max(time_left, timedelta()) / components_left,
+                self.context.convergence, maximum_duration=time_left / components_left
             ),
+            started=self.component_starts[-1],
+            best_circuit=BestCircuit(),
         )
 
 
@@ -2516,11 +2772,12 @@ class BaggedEnsemble(EnsembleOfLearnedCircuits):
                     training_times=training_times,
                 )
             )
-        return self.placed_mixture(
-            components=components,
-            log_weights=np.full(len(components), -np.log(len(components))),
-            setting=setting,
-        )
+            context.best_circuit.learned = self.placed_mixture(
+                components=components,
+                log_weights=np.full(len(components), -np.log(len(components))),
+                setting=setting,
+            )
+        return context.best_circuit.learned
 
 
 @dataclass(kw_only=True)
@@ -2569,6 +2826,9 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
             )
         ]
         log_weights = np.zeros(1)
+        context.best_circuit.learned = self.placed_mixture(
+            components=components, log_weights=log_weights, setting=setting
+        )
         ensemble_log_likelihoods = context.log_likelihood_evaluation(
             circuit=components[0], setting=setting, rows=rows
         ).compute_log_likelihoods(rows=rows)
@@ -2601,9 +2861,10 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
                 ensemble_log_likelihoods + kept_share,
                 component_log_likelihoods + new_share,
             )
-        return self.placed_mixture(
-            components=components, log_weights=log_weights, setting=setting
-        )
+            context.best_circuit.learned = self.placed_mixture(
+                components=components, log_weights=log_weights, setting=setting
+            )
+        return context.best_circuit.learned
 
     def row_weights(
         self, *, log_likelihoods: npt.NDArray[np.float64]

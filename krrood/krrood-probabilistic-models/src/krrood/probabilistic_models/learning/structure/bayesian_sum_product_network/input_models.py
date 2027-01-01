@@ -156,11 +156,11 @@ class GaussianInputModel(InputModel):
             its scale.
         """
         values = data[:, columns]
-        scales = np.nanstd(values, axis=0)
+        varies = np.nanmax(values, axis=0) > np.nanmin(values, axis=0)
         return cls(
             columns=columns,
             centers=np.nanmean(values, axis=0),
-            scales=np.where(scales > 0, scales, 1.0),
+            scales=np.where(varies, np.nanstd(values, axis=0), 1.0),
         )
 
     @property

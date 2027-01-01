@@ -13,16 +13,26 @@ from enum import StrEnum
 from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
 from experiments.circuit_learning.datasets import DatasetName
-from experiments.circuit_learning.methods import LearningMethod, ValidationScore
+from experiments.circuit_learning.methods import (
+    BenchmarkMethod,
+    LearningMethod,
+    ValidationScore,
+)
 from experiments.circuit_learning.records import BenchmarkRun
 from experiments.circuit_learning.settings import (
     ComputationSetting,
     Device,
     EdgeRepresentation,
 )
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    ConvergenceHistory,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_storage import (
     ArrayLibrary,
     FloatingPointType,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+    LayeredProbabilisticCircuit,
 )
 from experiments.experiment_definitions import (
     ExperimentResult,
@@ -115,6 +125,23 @@ class BenchmarkConfiguration(ExperimentResult):
 
 
 @dataclass(kw_only=True)
+class TrainedCircuit:
+    """
+    The circuit a training run learned.
+    """
+
+    run: BenchmarkRun
+    """
+    The training run.
+    """
+
+    circuit: LayeredProbabilisticCircuit
+    """
+    The learned circuit, with host parameters.
+    """
+
+
+@dataclass(kw_only=True)
 class TrainingResult(ExperimentResult):
     """
     What learning a circuit cost, how large the circuit is and how well it fits.
@@ -130,6 +157,16 @@ class TrainingResult(ExperimentResult):
     The setting the circuit was learned in.
     """
 
+    configured_method: BenchmarkMethod
+    """
+    The method with the hyperparameters and the seed it learned with.
+    """
+
+    history: ConvergenceHistory | None
+    """
+    The loss and the duration of every epoch, ``None`` for methods without iterations.
+    """
+
     validation_score: ValidationScore
     """
     The fit to the validation rows, by which the configuration of a method is chosen.
@@ -138,6 +175,11 @@ class TrainingResult(ExperimentResult):
     training_duration: timedelta
     """
     Wall-clock time of learning, structure and compilation included.
+    """
+
+    reached_time_limit: bool
+    """
+    Whether learning took all the training time it was given.
     """
 
     epochs_until_convergence: int | None
@@ -193,6 +235,14 @@ class TrainingResult(ExperimentResult):
     Mean log-likelihood of the test rows of positive likelihood, minus infinity if there
     are none.
     """
+
+    @property
+    def is_cut_off(self) -> bool:
+        """
+        :return: Whether a limit ended the training or a part of it before the method
+            stopped by itself.
+        """
+        return self.reached_time_limit or self.converged is False
 
 
 @dataclass(kw_only=True)

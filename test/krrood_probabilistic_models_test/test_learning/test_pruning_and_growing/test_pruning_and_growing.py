@@ -500,6 +500,32 @@ class ScriptedValidationRelearning(CircuitRelearning):
         return self.validation_log_likelihoods[len(self.scored_circuits) - 1]
 
 
+@dataclass(kw_only=True)
+class RelearningOfOneIteration(ScriptedValidationRelearning):
+    """
+    Scripted relearning whose time is spent after one iteration.
+    """
+
+    def has_time_left(self) -> bool:
+        return len(self.scored_circuits) < 2
+
+
+def test_pruning_and_growing_stops_once_the_relearning_has_no_time_left(
+    hidden_chow_liu_tree,
+):
+    """
+    No further iteration starts without time, and the best circuit so far is kept.
+    """
+    relearning = RelearningOfOneIteration(validation_log_likelihoods=[-5.0, -4.0, -3.0])
+
+    run = PruningAndGrowing(most_iterations=5).fit(
+        circuit=hidden_chow_liu_tree, relearning=relearning
+    )
+
+    assert run.validation_log_likelihoods == [-5.0, -4.0]
+    assert run.circuit is relearning.scored_circuits[1]
+
+
 def test_pruning_and_growing_keeps_the_circuit_before_the_first_worse_iteration(
     hidden_chow_liu_tree,
 ):
