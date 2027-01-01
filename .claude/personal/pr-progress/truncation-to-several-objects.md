@@ -7,4 +7,4 @@
 **Next**
 - User: tell the code owners about the API break, then mark ready.
 - Next split only when the user says so. Proposed: general circuit speed-ups (9714c216ba, after this one) or part 3, relational-grounding-cleanup (needs nothing).
-- The big branch is the local branch rsq-merge-main; push it to origin relational-structure-queries.
+- cram2#1308 and #109 are up to date with main and this part (local branch rsq-merge-main).
