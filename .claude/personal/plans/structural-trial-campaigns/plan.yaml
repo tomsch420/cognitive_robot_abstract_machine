@@ -151,15 +151,19 @@ items:
     probability and condition the owner.'
 
 - id: relational-grounding-cleanup
-  title: Ground parts without variables and refuse open relations
-  branch: null
+  title: Rename the grounding module and two of its methods
+  branch: relational-grounding-cleanup
+  pull_request_number: 1319
+  session: local session 5060a673-771e-4a1d-b68a-cff1df1f833a
   track: relational-structure
   depends_on: []
-  status: not started
+  status: in progress
   difficulty: routine
   kind: maintenance
-  notes: 'Part 3 of the split of cram2#1308, on cram2 main; api-break. exchangeable_grounding.py
-    renamed to relational_grounding.py, OpenRelationNotGroundableError, their tests.'
+  notes: 'Part 3 of the split of cram2#1308, draft cram2#1319 on cram2 main; api-break. Renames
+    only: module relational_grounding, assignment_key, instance_statistics. Tested at da4f6aa73e.
+    Parts without variables and OpenRelationNotGroundableError moved to open-structure-drawing,
+    since they change behaviour.'
 
 - id: rejection-sampling
   title: Check drawn instances against the query and redraw rejected ones
@@ -184,7 +188,7 @@ items:
   difficulty: intricate
   kind: feature
   notes: 'Part 5 of the split of cram2#1308. Pattern copies in match.py, structure_distribution.py,
-    structure_conditions.py for part classes, open_structure_limits.py, nested parts, StructureRegistry,
+    parts without variables, OpenRelationNotGroundableError, structure_conditions.py for part classes, open_structure_limits.py, nested parts, StructureRegistry,
     backend, documentation. Draft on the fork until its parts below are merged. Align the outcomes of
     structure_conditions.py with cram2#1309 (a true alternative or a false conjunct decides
     also where the other operand is on a missing part).'
