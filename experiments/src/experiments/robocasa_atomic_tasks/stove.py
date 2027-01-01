@@ -44,31 +44,11 @@ class StoveKnobTask(JointGoalTask):
         return f"{stove.naming_prefix}knob_{episode.environment.knob}_joint"
 
 
-@dataclass
-class TurnOnStove(StoveKnobTask):
+@dataclass(kw_only=True)
+class RegraspedStoveKnobTask(StoveKnobTask):
     """
-    Turn the knob of the burner RoboCasa names from off to on.
+    A task whose knob a physically simulated robot takes again where the hand slips off.
     """
-
-    knob_position: float = 0.8
-    """
-    How far the knob is turned, in radians: RoboCasa counts a burner on from 0.35 rad.
-    """
-
-    def joint_goals(self, episode: RoboCasaEpisode) -> list[JointGoal]:
-        name = self.knob_joint_name(episode)
-        return [
-            JointGoal(name, episode.joints.world_position_of(name, self.knob_position))
-        ]
-
-
-@dataclass
-class TurnOffStove(TurnOnStove):
-    """
-    Turn the knob of the burner RoboCasa names back to off.
-    """
-
-    knob_position: float = 0.0
 
     straight_hold: KnobParameters = field(
         default_factory=lambda: KnobParameters(
@@ -133,7 +113,37 @@ class TurnOffStove(TurnOnStove):
 
 
 @dataclass
-class LowerHeat(StoveKnobTask):
+class TurnOnStove(StoveKnobTask):
+    """
+    Turn the knob of the burner RoboCasa names from off to on.
+    """
+
+    knob_position: float = 0.8
+    """
+    How far the knob is turned, in radians: RoboCasa counts a burner on from 0.35 rad.
+    """
+
+    def joint_goals(self, episode: RoboCasaEpisode) -> list[JointGoal]:
+        name = self.knob_joint_name(episode)
+        return [
+            JointGoal(name, episode.joints.world_position_of(name, self.knob_position))
+        ]
+
+
+@dataclass(kw_only=True)
+class TurnOffStove(RegraspedStoveKnobTask, TurnOnStove):
+    """
+    Turn the knob of the burner RoboCasa names back to off.
+    """
+
+    knob_position: float = 0.0
+    """
+    The position of a knob that is off, in radians.
+    """
+
+
+@dataclass(kw_only=True)
+class LowerHeat(RegraspedStoveKnobTask):
     """
     Turn the knob of the burner under the kettle from high back to low heat.
     """

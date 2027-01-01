@@ -12,7 +12,7 @@ pytest.importorskip("robosuite", reason="robosuite is not installed")
 
 from experiments.robocasa_atomic_tasks.exceptions import KnobNotTurned
 from experiments.robocasa_atomic_tasks.robots import RobotModel
-from experiments.robocasa_atomic_tasks.stove import TurnOffStove
+from experiments.robocasa_atomic_tasks.stove import LowerHeat, TurnOffStove
 
 # %% turning the knob of a composed episode
 
@@ -20,6 +20,12 @@ from experiments.robocasa_atomic_tasks.stove import TurnOffStove
 @pytest.mark.parametrize("seed", [0, 1])
 def test_a_knob_is_turned_off_however_its_bar_stands(seed: int):
     task = TurnOffStove(robot=RobotModel.PANDA_OMRON, physics=True, seed=seed)
+
+    assert task.run()
+
+
+def test_the_heat_under_the_kettle_is_lowered():
+    task = LowerHeat(robot=RobotModel.PANDA_OMRON, physics=True, seed=0)
 
     assert task.run()
 
