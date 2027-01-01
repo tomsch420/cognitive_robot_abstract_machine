@@ -5,9 +5,10 @@
 - Cut from 9714c216ba and df90a0744c; suites, rule check and speed comparison on neem-4 at 3868719294.
 - Review of 2027-01-01 (one comment) answered and resolved: every unit adds its own variables (add_variables_to) instead of type checks in ProductUnit.
 - `int(value)` in the likelihood of an integer is right: conditioning cuts 1.5 down to 1 as well.
-- cram2#1308 and #109 have main (with cram2#1319) and this part merged, at e89f16eae8 (local branch rsq-merge-main); its krrood suites passed there (649).
+- cram2#1308 and #109 have main (with cram2#1319) and this part merged (local branch rsq-merge-main). Review of cram2#1308 of 2027-01-01 (13 comments) worked in at 4ed6aec4fa, tested on neem-4; 10 threads resolved.
 
 **Next**
+- User: on cram2#1308, decide whether ImpliedDomain is renamed (it is on main); threads on ChoiceWeights and ConditionOutcomes are answered and left open.
 - User: tell the code owners about the API break (condition_on_stated_structure, own subclasses of Unit); the PR is marked ready.
 - Shared-variable bug fix of the cloud session (pr109-shared-variable.patch) is not on the big branch; needs the patch file, then review and tests. The cloud session cannot be read from the laptop session.
 - Next split only when the user says so: part 4, rejection-sampling.
