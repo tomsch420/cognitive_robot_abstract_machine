@@ -2113,7 +2113,7 @@ class TurnOnTheFaucetWithAFingerAction(FaucetMovedWithAFingerAction):
     the handle stops at 0.5 rad.
     """
 
-    temperature_tolerance: float = 0.02
+    temperature_tolerance: float = 0.04
     """
     How far the handle may be swung about :attr:`temperature_joint` meanwhile, in
     radians.
