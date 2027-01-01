@@ -8,9 +8,10 @@
 - `int(value)` in the likelihood of an integer is right: conditioning cuts 1.5 down to 1 as well.
 - cram2#1308 and #109 have main (with cram2#1319) and this part merged (local branch rsq-merge-main). Review of cram2#1308 of 2027-01-01 (13 comments) worked in at 4ed6aec4fa, tested on neem-4; 10 threads resolved.
 - Self review of cram2#1308 for duplicated code: 39c5a2d0c6 (code) and ff6d3f7249 (tests), same behaviour and speed, tested on neem-4 (CI not read), pushed, descriptions updated. Parts 4 to 6 are cut from there.
+- cram2#1308: ImpliedDomain renamed to ImpliedFieldDomain at 1e9366626e, all suites and the rule check passed on neem-4, thread resolved. The user is fine with the API breaks.
 
 **Next**
-- User: on cram2#1308, decide whether ImpliedDomain is renamed (it is on main); threads on ChoiceWeights and ConditionOutcomes are answered and left open.
+- User: on cram2#1308, the thread on ChoiceWeights is answered (result processing, not a sum unit) and left open.
 - User: tell the code owners about the API break (condition_on_stated_structure, own subclasses of Unit); the PR is marked ready.
 - Shared-variable bug fix of the cloud session (pr109-shared-variable.patch) is not on the big branch; needs the patch file, then review and tests. The cloud session cannot be read from the laptop session.
 - Next split only when the user says so: part 4, rejection-sampling.
