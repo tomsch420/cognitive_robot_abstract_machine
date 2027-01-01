@@ -442,6 +442,60 @@ class NothingTouched(PlanFailure):
         )
 
 
+# %% putting an object into a fixture
+
+
+@dataclass(kw_only=True)
+class NoGraspFromStraightAbove(PlanFailure):
+    """
+    Raised when a hand coming from straight above finds no place where an object fits
+    between its fingers.
+    """
+
+    object_name: str
+    """
+    The name of the object's body.
+    """
+
+    def error_message(self) -> str:
+        return f"{self.object_name} fits between the fingers nowhere from above."
+
+    def suggest_correction(self) -> str:
+        return "Take the object from another side or push it."
+
+
+@dataclass(kw_only=True)
+class NotPutIntoTheFixture(PlanFailure):
+    """
+    Raised when an object does not lie inside a fixture after the last attempt to put it
+    there.
+    """
+
+    object_name: str
+    """
+    The name of the object's body.
+    """
+
+    fixture_name: str
+    """
+    The name of the fixture's body.
+    """
+
+    number_of_attempts: int
+    """
+    How often it was tried.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.object_name} does not lie in {self.fixture_name} after "
+            f"{self.number_of_attempts} attempts."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Read the logged failures of the attempts, and try other stands."
+
+
 # %% turning a knob
 
 

@@ -5,10 +5,13 @@ The grasps the PR2 tries on the kitchen's parts and objects.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from experiments.robocasa_atomic_tasks.geometry import BodyBounds
 from experiments.robocasa_atomic_tasks.grasps import KitchenGrasps
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Handle
+from semantic_digital_twin.world_description.geometry import Scale
+from .test_geometry import turned_box
 
 # %% fixtures
 
@@ -135,3 +138,44 @@ def test_a_grasp_across_a_side_wider_than_the_gripper_opens_is_left_out(
     assert kept == [
         grasp for grasp in grasps if grasp not in closing_along_the_tall_side
     ]
+
+
+# %% grasps from straight above where the object is narrow
+
+
+def test_the_hand_turns_to_close_across_the_narrow_side_of_an_object():
+    yaw = np.pi / 4
+    box = turned_box(
+        scale=Scale(x=0.17, y=0.04, z=0.05), middle=np.array([1.0, 2.0, 0.9]), yaw=yaw
+    )
+    grasps = KitchenGrasps(
+        bounds=BodyBounds(box._world), kitchen_direction=np.array([1.0, 0.0, 0.0])
+    )
+
+    [best, *_] = grasps.from_straight_above_where_narrow(
+        graspable=Handle(root=box), opening=0.06
+    )
+
+    assert best.object_width == pytest.approx(0.04, abs=1e-3)
+    matrix = best.grasp.world_T_grasp.to_np()
+    np.testing.assert_allclose(matrix[:3, 0], [0.0, 0.0, -1.0], atol=1e-9)
+    np.testing.assert_allclose(
+        matrix[:3, 1], [-np.sin(yaw), np.cos(yaw), 0.0], atol=1e-9
+    )
+    np.testing.assert_allclose(matrix[:3, 3], [1.0, 2.0, 0.9], atol=0.01)
+
+
+def test_an_object_wider_than_the_gripper_opens_is_taken_from_above_nowhere():
+    box = turned_box(
+        scale=Scale(x=0.1, y=0.1, z=0.05), middle=np.array([1.0, 2.0, 0.9]), yaw=0.0
+    )
+    grasps = KitchenGrasps(
+        bounds=BodyBounds(box._world), kitchen_direction=np.array([1.0, 0.0, 0.0])
+    )
+
+    assert (
+        grasps.from_straight_above_where_narrow(
+            graspable=Handle(root=box), opening=0.08
+        )
+        == []
+    )

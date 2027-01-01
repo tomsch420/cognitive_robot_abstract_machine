@@ -1743,8 +1743,13 @@ class RaiseTheToolAction(MovesTheToolVertically, GoalAction):
     How far the tool frame rises, in metres.
     """
 
+    linear_velocity: float | None = None
+    """
+    How fast the tool frame rises, in m/s; ``None`` for the speed it usually moves at.
+    """
+
     def create_goal(self) -> StatechartNode:
-        return self.vertical_tool_goal(self.height)
+        return self.vertical_tool_goal(self.height, self.linear_velocity)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -1788,7 +1793,7 @@ class MoveTheToolInAStraightLineAction(HoldsBase, GoalAction):
 class LowerTheToolUntilTouchingAction(MovesTheToolVertically, SequentialAction):
     """
     Lowers the tool frame straight down until a body of one group touches a body of
-    another, as :class:`BodiesTouch` observes it, and fails with
+    another, as :class:`BodiesTouch` observes it, and, if :attr:`must_touch`, fails with
     :class:`~experiments.robocasa_atomic_tasks.exceptions.NothingTouched` where the tool
     frame went the whole distance without them touching.
     """
@@ -1815,18 +1820,30 @@ class LowerTheToolUntilTouchingAction(MovesTheToolVertically, SequentialAction):
     bodies touch.
     """
 
+    must_touch: bool = True
+    """
+    Whether going the whole distance without the bodies touching is a failure.
+    """
+
+    def create_touch_observers(self) -> list[BodiesTouch]:
+        """
+        :return: New nodes, any one of which ends the lowering once it observes a touch.
+        """
+        return [BodiesTouch(name="touching", bodies=self.bodies, others=self.others)]
+
     def create_steps(self) -> list[StatechartNode]:
+        lowering = Parallel(
+            name="lower until touching",
+            nodes=[
+                self.vertical_tool_goal(-self.distance, self.linear_velocity),
+                *self.create_touch_observers(),
+            ],
+            minimum_success=1,
+        )
+        if not self.must_touch:
+            return [lowering]
         return [
-            Parallel(
-                name="lower until touching",
-                nodes=[
-                    self.vertical_tool_goal(-self.distance, self.linear_velocity),
-                    BodiesTouch(
-                        name="touching", bodies=self.bodies, others=self.others
-                    ),
-                ],
-                minimum_success=1,
-            ),
+            lowering,
             FunctionCall(
                 name="check the bodies touch",
                 function=self.raise_unless_the_bodies_touch,
@@ -1838,13 +1855,42 @@ class LowerTheToolUntilTouchingAction(MovesTheToolVertically, SequentialAction):
         :raises NothingTouched: If no body of :attr:`bodies` touches one of
             :attr:`others`.
         """
-        if BodyContacts(world=self.world).touch(self.bodies, self.others):
+        contacts = BodyContacts(world=self.world)
+        if any(
+            contacts.touch(observer.bodies, observer.others)
+            for observer in self.create_touch_observers()
+        ):
             return
         raise NothingTouched(
             body_names=[body.name.name for body in self.bodies],
             other_names=[body.name.name for body in self.others],
             distance=self.distance,
         )
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class LowerTheHandOntoAnObjectAction(LowerTheToolUntilTouchingAction):
+    """
+    Differs from :class:`LowerTheToolUntilTouchingAction` in also ending where the
+    fingers reach what the object lies on, as they do around an object too low for the
+    palm to touch.
+    """
+
+    fingers: list[Body]
+    """
+    The bodies of the fingers.
+    """
+
+    surfaces: list[Body]
+    """
+    The bodies the object may lie on.
+    """
+
+    def create_touch_observers(self) -> list[BodiesTouch]:
+        return [
+            *super().create_touch_observers(),
+            BodiesTouch(name="fingers down", bodies=self.fingers, others=self.surfaces),
+        ]
 
 
 # %% carrying an object through free space

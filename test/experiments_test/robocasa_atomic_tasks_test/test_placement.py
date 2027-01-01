@@ -55,7 +55,7 @@ def test_an_object_fits_in_a_region_on_spots_on_its_floor_middle_of_the_front_fi
     kitchen_of_boxes,
 ):
     spots = placement_in(kitchen_of_boxes).in_region(
-        region_of(1.0, 1.0, 0.4), kitchen_of_boxes.plate
+        region=region_of(1.0, 1.0, 0.4), body=kitchen_of_boxes.plate
     )
 
     assert spots
@@ -68,7 +68,7 @@ def test_an_object_dropped_in_is_let_go_of_at_the_top_of_the_region(kitchen_of_b
     height = 0.4
 
     spots = placement_in(kitchen_of_boxes).in_region(
-        region_of(1.0, 1.0, height), kitchen_of_boxes.plate, dropped_in=True
+        region=region_of(1.0, 1.0, height), body=kitchen_of_boxes.plate, dropped_in=True
     )
 
     assert spots
@@ -80,7 +80,7 @@ def test_no_spot_is_found_in_a_region_narrower_than_the_object(kitchen_of_boxes)
 
     assert (
         placement_in(kitchen_of_boxes).in_region(
-            region_of(narrower, 1.0, 0.4), kitchen_of_boxes.plate
+            region=region_of(narrower, 1.0, 0.4), body=kitchen_of_boxes.plate
         )
         == []
     )

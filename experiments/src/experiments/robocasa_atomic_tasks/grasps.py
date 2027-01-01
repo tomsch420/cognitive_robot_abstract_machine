@@ -10,10 +10,34 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from experiments.robocasa_atomic_tasks.geometry import ApproachFrame, BodyBounds
+from experiments.robocasa_atomic_tasks.geometry import (
+    ApproachFrame,
+    BodyBounds,
+    SurfaceSeenFromAbove,
+)
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Handle
+
+# %% a grasp and how wide the object is there
+
+
+@dataclass(kw_only=True)
+class MeasuredGrasp:
+    """
+    A grasp along with how wide the object's own shape is between the fingers.
+    """
+
+    grasp: GraspCandidate
+    """
+    The grasp.
+    """
+
+    object_width: float
+    """
+    How wide the object is between the fingers, in metres.
+    """
+
 
 # %% the grasps tried
 
@@ -129,6 +153,83 @@ class KitchenGrasps:
                     continue
                 grasps.append(self.grasp_at(graspable, position, approach, closing))
         return grasps
+
+    def from_straight_above_where_narrow(
+        self,
+        *,
+        graspable: IsGraspable,
+        opening: float,
+        room_beside_the_fingers: float = 0.01,
+        finger_length: float = 0.035,
+        depth: float = 0.03,
+        number_of_turns: int = 12,
+        least_squareness: float = 0.85,
+        turning_cost: float = 0.02,
+        slanting_cost: float = 0.2,
+        width_cost: float = 0.5,
+    ) -> list[MeasuredGrasp]:
+        """
+        Grasps that take an object from straight above where its shape, not the box
+        bounding it, fits between the fingers, the hand turned to suit it.
+
+        :param graspable: The object.
+        :param opening: How far apart the fingertips stand when the gripper is open, in
+            metres.
+        :param room_beside_the_fingers: How much narrower than ``opening`` the object
+            has to be, in metres.
+        :param finger_length: How far the fingers reach down the object, in metres.
+        :param depth: How far below the top of the object the grasp lies at most, in
+            metres.
+        :param number_of_turns: How many turns of the hand are tried over half a circle.
+        :param least_squareness: How squarely the fingers have to meet the sides of the
+            object, see :attr:`NarrowPlace.squareness`.
+        :param turning_cost: How much farther from the middle of the object, in metres,
+            a grasp may lie for the hand to be spared a quarter turn.
+        :param slanting_cost: How much farther from it a grasp may lie, in metres, for
+            the squareness to be better by 1.
+        :param width_cost: How much farther from it a grasp may lie per metre the object
+            is narrower there, which leaves the fingers room to let go.
+        :return: The best grasp of each turn of the hand, those nearest the middle of
+            the object, square to its sides and with the least turned hand first.
+        """
+        surface = SurfaceSeenFromAbove.from_body(body=graspable.root)
+        box = self.bounds.of_body(graspable.root)
+        middle = surface.points.mean(axis=0)
+        depth = min(depth, (box.upper[2] - box.lower[2]) / 2)
+        forward = self.horizontal_kitchen_direction
+        left = np.cross([0.0, 0.0, 1.0], forward)
+        best_of_each_turn = []
+        for turn in (np.arange(number_of_turns) / number_of_turns - 0.5) * math.pi:
+            costed = [
+                (
+                    float(np.linalg.norm((place.middle - middle)[:2]))
+                    + turning_cost * abs(turn) / (math.pi / 2)
+                    + slanting_cost * (1.0 - place.squareness)
+                    + width_cost * place.width,
+                    place,
+                )
+                for place in surface.places_between_the_fingers(
+                    closing=math.cos(turn) * left + math.sin(turn) * forward,
+                    finger_length=finger_length,
+                )
+                if place.width <= opening - room_beside_the_fingers
+                and place.squareness >= least_squareness
+            ]
+            if costed:
+                best_of_each_turn.append(min(costed, key=lambda pair: pair[0]))
+        best_of_each_turn.sort(key=lambda pair: pair[0])
+        return [
+            MeasuredGrasp(
+                grasp=self.grasp_at(
+                    graspable,
+                    place.middle - np.array([0.0, 0.0, depth]),
+                    np.array([0.0, 0.0, -1.0]),
+                    place.closing,
+                ),
+                object_width=place.width,
+            )
+            for _, place in best_of_each_turn
+        ]
 
     def approaching_along_the_kitchen(
         self,

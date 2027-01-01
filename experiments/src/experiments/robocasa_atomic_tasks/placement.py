@@ -21,6 +21,7 @@ from krrood_spatial_math.spatial_types import (
     Pose3Dimensional,
 )
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.geometry import CoordinateBounds
 from semantic_digital_twin.world_description.world_entity import Body
 
 if TYPE_CHECKING:
@@ -129,11 +130,13 @@ class PlacementSpots:
 
     def in_region(
         self,
+        *,
         region: FixtureRegion,
         body: Body,
         spacing: float = 0.04,
         margin: float = 0.02,
         ignored: Sequence[Body] = (),
+        in_the_way: Sequence[Body] = (),
         height_tolerance: float = 0.05,
         dropped_in: bool = False,
     ) -> list[np.ndarray]:
@@ -143,7 +146,9 @@ class PlacementSpots:
         :param spacing: How far apart the spots lie, in metres.
         :param margin: How far the object stays from the sides of the region, in
             metres.
-        :param ignored: Bodies the object may overlap, see :meth:`is_free`.
+        :param ignored: Bodies the object may overlap, see
+            :meth:`boxes_of_the_obstructions`.
+        :param in_the_way: Further bodies the object may not overlap.
         :param height_tolerance: How far the object may stick out of the top of the
             region, in metres.
         :param dropped_in: Whether the spots lie at the top of the region rather than on
@@ -180,15 +185,26 @@ class PlacementSpots:
         ]
         front_middle = floor + width_axis * width / 2
         spots.sort(key=lambda spot: np.linalg.norm((spot - front_middle)[:2]))
-        return [spot for spot in spots if self.is_free(spot, body, ignored=ignored)]
+        obstructions = self.boxes_of_the_obstructions(body=body, ignored=ignored) + [
+            self.bounds.of_branch(other) for other in in_the_way
+        ]
+        return [
+            spot
+            for spot in spots
+            if self.is_free(
+                spot=spot, size=box.upper - box.lower, obstructions=obstructions
+            )
+        ]
 
     def inside(
         self,
+        *,
         fixture: Fixture,
         body: Body,
         region_names: Sequence[str] | None = None,
         margin: float = 0.02,
         dropped_in: bool = False,
+        in_the_way: Sequence[Body] = (),
     ) -> list[np.ndarray]:
         """
         :param fixture: One of RoboCasa's fixtures.
@@ -197,6 +213,8 @@ class PlacementSpots:
             given.
         :param margin: See :meth:`in_region`.
         :param dropped_in: See :meth:`in_region`.
+        :param in_the_way: Parts of the fixture that stand in the way of the object, such
+            as the spout of a sink.
         :return: Spots inside the fixture, region after region, lowest region first.
         """
         regions = fixture.get_int_sites(relative=False)
@@ -210,10 +228,11 @@ class PlacementSpots:
             spot
             for name in names
             for spot in self.in_region(
-                FixtureRegion.from_corners(regions[name]),
-                body,
+                region=FixtureRegion.from_corners(regions[name]),
+                body=body,
                 margin=margin,
                 ignored=ignored,
+                in_the_way=in_the_way,
                 dropped_in=dropped_in,
             )
         ]
@@ -263,12 +282,16 @@ class PlacementSpots:
                 )
             )
         spots.sort(key=lambda spot: np.linalg.norm((spot - near)[:2]))
-        counter_bodies = self.fixtures.bodies_of(counter)
+        obstructions = self.boxes_of_the_obstructions(
+            body=body, ignored=self.fixtures.bodies_of(counter)
+        )
         free = []
         for spot in spots:
             if len(free) >= number:
                 break
-            if self.is_free(spot, body, ignored=counter_bodies):
+            if self.is_free(
+                spot=spot, size=box.upper - box.lower, obstructions=obstructions
+            ):
                 free.append(spot)
         return free
 
@@ -296,28 +319,16 @@ class PlacementSpots:
             )
         ]
 
-    def is_free(
-        self,
-        spot: np.ndarray,
-        body: Body,
-        clearance: float = 0.01,
-        ignored: Sequence[Body] = (),
-    ) -> bool:
+    def boxes_of_the_obstructions(
+        self, *, body: Body, ignored: Sequence[Body]
+    ) -> list[CoordinateBounds]:
         """
-        :param spot: Where the middle of the object's underside is to lie.
-        :param body: The object.
-        :param clearance: How far above the spot the object is held when tested.
+        :param body: The object to be put down.
         :param ignored: Bodies the object may overlap, such as those of the fixture it
             is put into, whose bounding boxes enclose their inside.
-        :return: Whether the object's bounding box at the spot overlaps that of none of
-            the :attr:`possible_obstructions` but those ignored.
+        :return: The boxes bounding the :attr:`possible_obstructions` where they are
+            now, but for the object's own and those ignored.
         """
-        box = self.bounds.of_branch(body)
-        size = box.upper - box.lower
-        spot_lower = np.asarray(spot) + np.array(
-            [-size[0] / 2, -size[1] / 2, clearance]
-        )
-        spot_upper = spot_lower + size
         skipped = (
             {body}
             | set(
@@ -327,15 +338,34 @@ class PlacementSpots:
             )
             | set(ignored)
         )
-        for other in self.possible_obstructions:
-            if other in skipped:
-                continue
-            other_box = self.bounds.of_branch(other)
-            if np.all(other_box.lower < spot_upper) and np.all(
-                other_box.upper > spot_lower
-            ):
-                return False
-        return True
+        return [
+            self.bounds.of_branch(other)
+            for other in self.possible_obstructions
+            if other not in skipped
+        ]
+
+    @staticmethod
+    def is_free(
+        *,
+        spot: np.ndarray,
+        size: np.ndarray,
+        obstructions: Sequence[CoordinateBounds],
+        clearance: float = 0.01,
+    ) -> bool:
+        """
+        :param spot: Where the middle of an object's underside is to lie.
+        :param size: The extents of the box bounding the object.
+        :param obstructions: The boxes the object may not overlap.
+        :param clearance: How far above the spot the object is held when tested.
+        :return: Whether the object's bounding box at the spot overlaps none of
+            ``obstructions``.
+        """
+        lower = np.asarray(spot) + np.array([-size[0] / 2, -size[1] / 2, clearance])
+        upper = lower + size
+        return not any(
+            np.all(box.lower < upper) and np.all(box.upper > lower)
+            for box in obstructions
+        )
 
     @cached_property
     def possible_obstructions(self) -> list[Body]:

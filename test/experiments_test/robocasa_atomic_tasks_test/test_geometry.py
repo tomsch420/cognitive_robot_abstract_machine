@@ -12,6 +12,7 @@ from experiments.robocasa_atomic_tasks.geometry import (
     BodyBounds,
     HorizontalFootprint,
     Ray,
+    SurfaceSeenFromAbove,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
@@ -90,6 +91,56 @@ def test_a_turned_box_lies_along_its_long_side_and_across_its_narrow_side():
     assert footprint.narrow_axis[2] == 0.0
     assert (footprint.length, footprint.width) == pytest.approx((0.17, 0.04))
     np.testing.assert_allclose(footprint.middle, [1.0, 2.0, 0.9], atol=1e-12)
+
+
+# %% where a hand from above takes a body
+
+
+def test_a_body_is_as_wide_between_the_fingers_as_its_shape_seen_along_the_closing():
+    yaw = np.pi / 5
+    box = turned_box(
+        scale=Scale(x=0.17, y=0.04, z=0.05), middle=np.array([1.0, 2.0, 0.9]), yaw=yaw
+    )
+
+    places = SurfaceSeenFromAbove.from_body(body=box).places_between_the_fingers(
+        closing=np.array([-np.sin(yaw), np.cos(yaw), 0.0]), finger_length=0.03
+    )
+
+    assert [place.width for place in places] == pytest.approx(
+        [0.04] * len(places), abs=1e-3
+    )
+    nearest = min(places, key=lambda place: abs(place.middle[0] - 1.0))
+    np.testing.assert_allclose(nearest.middle, [1.0, 2.0, 0.925], atol=0.01)
+
+
+def test_only_what_the_fingers_reach_counts_for_how_wide_a_body_is():
+    points = np.array(
+        [[x, y, z] for x, z in ((0.01, 1.0), (0.1, 0.9)) for y in (-0.1, 0.0, 0.1)]
+    )
+    points = np.vstack([points, points * [-1.0, 1.0, 1.0]])
+    normals = np.sign(points * [1.0, 0.0, 0.0])
+
+    places = SurfaceSeenFromAbove(
+        points=points, normals=normals
+    ).places_between_the_fingers(
+        closing=np.array([1.0, 0.0, 0.0]), finger_length=0.05, step=0.1
+    )
+
+    assert [place.width for place in places] == pytest.approx([0.02])
+
+
+def test_a_box_is_met_as_squarely_as_the_fingers_are_turned_to_its_sides():
+    box = turned_box(
+        scale=Scale(x=0.17, y=0.04, z=0.05), middle=np.array([1.0, 2.0, 0.9]), yaw=0.0
+    )
+    slant = np.pi / 12
+
+    places = SurfaceSeenFromAbove.from_body(body=box).places_between_the_fingers(
+        closing=np.array([np.sin(slant), np.cos(slant), 0.0]), finger_length=0.03
+    )
+
+    in_the_middle = min(places, key=lambda place: abs(place.middle[0] - 1.0))
+    assert in_the_middle.squareness == pytest.approx(np.cos(slant))
 
 
 # %% rays

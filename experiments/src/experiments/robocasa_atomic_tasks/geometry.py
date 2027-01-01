@@ -183,6 +183,149 @@ class HorizontalFootprint:
         )
 
 
+# %% where a hand from above takes a body
+
+
+@dataclass(kw_only=True)
+class NarrowPlace:
+    """
+    A place where the fingers of a hand coming from straight above close on a body.
+    """
+
+    middle: np.ndarray
+    """
+    The middle between the fingers at the highest point of the body there, in the
+    world's root frame.
+    """
+
+    closing: np.ndarray
+    """
+    The horizontal unit vector the fingers close along.
+    """
+
+    width: float
+    """
+    How wide the body is between the fingers, in metres.
+    """
+
+    squareness: float
+    """
+    The cosine of the horizontal angle between :attr:`closing` and the way the body's
+    sides face where the fingers meet them, of the side met less squarely.
+    """
+
+
+@dataclass(kw_only=True)
+class SurfaceSeenFromAbove:
+    """
+    The points of a body's collision geometry, to be taken from straight above.
+    """
+
+    points: np.ndarray
+    """
+    Points spread evenly over the surface, in the world's root frame.
+    """
+
+    normals: np.ndarray
+    """
+    The unit vectors the surface faces along at :attr:`points`, in the world's root
+    frame.
+    """
+
+    @classmethod
+    def from_body(
+        cls, *, body: Body, number_of_points: int = 20000
+    ) -> SurfaceSeenFromAbove:
+        """
+        :param body: A body with collision geometry, where it is now.
+        :param number_of_points: How many points of the surface are taken.
+        :return: The points of its surface, the same ones each time.
+        """
+        mesh = body.collision.combined_mesh
+        world_T_body = body.global_pose.to_np()
+        points, faces = trimesh.sample.sample_surface(mesh, number_of_points, seed=0)
+        return cls(
+            points=trimesh.transformations.transform_points(points, world_T_body),
+            normals=mesh.face_normals[faces] @ world_T_body[:3, :3].T,
+        )
+
+    def places_between_the_fingers(
+        self,
+        *,
+        closing: np.ndarray,
+        finger_length: float,
+        finger_breadth: float = 0.03,
+        step: float = 0.01,
+    ) -> list[NarrowPlace]:
+        """
+        :param closing: The horizontal unit vector the fingers close along.
+        :param finger_length: How far down from the highest point between them the
+            fingers reach, in metres.
+        :param finger_breadth: How broad the strip of the body is that has to fit
+            between the fingers, in metres.
+        :param step: How far apart the places are, in metres.
+        :return: The places next to each other square to ``closing``.
+        """
+        along = self.points @ closing
+        sideways_axis = np.cross([0.0, 0.0, 1.0], closing)
+        sideways = self.points @ sideways_axis
+        places = []
+        for offset in np.arange(sideways.min() + step, sideways.max(), step):
+            strip = np.abs(sideways - offset) <= finger_breadth / 2
+            top = self.points[strip, 2].max()
+            reached = strip & (self.points[:, 2] >= top - finger_length)
+            between = along[reached]
+            middle = (between.max() + between.min()) / 2 * closing
+            middle = middle + offset * sideways_axis + np.array([0.0, 0.0, top])
+            places.append(
+                NarrowPlace(
+                    middle=middle,
+                    closing=closing,
+                    width=float(np.ptp(between)),
+                    squareness=self.squareness_of_the_sides(
+                        reached=reached, closing=closing
+                    ),
+                )
+            )
+        return places
+
+    def squareness_of_the_sides(
+        self,
+        *,
+        reached: np.ndarray,
+        closing: np.ndarray,
+        depth_of_a_side: float = 0.004,
+        least_cosine: float = 0.5,
+    ) -> float:
+        """
+        :param reached: Which of :attr:`points` lie between the fingers.
+        :param closing: The horizontal unit vector the fingers close along.
+        :param depth_of_a_side: How far behind the outermost point a side reaches, in
+            metres.
+        :param least_cosine: The cosine of the horizontal angle between a finger and
+            what belongs to the side it meets at least; what faces elsewhere, such as
+            the seams between the pieces a shape is put together from, does not count.
+        :return: The cosine of the horizontal angle between ``closing`` and the way the
+            sides face, of the side met less squarely; 0 where nothing faces a side.
+        """
+        points = self.points[reached]
+        normals = self.normals[reached, :2]
+        lengths = np.linalg.norm(normals, axis=1)
+        squarenesses = []
+        for outwards in (closing, -closing):
+            along = points @ outwards
+            facing = normals @ outwards[:2]
+            side = (
+                (along >= along.max() - depth_of_a_side)
+                & (facing > 0.0)
+                & (facing >= least_cosine * lengths)
+            )
+            if not side.any():
+                return 0.0
+            squarenesses.append(float((facing[side] / lengths[side]).mean()))
+        return min(squarenesses)
+
+
 # %% bodies
 
 
