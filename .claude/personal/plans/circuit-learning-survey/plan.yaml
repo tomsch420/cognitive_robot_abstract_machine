@@ -143,10 +143,13 @@ items:
   difficulty: design
   title: Benchmark of the decision cycle of an agent
   track: protocol
+  branch: decision-cycle
+  pull_request_number: 111
+  session: https://claude.ai/code/session_01T5nTYQJA5QNk5aPStKfeAa
   depends_on:
   - survey-protocol
   - backend-starts-with-mode
-  status: not started
+  status: in progress
   kind: feature
   notes: 'Requests through the ProbabilisticBackend on learned circuits: time of every step,
     requests without a solution, quality of the first answer, and best of 50 samples against the
