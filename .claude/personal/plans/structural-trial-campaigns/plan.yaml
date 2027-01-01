@@ -49,7 +49,10 @@ items:
   notes: 'Whole branch: cram2#1308 and #109, drafts, split into six parts opened one at a time,
     as the description of cram2#1308 lists them. This item is part 6: weighing structures by stated
     values and conditions on values of parts. The last part must end with the code of this
-    branch, up to merges of main; then both drafts are closed.'
+    branch, up to merges of main; then both drafts are closed. Since 2027-01-01 the branch also
+    weighs structures by the objects to choose from. Proposed, not decided by the user: after
+    cram2#1311 one pull request on main with b52149f225, b5cbb57cec and b820e8faef, then one
+    with 9714c216ba; the rest goes into parts 5 and 6.'
 - id: structure-trial-campaigns
   title: Structure trial campaigns
   track: applications
@@ -149,7 +152,7 @@ items:
     probability and condition the owner.'
 
 - id: faster-discrete-distributions
-  title: Truncate discrete distributions without building events
+  title: Fix the weights of truncated circuits and truncate discrete distributions faster
   branch: faster-discrete-distributions
   repository: cram2/cognitive_robot_abstract_machine
   pull_request_number: 1311
@@ -160,7 +163,8 @@ items:
   difficulty: routine
   kind: maintenance
   notes: 'Part 2 of the split of cram2#1308, on cram2 main; api-break. distributions.py, binomial.py,
-    rx/probabilistic_circuit.py, probabilistic_models/utils.py with their tests.'
+    rx/probabilistic_circuit.py, probabilistic_models/utils.py with their tests. Since 2027-01-01
+    also the bug fix a42ef1c42a, by decision of the user (tested at 5e5acbedba).'
 
 - id: relational-grounding-cleanup
   title: Ground parts without variables and refuse open relations
