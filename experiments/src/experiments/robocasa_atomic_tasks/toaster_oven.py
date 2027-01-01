@@ -27,6 +27,12 @@ class AdjustToasterOvenTemperature(JointGoalTask):
     RoboCasa asks.
     """
 
+    touch_tolerance: float = 0.01
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.RoboCasaAtomicTask.
+    touch_tolerance`.
+    """
+
     change: float = 0.3
     """
     How far the knob is turned, as a share of its range: RoboCasa asks for 0.15.
@@ -44,6 +50,12 @@ class AdjustToasterOvenTemperature(JointGoalTask):
 class TurnOnToasterOven(JointGoalTask):
     """
     Turn the timer knob of the toaster oven on.
+    """
+
+    touch_tolerance: float = 0.01
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.RoboCasaAtomicTask.
+    touch_tolerance`.
     """
 
     timer_share: float = 0.3

@@ -69,6 +69,12 @@ class SlideOvenRack(DoorShareTask):
     def target_share(self, episode: RoboCasaEpisode) -> float:
         return 1.0 if episode.environment.should_pull else 0.0
 
+    def separate_handles(self, episode: RoboCasaEpisode) -> None:
+        """
+        Differs from :meth:`DoorShareTask.separate_handles` in leaving the rack whole,
+        which is taken by its front edge.
+        """
+
     def solve(self, episode: RoboCasaEpisode) -> None:
         """
         Differs from :meth:`DoorShareTask.solve` in pulling the rack out by

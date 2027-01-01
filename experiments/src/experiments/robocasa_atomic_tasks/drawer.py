@@ -27,19 +27,37 @@ class OpenDrawer(DoorShareTask):
         return list(episode.environment.drawer.door_joint_names)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CloseDrawer(OpenDrawer):
     """
     Push the open drawer RoboCasa picked shut.
     """
 
     share: float = 0.0
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.share`.
+    """
+
+    def solve(self, episode: RoboCasaEpisode) -> None:
+        """
+        Differs from :meth:`DoorShareTask.solve` in first lifting the hand in a physical
+        simulation.
+        """
+        if episode.physically_simulated:
+            episode.lift_the_hand()
+        super().solve(episode)
 
 
 @dataclass
 class OpenFridgeDrawer(DoorShareTask):
     """
-    Pull the fridge's drawer RoboCasa checks fully open.
+    Pull the fridge's drawer RoboCasa checks most of the way open.
+    """
+
+    share: float = 0.85
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.share`; RoboCasa
+    takes the drawer for open from 0.7 on.
     """
 
     def joint_names(self, episode: RoboCasaEpisode) -> list[str]:

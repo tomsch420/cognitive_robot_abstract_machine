@@ -9,6 +9,7 @@ judge.
 from __future__ import annotations
 
 import logging
+import math
 import time
 from collections.abc import Callable
 from contextlib import contextmanager, nullcontext
@@ -73,9 +74,11 @@ from experiments.robocasa_atomic_tasks.skills import (
     StandAndPressAction,
     StandAndPushWithAFingerAction,
     TurnTheKnobByItsBarAction,
+    RaiseTheToolAsFarAsPossibleAction,
     WithdrawAction,
 )
 from experiments.robocasa_atomic_tasks.robots import TaskRobot
+from experiments.robocasa_atomic_tasks.sink_actions import BackOffAction
 from experiments.robocasa_atomic_tasks.stands import RobotClearance, StandFinder
 from experiments.robocasa_atomic_tasks.exceptions import (
     NoClearStandingPoseBehindTheStart,
@@ -123,6 +126,47 @@ if TYPE_CHECKING:
     from robocasa.models.fixtures import Fixture
 
 logger = logging.getLogger(__name__)
+
+
+# %% how a part is pushed shut
+
+
+@dataclass(kw_only=True)
+class ShuttingPush:
+    """
+    How the fingertips push a door, lid, drawer or rack shut.
+    """
+
+    attempts: int = 3
+    """
+    How often the part is pushed at most.
+    """
+
+    shortfall: float = 0.004
+    """
+    How far short of its closed position, as a share of its travel, the joint may stop.
+    """
+
+    downward_limit: float = 0.7
+    """
+    How steeply down, as the vertical component of the push, the fingertips may come in
+    along the push itself.
+    """
+
+    downward_tilt: float = 0.0
+    """
+    How far the fingertips point down in a push that is not steeper than the limit, in
+    radians, where it is not zero.
+    """
+
+    longest_push: float = math.inf
+    """
+    How far the joint is pushed at most at once, in its unit; the hand turns with a door
+    it pushes.
+    """
+
+
+# %% one episode
 
 
 @dataclass
@@ -543,6 +587,16 @@ class RoboCasaEpisode:
         """
         return ParkArmsAction(arms=self.robot.all_arms)
 
+    def lift_the_hand(self, *, height: float = 0.2) -> None:
+        """
+        Raise the hand of the acting arm straight up, as out of an open drawer RoboCasa
+        starts it in, which backing the base off would drag along.
+
+        :param height: How far the hand rises, if nothing above it is in the way, in
+            metres.
+        """
+        self.run([RaiseTheToolAsFarAsPossibleAction(arm=self.arm, height=height)])
+
     def get_clear(self, base_step: float = 0.1) -> bool:
         """
         Free the robot where it is closer to something than collision avoidance lets
@@ -910,21 +964,20 @@ class RoboCasaEpisode:
 
     def operate(
         self,
+        *,
         joint_name: str,
         world_position: float,
         threshold: float = 0.01,
         attempts: int = 4,
         shortfall: float = 0.05,
         minimum_following: float = 0.4,
+        back_off_distance: float = 0.0,
     ) -> None:
         """
         Move one of the fixtures' joints to a position by the part hanging from it,
-        standing wherever the part can be reached from, and park the arms afterwards.
-
-        In a physical simulation the joint moves as far as the fingers drag the part.
-        Where it has fallen short, the part is taken hold of again from where it stands
-        and moved on, aiming as far beyond the position as the joint fell behind last
-        time.
+        then park the arms. Where a physically simulated joint stops short, the part is
+        taken hold of again and moved on, aiming as far beyond the position as the joint
+        fell behind last time.
 
         :param joint_name: The name RoboCasa gives the joint.
         :param world_position: The position the joint is moved to, as the world states
@@ -936,6 +989,8 @@ class RoboCasaEpisode:
             travel, the joint may stop in a physical simulation before it is moved on.
         :param minimum_following: The smallest share of the way it is told to go that
             the joint is taken to go when the next attempt aims beyond the position.
+        :param back_off_distance: How far the base backs off before the arms are parked
+            in a physical simulation, in metres, so that they do not push the part back.
         """
         joint = self.joints.connection(joint_name)
         handle = self.joints.part_moved_by(joint_name)
@@ -958,7 +1013,13 @@ class RoboCasaEpisode:
             with self.allowances.gripper_may_touch(
                 self.arm, self.fixtures.bodies_around(handle.root)
             ):
-                self.take_hold_and_move(handle, joint, aim, threshold)
+                self.take_hold_and_move(
+                    handle=handle,
+                    joint=joint,
+                    goal=aim,
+                    threshold=threshold,
+                    back_off_distance=back_off_distance,
+                )
             if abs(joint.position - goal) <= shortfall * travel:
                 return
             logger.warning(
@@ -971,10 +1032,12 @@ class RoboCasaEpisode:
 
     def take_hold_and_move(
         self,
+        *,
         handle: Handle,
         joint: ActiveConnection1DOF,
         goal: float,
         threshold: float,
+        back_off_distance: float = 0.0,
     ) -> None:
         """
         Take hold of a part from a stand facing it and move a joint it hangs from to a
@@ -984,6 +1047,7 @@ class RoboCasaEpisode:
         :param joint: The joint.
         :param goal: The position the joint is moved to.
         :param threshold: How close the joint has to come to it.
+        :param back_off_distance: See :meth:`operate`.
         """
         stands = self.stands.stands_facing(self.bounds.center_of(handle.root))
         settling_time = self.finger_settling_time if self.physically_simulated else 0.0
@@ -1023,13 +1087,17 @@ class RoboCasaEpisode:
                 settling_time=settling_time,
             )
 
+        backs_off = self.physically_simulated and back_off_distance > 0.0
         self.perform_reaching(
             lambda through_free_space: [
                 self.create_parking_step(),
                 operate(through_free_space),
-                self.create_parking_step(),
+                *([] if backs_off else [self.create_parking_step()]),
             ]
         ).raise_if_failed()
+        if backs_off:
+            self.run([BackOffAction(distance=back_off_distance)])
+            self.run([self.create_parking_step()])
         logger.info("%s moved to %.4f", joint.name.name, joint.position)
 
     def press(self, geom_name: str, approach: np.ndarray | None = None) -> None:
@@ -1305,73 +1373,80 @@ class RoboCasaEpisode:
 
     def push_shut(
         self,
+        *,
         joint_name: str,
         world_position: float,
-        attempts: int = 3,
-        shortfall: float = 0.004,
-        downward_limit: float = 0.7,
+        push: ShuttingPush,
+        share_left_to_push: float = 0.0,
+        back_off_distance: float = 0.0,
     ) -> None:
         """
-        Push a door, lid, drawer or rack shut with the fingertips, pushing again where
-        it stopped short, and take hold of it by its handle where no push gets it shut.
-
-        The fingertips press the part, together with its handle, through the middle of
-        the handle, along the way the handle moves on closing. A part whose side to push
-        faces away from the robot is first taken hold of by its handle and moved most of
-        the way, see :meth:`operate`, then pushed shut, and taken hold of again if that
-        fails too.
+        Push a door, lid, drawer or rack shut with the fingertips. A part whose side to
+        push faces away from the robot, or that no push gets shut, is first taken hold
+        of once by its handle and moved most of the way, see :meth:`operate`, and taken
+        hold of again if the push after that fails too.
 
         :param joint_name: The name RoboCasa gives the joint.
         :param world_position: Its closed position, as the world states it.
-        :param attempts: How often the part is pushed at most.
-        :param shortfall: How far short of the position, as a share of the joint's
-            travel, the joint may stop.
-        :param downward_limit: See :meth:`push`.
+        :param push: How the part is pushed.
+        :param share_left_to_push: Which share of the way a part taken hold of first is
+            left for the push, so that the arm need not come close to what it closes.
+        :param back_off_distance: See :meth:`operate`.
         """
         joint = self.joints.connection(joint_name)
         handle = self.joints.part_moved_by(joint_name)
         goal = self.joints.within_limits(joint, world_position)
         if self.pushable(
             self.joints.push_direction(joint, goal, self.bounds.center_of(handle.root))
-        ) and self.pushed_shut(
-            joint, handle, goal, attempts, shortfall, downward_limit
-        ):
+        ) and self.pushed_shut(joint=joint, handle=handle, goal=goal, push=push):
             return
-        self.operate(joint_name, world_position)
-        if self.pushed_shut(joint, handle, goal, attempts, shortfall, downward_limit):
+        self.operate(
+            joint_name=joint_name,
+            world_position=goal + share_left_to_push * (joint.position - goal),
+            attempts=1,
+            back_off_distance=back_off_distance,
+        )
+        if self.pushed_shut(joint=joint, handle=handle, goal=goal, push=push):
             return
-        self.operate(joint_name, world_position, shortfall=shortfall)
+        self.operate(
+            joint_name=joint_name,
+            world_position=world_position,
+            shortfall=push.shortfall,
+            back_off_distance=back_off_distance,
+        )
 
     def pushed_shut(
         self,
+        *,
         joint: ActiveConnection1DOF,
         handle: Handle,
         goal: float,
-        attempts: int,
-        shortfall: float,
-        downward_limit: float,
+        push: ShuttingPush,
     ) -> bool:
         """
-        Push a part shut with the fingertips, see :meth:`push_shut`.
+        Push a part shut with the fingertips, pressing it together with its handle
+        through the middle of the handle, see :meth:`push_shut`.
 
         :param joint: The joint the part hangs from.
         :param handle: The part's handle.
         :param goal: The joint's closed position.
-        :param attempts: How often the part is pushed at most.
-        :param shortfall: How far short of ``goal``, as a share of the joint's travel,
-            the joint may stop.
-        :param downward_limit: See :meth:`push`.
+        :param push: How the part is pushed.
         :return: Whether the joint ended shut; ``False`` as soon as a push fails.
         """
-        tolerance = shortfall * self.joints.travel_of(joint)
-        for attempt in range(attempts):
+        tolerance = push.shortfall * self.joints.travel_of(joint)
+        for attempt in range(push.attempts):
             if abs(joint.position - goal) <= tolerance:
                 return True
             center = self.bounds.center_of(handle.root)
             approach = self.joints.push_direction(joint, goal, center)
-            if abs(approach[2]) > downward_limit:
+            if abs(approach[2]) > push.downward_limit:
                 approach = approach + self.stands.approach_towards(center)
                 approach = approach / np.linalg.norm(approach)
+            elif push.downward_tilt != 0.0:
+                level = approach * np.array([1.0, 1.0, 0.0])
+                approach = math.cos(push.downward_tilt) * level / np.linalg.norm(
+                    level
+                ) - math.sin(push.downward_tilt) * np.array([0.0, 0.0, 1.0])
             # only what moves with the part is pushed, not a button on it with a joint
             # of its own, such as the one that releases a kettle's lid
             boxes = [
@@ -1384,16 +1459,19 @@ class RoboCasaEpisode:
                     upper=np.max([box.upper for box in boxes], axis=0),
                 )
             )
+            aim = joint.position + float(
+                np.clip(goal - joint.position, -push.longest_push, push.longest_push)
+            )
             logger.info(
                 "Pushing %s shut from %.4f to %.4f",
                 joint.name.name,
                 joint.position,
-                goal,
+                aim,
             )
             with self.allowances.gripper_may_touch(
                 self.arm, self.fixtures.bodies_around(handle.root)
             ):
-                outcome = self.press_and_push(point, approach, joint, goal)
+                outcome = self.press_and_push(point, approach, joint, aim)
             if not outcome.succeeded:
                 logger.warning(
                     "Pushing %s shut failed after %s: %s",

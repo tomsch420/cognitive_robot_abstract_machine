@@ -10,7 +10,10 @@ import pytest
 import trimesh
 from numpy.typing import NDArray
 
-from experiments.robocasa_atomic_tasks.door_handles import RoboCasaDoorHandleSplitter
+from experiments.robocasa_atomic_tasks.door_handles import (
+    ProtrudingHandleDetacher,
+    RoboCasaDoorHandleSplitter,
+)
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
@@ -18,6 +21,7 @@ from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.pipeline.mesh_decomposition.base import MeshDecomposer
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Door
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import (
     Box,
     Cylinder,
@@ -190,3 +194,65 @@ def test_a_door_without_a_collision_cylinder_is_not_split(
     assert splitter.split_handle_off(door=door) is None
     assert door.handle is None
     assert len(door._world.bodies) == 1
+
+
+# %% moving the shape at the front into a handle
+
+
+def body_of_boxes(boxes: list[Box]) -> Body:
+    """
+    :param boxes: The collision shapes, their origins without a reference frame.
+    :return: A body, alone in its world, that collides as the boxes.
+    """
+    world = World()
+    body = Body(name=PrefixedName(name="part"))
+    for box in boxes:
+        box.origin = HomogeneousTransformationMatrix3Dimensional(
+            box.origin.to_np(), reference_frame=body
+        )
+    body.collision = ShapeCollection(shapes=boxes, reference_frame=body)
+    with world.modify_world():
+        world.add_kinematic_structure_entity(kinematic_structure_entity=body)
+    return body
+
+
+def box_at(*, y: float, scale: Scale) -> Box:
+    """
+    :param y: Where the middle of the box lies along the y-axis, in metres.
+    :param scale: The size of the box.
+    :return: The box.
+    """
+    return Box(
+        scale=scale,
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(y=y),
+    )
+
+
+def test_the_largest_narrow_shape_at_the_front_becomes_the_handle():
+    panel = box_at(y=0.0, scale=Scale(x=0.6, y=0.02, z=0.4))
+    mount = box_at(y=-0.045, scale=Scale(x=0.03, y=0.02, z=0.02))
+    front_bar = box_at(y=-0.05, scale=Scale(x=0.3, y=0.01, z=0.02))
+    part = body_of_boxes([panel, mount, front_bar])
+
+    handle = ProtrudingHandleDetacher(widest=0.08).detach_handle(part=part)
+
+    (shape,) = handle.root.collision.shapes
+    assert shape.scale == front_bar.scale
+    np.testing.assert_allclose(shape.origin.to_np(), front_bar.origin.to_np())
+    assert part.collision.shapes == [panel, mount]
+    assert isinstance(handle.root.parent_connection, FixedConnection)
+    assert handle.root.parent_connection.parent is part
+
+
+@pytest.mark.parametrize(
+    "scale",
+    [
+        pytest.param(Scale(x=0.3, y=0.02, z=0.02), id="a bar needs no handle"),
+        pytest.param(Scale(x=0.6, y=0.02, z=0.4), id="a panel has none"),
+    ],
+)
+def test_a_part_of_a_single_shape_keeps_it(scale: Scale):
+    part = body_of_boxes([box_at(y=0.0, scale=scale)])
+
+    assert ProtrudingHandleDetacher(widest=0.08).detach_handle(part=part) is None
+    assert len(part.collision.shapes) == 1

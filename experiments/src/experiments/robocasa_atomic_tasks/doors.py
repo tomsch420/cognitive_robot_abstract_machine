@@ -6,8 +6,13 @@ or shut by their handles.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from abc import ABC
+from dataclasses import dataclass, replace
 
+import numpy as np
+
+from coraplex.plans.executors import PlanOutcome
+from coraplex.robot_plans.actions.core.robot_body import SetGripperAction
 from experiments.robocasa_atomic_tasks.door_handles import RoboCasaDoorHandleSplitter
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
 from experiments.robocasa_atomic_tasks.let_down_doors import (
@@ -15,11 +20,13 @@ from experiments.robocasa_atomic_tasks.let_down_doors import (
     LetTheDoorDownByItsHandleAction,
 )
 from experiments.robocasa_atomic_tasks.robocasa_names import FixtureJointRole
-from experiments.robocasa_atomic_tasks.tasks import DoorShareTask
+from experiments.robocasa_atomic_tasks.sink_actions import BackOffAction
+from experiments.robocasa_atomic_tasks.tasks import DoorShareTask, JointGoal
 from semantic_digital_twin.adapters.robocasa_dataset.mujoco_compat import (
     robocasa_version_assertions_relaxed,
 )
-from semantic_digital_twin.semantic_annotations.semantic_annotations import Door
+from semantic_digital_twin.datastructures.definitions import GripperState
+from semantic_digital_twin.semantic_annotations.semantic_annotations import Door, Handle
 
 with robocasa_version_assertions_relaxed():
     from robocasa.models.scenes.scene_registry import LayoutType
@@ -32,6 +39,22 @@ class ManipulateFixtureDoors(DoorShareTask):
     """
     Swing every door of the fixture RoboCasa refers to as ``fxtr`` to a share of its
     travel.
+    """
+
+    share: float = 0.96
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.share`; RoboCasa
+    takes a door for open from 0.9 on.
+    """
+
+    shortfall: float = 0.05
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.shortfall`.
+    """
+
+    opening_threshold_share: float = 0.05
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.opening_threshold_share`.
     """
 
     def joint_names(self, episode: RoboCasaEpisode) -> list[str]:
@@ -104,6 +127,120 @@ class CloseFridge(OpenFridge):
     share: float = 0.0
 
 
+# %% doors hinged at their bottom edge
+
+
+@dataclass(kw_only=True)
+class LetDownDoorTask(DoorShareTask, ABC):
+    """
+    A task about a door hinged at its bottom edge, which a physically simulated robot
+    lets down by its handle from a stand to its left, and pushes shut from above.
+    """
+
+    downward_tilt: float = 0.6
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.downward_tilt`.
+    """
+
+    ajar_from_share: float = 0.25
+    """
+    The share of its travel from which on a door that did not open all the way is
+    pressed down from above.
+    """
+
+    longest_push: float = 0.45
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.longest_push`.
+    """
+
+    def move_the_joint(self, episode: RoboCasaEpisode, *, goal: JointGoal) -> None:
+        """
+        Differs from :meth:`DoorShareTask.move_the_joint` in trying
+        :class:`LetTheDoorDownByItsHandleAction` first to open the door in a physical
+        simulation.
+        """
+        if not episode.physically_simulated or self.target_share(episode) == 0.0:
+            super().move_the_joint(episode, goal=goal)
+            return
+        handle = episode.joints.part_moved_by(goal.joint_name)
+        outcome = episode.run(
+            [
+                LetTheDoorDownByItsHandleAction.from_handle(
+                    handle=handle, arm=episode.arm
+                )
+            ]
+        )
+        joint = episode.joints.connection(goal.joint_name)
+        tolerance = self.shortfall * episode.joints.travel_of(joint)
+        if outcome.succeeded and abs(joint.position - goal.world_position) <= tolerance:
+            return
+        self.let_go(episode, handle=handle)
+        if joint.position > self.ajar_from_share * episode.joints.travel_of(joint):
+            while joint.position < goal.world_position - tolerance:
+                self.press_down(
+                    episode,
+                    goal=replace(
+                        goal,
+                        world_position=min(
+                            goal.world_position, joint.position + self.longest_push
+                        ),
+                    ),
+                ).raise_if_failed()
+            return
+        super().move_the_joint(episode, goal=goal)
+
+    def let_go(self, episode: RoboCasaEpisode, *, handle: Handle) -> None:
+        """
+        Open the hand, back the base off and park the arms.
+
+        :param episode: The episode the task is performed in.
+        :param handle: The handle the hand may hold and brush on its way.
+        """
+        hand = episode.arm.end_effector
+        with episode.allowances.gripper_may_touch(
+            episode.arm, episode.fixtures.bodies_around(handle.root)
+        ):
+            for step in (
+                SetGripperAction(
+                    gripper_configuration=hand.default_configuration(
+                        state_type=GripperState.OPEN
+                    )
+                ),
+                BackOffAction(distance=self.back_off_distance),
+                episode.create_parking_step(),
+            ):
+                episode.run([step])
+
+    @staticmethod
+    def press_down(episode: RoboCasaEpisode, *, goal: JointGoal) -> PlanOutcome:
+        """
+        Press the upper edge of a door standing ajar down with the fingertips.
+
+        :param episode: The episode the task is performed in.
+        :param goal: The joint the door hangs from and the position it is pressed to.
+        :return: How the press ended.
+        """
+        handle = episode.joints.part_moved_by(goal.joint_name)
+        joint = episode.joints.connection(goal.joint_name)
+        plate = (
+            joint.child.collision.bounding_box_collection_in_frame(
+                reference_frame=joint.child
+            )
+            .bounding_box()
+            .to_array_bounds()
+        )
+        world_T_plate = joint.child.global_pose.to_np()
+        edge = (plate.lower + plate.upper) / 2
+        edge[2] = plate.upper[2]
+        point = world_T_plate[:3, :3] @ edge + world_T_plate[:3, 3]
+        with episode.allowances.gripper_may_touch(
+            episode.arm, episode.fixtures.bodies_around(handle.root)
+        ):
+            return episode.press_and_push(
+                point, np.array([0.0, 0.0, -1.0]), joint, goal.world_position
+            )
+
+
 # %% the oven's door
 
 
@@ -116,17 +253,13 @@ class OvenDoorTask(ManipulateFixtureDoors):
 
     layout: LayoutType = LayoutType.LAYOUT002
 
-    def compose(self) -> RoboCasaEpisode:
+    def separate_handles(self, episode: RoboCasaEpisode) -> None:
         """
-        Differs from :meth:`RoboCasaAtomicTask.compose` in splitting the handle off the
-        oven's door into a body of its own when the episode is simulated physically.
+        Differs from :meth:`DoorShareTask.separate_handles` in cutting the handle out of
+        the look of the door as well.
         """
-        episode = super().compose()
-        if not self.physics:
-            return episode
         for door in self.doors(episode):
             RoboCasaDoorHandleSplitter().split_handle_off(door=door)
-        return episode
 
 
 @dataclass(kw_only=True)
@@ -181,14 +314,14 @@ class CloseOven(OvenDoorTask):
 
 
 @dataclass
-class OpenDishwasher(ManipulateFixtureDoors):
+class OpenDishwasher(LetDownDoorTask, ManipulateFixtureDoors):
     """
     Let the dishwasher's door down.
     """
 
 
 @dataclass
-class CloseDishwasher(ManipulateFixtureDoors):
+class CloseDishwasher(LetDownDoorTask, ManipulateFixtureDoors):
     """
     Swing the dishwasher's let down door shut.
     """
@@ -200,9 +333,25 @@ class CloseDishwasher(ManipulateFixtureDoors):
 
 
 @dataclass
-class OpenToasterOvenDoor(DoorShareTask):
+class OpenToasterOvenDoor(LetDownDoorTask):
     """
     Let the toaster oven's door down.
+    """
+
+    share: float = 0.96
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.share`; RoboCasa
+    takes a door for open from 0.9 on.
+    """
+
+    shortfall: float = 0.05
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.shortfall`.
+    """
+
+    opening_threshold_share: float = 0.05
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.opening_threshold_share`.
     """
 
     def joint_names(self, episode: RoboCasaEpisode) -> list[str]:

@@ -9,6 +9,7 @@ performs, in the module named after the RoboCasa file that defines that task.
 from __future__ import annotations
 
 import logging
+import math
 from abc import ABC, abstractmethod
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
@@ -17,7 +18,8 @@ from pathlib import Path
 import numpy as np
 from typing_extensions import Any
 
-from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
+from experiments.robocasa_atomic_tasks.door_handles import ProtrudingHandleDetacher
+from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode, ShuttingPush
 from experiments.robocasa_atomic_tasks.recording import RobotViewVideo
 from experiments.robocasa_atomic_tasks.robots import RobotModel
 from experiments.robocasa_atomic_tasks.robocasa_names import RoboCasaObjectName
@@ -67,6 +69,14 @@ class RoboCasaAtomicTask(ABC):
     robot: RobotModel = RobotModel.PR2
     """
     The robot that performs the task.
+    """
+
+    touch_tolerance: float = 0.0
+    """
+    How deep a physically simulated robot may press into what it brushes before a
+    motion is given up, in metres; see
+    :meth:`~experiments.robocasa_atomic_tasks.fixtures.CollisionAllowances.
+    brushing_tolerated`.
     """
 
     collision_avoidance: bool = True
@@ -166,7 +176,14 @@ class RoboCasaAtomicTask(ABC):
                     )
                     plan_recorder = PlanRecorder(simulation=episode.simulation)
                     episode.executor_extensions.append(plan_recorder)
-                self.solve(episode)
+                with (
+                    episode.allowances.brushing_tolerated(
+                        robot=episode.robot, tolerance=self.touch_tolerance
+                    )
+                    if self.physics and self.touch_tolerance > 0.0
+                    else nullcontext()
+                ):
+                    self.solve(episode)
                 episode.let_physics_run()
             if video is not None:
                 video.stop()
@@ -218,7 +235,9 @@ class JointGoalTask(RoboCasaAtomicTask, ABC):
             with self.buffer_zones_scaled_towards_the_part_moved(
                 episode=episode, goal=goal
             ):
-                episode.operate(goal.joint_name, goal.world_position)
+                episode.operate(
+                    joint_name=goal.joint_name, world_position=goal.world_position
+                )
 
     def buffer_zones_scaled_towards_the_part_moved(
         self, *, episode: RoboCasaEpisode, goal: JointGoal
@@ -262,10 +281,80 @@ class DoorShareTask(JointGoalTask, ABC):
     :meth:`RoboCasaEpisode.push_shut`.
     """
 
+    touch_tolerance: float = 0.01
+    """
+    See :attr:`RoboCasaAtomicTask.touch_tolerance`.
+    """
+
     share: float = 1.0
     """
     The share of their travel the joints are moved to: 0 closed, 1 fully open.
     """
+
+    shortfall: float = 0.05
+    """
+    How far short of :attr:`share` the joints may stop in a physical simulation, as a
+    share of their travel.
+    """
+
+    threshold: float = 0.01
+    """
+    How close to their positions the joints have to come for a hold of their part to be
+    kept, as the world states them.
+    """
+
+    back_off_distance: float = 0.3
+    """
+    See :meth:`RoboCasaEpisode.operate`.
+    """
+
+    share_left_to_push: float = 0.3
+    """
+    See :meth:`RoboCasaEpisode.push_shut`.
+    """
+
+    downward_tilt: float = 0.0
+    """
+    See :attr:`ShuttingPush.downward_tilt`.
+    """
+
+    longest_push: float = math.inf
+    """
+    See :attr:`ShuttingPush.longest_push`.
+    """
+
+    opening_threshold_share: float = 0.0
+    """
+    How close at least that is for joints that are opened, as a share of their travel.
+    """
+
+    def compose(self) -> RoboCasaEpisode:
+        """
+        Differs from :meth:`RoboCasaAtomicTask.compose` in giving the parts to move
+        handles of their own when the episode is simulated physically.
+        """
+        episode = super().compose()
+        if self.physics:
+            self.separate_handles(episode)
+        return episode
+
+    def separate_handles(self, episode: RoboCasaEpisode) -> None:
+        """
+        Give each part to move that is too wide for the gripper, as it is modelled in
+        one piece with its handle, a handle of its own.
+
+        :param episode: The episode the task is performed in, before its simulation.
+        """
+        opening = episode.arm.end_effector.separation_when_open
+        for name in self.joint_names(episode):
+            handle = episode.joints.part_moved_by(name)
+            detached = ProtrudingHandleDetacher(widest=opening).detach_handle(
+                part=handle.root
+            )
+            if detached is None:
+                continue
+            with episode.world.modify_world():
+                episode.world.remove_semantic_annotation(semantic_annotation=handle)
 
     @abstractmethod
     def joint_names(self, episode: RoboCasaEpisode) -> list[str]:
@@ -290,11 +379,63 @@ class DoorShareTask(JointGoalTask, ABC):
 
     def solve(self, episode: RoboCasaEpisode) -> None:
         for goal in self.joint_goals(episode):
-            shut = episode.joints.world_position_at_share(goal.joint_name, 0.0)
+            self.move_the_joint(episode, goal=goal)
+
+    def move_the_joint(self, episode: RoboCasaEpisode, *, goal: JointGoal) -> None:
+        """
+        Have the robot move a door, drawer or rack; its hand and wrist may brush the part
+        and what lies in it.
+
+        :param episode: The episode the task is performed in.
+        :param goal: The joint moved and its position.
+        """
+        joint = episode.joints.connection(goal.joint_name)
+        part = [
+            body
+            for body in episode.world.get_kinematic_structure_entities_of_branch(
+                root=joint.child
+            )
+            if body in episode.world.bodies_with_collision
+        ]
+        part += episode.placement.objects_near(
+            box=episode.bounds.of_branch(joint.child, rigidly_attached=True),
+            besides=joint.child,
+        )
+        shut = episode.joints.world_position_at_share(goal.joint_name, 0.0)
+        with episode.allowances.hand_and_wrist_may_touch(arm=episode.arm, bodies=part):
             if episode.physically_simulated and goal.world_position == shut:
-                episode.push_shut(goal.joint_name, goal.world_position)
-            else:
-                episode.operate(goal.joint_name, goal.world_position)
+                episode.push_shut(
+                    joint_name=goal.joint_name,
+                    world_position=goal.world_position,
+                    push=ShuttingPush(
+                        downward_tilt=self.downward_tilt,
+                        longest_push=self.longest_push,
+                    ),
+                    share_left_to_push=self.share_left_to_push,
+                    back_off_distance=self.back_off_distance,
+                )
+                return
+            episode.operate(
+                joint_name=goal.joint_name,
+                world_position=goal.world_position,
+                shortfall=self.shortfall,
+                threshold=self.goal_threshold(episode, goal=goal),
+                back_off_distance=self.back_off_distance,
+            )
+
+    def goal_threshold(self, episode: RoboCasaEpisode, *, goal: JointGoal) -> float:
+        """
+        :param episode: The episode the task is performed in.
+        :param goal: A joint moved and its position.
+        :return: How close to its position the joint has to come.
+        """
+        if self.target_share(episode) == 0.0:
+            return self.threshold
+        joint = episode.joints.connection(goal.joint_name)
+        return max(
+            self.threshold,
+            self.opening_threshold_share * episode.joints.travel_of(joint),
+        )
 
 
 @dataclass
@@ -302,6 +443,11 @@ class PushTask(RoboCasaAtomicTask, ABC):
     """
     A task accomplished by pushing a part of a fixture with the fingertips until the
     joint it hangs from stands at a position, such as a switch or a lever.
+    """
+
+    touch_tolerance: float = 0.01
+    """
+    See :attr:`RoboCasaAtomicTask.touch_tolerance`.
     """
 
     @abstractmethod
@@ -320,6 +466,11 @@ class PushTask(RoboCasaAtomicTask, ABC):
 class PressTask(RoboCasaAtomicTask, ABC):
     """
     A task accomplished by pressing a button RoboCasa senses by contact alone.
+    """
+
+    touch_tolerance: float = 0.01
+    """
+    See :attr:`RoboCasaAtomicTask.touch_tolerance`.
     """
 
     @abstractmethod

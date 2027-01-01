@@ -89,6 +89,35 @@ class PickAndPlaceFromAbove(PickAndPlaceTask, ABC):
         ).perform()
 
 
+@dataclass(kw_only=True)
+class AtAnOpenDrawer(PickAndPlaceFromAbove, ABC):
+    """
+    Pull the drawer RoboCasa left half open all the way out before taking the object, so
+    that the hand fits between the drawer's front and the counter above it.
+    """
+
+    drawer_share: float = 0.95
+    """
+    The share of its travel the drawer is pulled out to.
+    """
+
+    back_off_distance: float = 0.3
+    """
+    How far the base backs off after letting go of the drawer, in metres.
+    """
+
+    def prepare(self, episode: RoboCasaEpisode) -> None:
+        episode.lift_the_hand()
+        for joint_name in episode.environment.drawer.door_joint_names:
+            episode.operate(
+                joint_name=joint_name,
+                world_position=episode.joints.world_position_at_share(
+                    joint_name, self.drawer_share
+                ),
+                back_off_distance=self.back_off_distance,
+            )
+
+
 # %% where an object goes
 
 
@@ -227,6 +256,11 @@ class OntoReceptacleFromAbove(PickAndPlaceFromAbove, OntoReceptacle):
     Let the object down on or in another of the task's objects, which is open to above.
     """
 
+    dropped_in: bool = False
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.from_above.Destination.dropped_in`.
+    """
+
     def destination(self, episode: RoboCasaEpisode) -> Destination:
         receptacle = episode.object_body(self.receptacle)
         return Destination(
@@ -239,6 +273,7 @@ class OntoReceptacleFromAbove(PickAndPlaceFromAbove, OntoReceptacle):
             ],
             spots=[episode.placement.above_the_origin_of(receptacle=receptacle)],
             bounds=episode.placement.bounds_around_the_origin_of(receptacle=receptacle),
+            dropped_in=self.dropped_in,
         )
 
 
@@ -476,8 +511,8 @@ class PickPlaceFridgeDrawerToShelf(IntoFixture):
         ]
 
 
-@dataclass
-class PickPlaceCounterToDrawer(IntoFixtureFromAbove):
+@dataclass(kw_only=True)
+class PickPlaceCounterToDrawer(AtAnOpenDrawer, IntoFixtureFromAbove):
     """
     Take the object from the counter and drop it into the open drawer from just above
     it.
@@ -489,8 +524,8 @@ class PickPlaceCounterToDrawer(IntoFixtureFromAbove):
         return episode.environment.drawer
 
 
-@dataclass
-class PickPlaceDrawerToCounter(OntoCounterFromAbove):
+@dataclass(kw_only=True)
+class PickPlaceDrawerToCounter(AtAnOpenDrawer, OntoCounterFromAbove):
     """
     Take the object out of the open drawer and put it on the counter.
     """
@@ -531,6 +566,10 @@ class MakeIcedCoffee(OntoReceptacleFromAbove):
 
     picked_object: RoboCasaObjectName = RoboCasaObjectName.ICE_CUBE
     receptacle: RoboCasaObjectName = RoboCasaObjectName.CUP
+    dropped_in: bool = True
+    """
+    See :attr:`OntoReceptacleFromAbove.dropped_in`.
+    """
 
 
 @dataclass

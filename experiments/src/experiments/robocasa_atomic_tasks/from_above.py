@@ -313,6 +313,12 @@ class SetDownFromAboveAction(HandlesAnObjectFromAbove):
     touches nothing yet, so that the arm stays above the rim of what it goes into.
     """
 
+    dropped_in: bool = False
+    """
+    Whether the gripper lets go of the object above its spot instead of lowering it, as
+    into a glass too narrow for the fingers.
+    """
+
     spot_tolerance: float = 0.015
     """
     How far from above its spot the carry may leave the object, in metres, for an arm
@@ -337,6 +343,20 @@ class SetDownFromAboveAction(HandlesAnObjectFromAbove):
     """
 
     def create_steps(self) -> list[StatechartNode]:
+        lowering = Deferred(
+            name="set the object down",
+            task=LowerTheToolUntilTouchingAction(
+                arm=self.arm,
+                bodies=[
+                    self.held,
+                    *self.arm.end_effector.bodies_with_collision,
+                ],
+                others=self.destination_bodies,
+                distance=self.lowering_distance,
+                must_touch=False,
+                hold_base=True,
+            ),
+        )
         return [
             Deferred(
                 name="carry the object above its spot",
@@ -348,20 +368,7 @@ class SetDownFromAboveAction(HandlesAnObjectFromAbove):
                     position_threshold=self.spot_tolerance,
                 ),
             ),
-            Deferred(
-                name="set the object down",
-                task=LowerTheToolUntilTouchingAction(
-                    arm=self.arm,
-                    bodies=[
-                        self.held,
-                        *self.arm.end_effector.bodies_with_collision,
-                    ],
-                    others=self.destination_bodies,
-                    distance=self.lowering_distance,
-                    must_touch=False,
-                    hold_base=True,
-                ),
-            ),
+            *([] if self.dropped_in else [lowering]),
             self.open_the_gripper(
                 width=self.arm.end_effector.fingertips.separation + self.room_to_let_go
             ),
@@ -443,6 +450,11 @@ class Destination:
     bounds: CoordinateBounds
     """
     The box the middle of the object lies in or above once it is there.
+    """
+
+    dropped_in: bool = False
+    """
+    See :attr:`SetDownFromAboveAction.dropped_in`.
     """
 
     def lies_below(self, *, object_bounds: CoordinateBounds) -> bool:
@@ -654,6 +666,7 @@ class MoveFromAbove:
                     + episode.placement.objects_near(
                         box=destination.bounds, besides=self.graspable.root
                     ),
+                    dropped_in=destination.dropped_in,
                     room_for_the_arm=self.room_for_the_arm(tilt=self.tilt_of_the_hand),
                 )
             ]

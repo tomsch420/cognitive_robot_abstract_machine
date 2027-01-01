@@ -6,7 +6,7 @@ them.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from typing_extensions import TYPE_CHECKING, Iterator, Sequence
@@ -16,8 +16,9 @@ from semantic_digital_twin.collision_checking.collision_matrix import CollisionR
 from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionBetweenGroups,
     AvoidCollisionBetweenGroups,
+    AvoidExternalCollisions,
 )
-from semantic_digital_twin.robots.robot_parts import Arm
+from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.geometry import CoordinateBounds
 from semantic_digital_twin.world_description.world_entity import Body
@@ -128,6 +129,31 @@ class CollisionAllowances:
     The world whose collision rules are changed.
     """
 
+    touch_tolerance: float = field(default=0.0, init=False)
+    """
+    How deep the arm may press into what it is kept from before a motion is given up,
+    in metres, see :meth:`brushing_tolerated`.
+    """
+
+    @contextmanager
+    def brushing_tolerated(
+        self, *, robot: AbstractRobot, tolerance: float
+    ) -> Iterator[None]:
+        """
+        Let a robot brush anything lightly without giving up its motion while the
+        context is entered, as a physically simulated arm does that lags behind.
+
+        :param robot: The robot.
+        :param tolerance: How deep it may press into what it brushes, in metres.
+        """
+        rule = AvoidExternalCollisions(robot=robot, violated_distance=-tolerance)
+        self.touch_tolerance = tolerance
+        try:
+            with self.rules_applied(default_rules=[rule]):
+                yield
+        finally:
+            self.touch_tolerance = 0.0
+
     @contextmanager
     def bodies_may_touch(
         self, group_a: Sequence[Body], group_b: Sequence[Body]
@@ -167,9 +193,32 @@ class CollisionAllowances:
             body_group_a=list(arm.bodies_with_collision),
             body_group_b=list(bodies),
             buffer_zone_distance=arm_buffer_zone_distance,
-            violated_distance=0.0,
+            violated_distance=-self.touch_tolerance,
         )
         with self.rules_applied(ignore_rules=[gripper_rule], default_rules=[arm_rule]):
+            yield
+
+    @contextmanager
+    def hand_and_wrist_may_touch(
+        self, *, arm: Arm, bodies: Sequence[Body], number_of_links: int = 3
+    ) -> Iterator[None]:
+        """
+        Let the hand of an arm and the links it hangs from touch some bodies while the
+        context is entered, as they do when a door swings around the hand that holds it.
+
+        :param arm: The arm.
+        :param bodies: The bodies.
+        :param number_of_links: How many links, counted from the hand, may touch them.
+        """
+        links = list(arm.end_effector.bodies_with_collision)
+        link = arm.end_effector.root
+        for _ in range(number_of_links):
+            link = link.parent_connection.parent
+            links.append(link)
+        rule = AllowCollisionBetweenGroups(
+            body_group_a=links, body_group_b=list(bodies)
+        )
+        with self.rules_applied(ignore_rules=[rule]):
             yield
 
     @contextmanager
