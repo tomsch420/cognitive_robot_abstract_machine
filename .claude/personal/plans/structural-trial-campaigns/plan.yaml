@@ -46,7 +46,6 @@ items:
   session: local session 5060a673-771e-4a1d-b68a-cff1df1f833a
   depends_on:
   - open-structure-drawing
-  - truncation-to-several-objects
   notes: 'Whole branch: cram2#1308 and #109, drafts, split into six parts opened one at a time,
     as the description of cram2#1308 lists them. This item is part 6: weighing structures by stated
     values and conditions on values of parts. The last part must end with the code of this
@@ -190,17 +189,4 @@ items:
     structure_conditions.py with cram2#1309 (a true alternative or a false conjunct decides
     also where the other operand is on a missing part).'
 
-- id: truncation-to-several-objects
-  title: Copy only the affected part of a circuit when truncating to several objects
-  branch: truncation-to-several-objects
-  repository: cram2/cognitive_robot_abstract_machine
-  pull_request_number: 1317
-  track: relational-structure
-  session: local session 5060a673-771e-4a1d-b68a-cff1df1f833a
-  depends_on: []
-  status: in progress
-  difficulty: intricate
-  kind: feature
-  notes: 'Split from cram2#1308, on cram2 main; api-break. b52149f225, b5cbb57cec and b820e8faef of that
-    branch, tested at 8b22e8e97e.'
-landed_item_count: 7
+landed_item_count: 8
