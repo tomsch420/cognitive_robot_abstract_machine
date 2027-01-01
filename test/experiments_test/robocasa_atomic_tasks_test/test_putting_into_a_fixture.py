@@ -11,16 +11,10 @@ from typing_extensions import Iterator
 pytest.importorskip("robosuite", reason="robosuite is not installed")
 
 from experiments.robocasa_atomic_tasks.exceptions import NothingTouched
-from experiments.robocasa_atomic_tasks.into_fixtures import (
-    PutIntoAFixtureFromAbove,
-)
 from experiments.robocasa_atomic_tasks.pick_place import PickPlaceCounterToSink
 from experiments.robocasa_atomic_tasks.robots import RobotModel
 from experiments.robocasa_atomic_tasks.skills import (
     LowerTheToolUntilTouchingAction,
-)
-from krrood_spatial_math.spatial_types import (
-    Point3Dimensional,
 )
 from .test_sink_actions import SinkOfAnEpisode
 
@@ -44,23 +38,6 @@ def sink(counter_to_sink: SinkOfAnEpisode) -> SinkOfAnEpisode:
     return counter_to_sink
 
 
-def put_into_the_sink(sink: SinkOfAnEpisode) -> PutIntoAFixtureFromAbove:
-    """
-    :param sink: The sink of an episode asking for an object put into it.
-    :return: What puts the object into the sink on the first spot the task offers.
-    """
-    episode = sink.episode
-    task = PickPlaceCounterToSink()
-    [spot, *_] = task.spots(episode)
-    return PutIntoAFixtureFromAbove(
-        episode=episode,
-        graspable=episode.graspable(task.picked_object),
-        fixture=sink.basin,
-        fixture_bodies=episode.fixtures.bodies_of(task.fixture(episode)),
-        spot=Point3Dimensional(*spot, reference_frame=episode.world.root),
-    )
-
-
 # %% putting the object into the sink
 
 
@@ -68,9 +45,8 @@ def test_putting_the_object_into_the_sink_from_above_accomplishes_the_task(
     sink: SinkOfAnEpisode,
 ):
     episode = sink.episode
-    episode.run([sink.lift_the_hand_out()]).raise_if_failed()
 
-    put_into_the_sink(sink).perform()
+    PickPlaceCounterToSink().solve(episode)
 
     episode.judge.mirror.synchronize()
     assert episode.judge.pass_judgement().accomplished

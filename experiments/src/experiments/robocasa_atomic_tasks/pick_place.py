@@ -10,6 +10,7 @@ places objects in, and the top of a receptacle.
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -20,9 +21,8 @@ from experiments.robocasa_atomic_tasks.counter_to_oven import (
     MoveFromTheCounterOntoTheOvenTray,
 )
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
-from experiments.robocasa_atomic_tasks.into_fixtures import (
-    PutIntoAFixtureFromAbove,
-)
+from experiments.robocasa_atomic_tasks.exceptions import NoPlacementSpot
+from experiments.robocasa_atomic_tasks.from_above import Destination, MoveFromAbove
 from experiments.robocasa_atomic_tasks.robocasa_names import (
     FixtureRegionPrefix,
     RoboCasaObjectName,
@@ -31,16 +31,63 @@ from experiments.robocasa_atomic_tasks.robocasa_names import (
 from experiments.robocasa_atomic_tasks.sink import SinkActions
 from experiments.robocasa_atomic_tasks.sink_to_plate import MoveFromTheSinkOntoAPlate
 from experiments.robocasa_atomic_tasks.tasks import PickAndPlaceTask
-from krrood_spatial_math.spatial_types import Point3Dimensional
 from semantic_digital_twin.adapters.robocasa_dataset.mujoco_compat import (
     robocasa_version_assertions_relaxed,
 )
+from semantic_digital_twin.world_description.geometry import CoordinateBounds
 
 with robocasa_version_assertions_relaxed():
     from robocasa.models.scenes.scene_registry import LayoutType
 
 if TYPE_CHECKING:
     from robocasa.models.fixtures import Fixture
+
+# %% how an object is moved
+
+
+@dataclass(kw_only=True)
+class PickAndPlaceFromAbove(PickAndPlaceTask, ABC):
+    """
+    Take the object from straight above and set it down at a destination open to above,
+    when the episode is simulated physically.
+    """
+
+    tilts: tuple[float, ...] = (0.0, math.pi / 4)
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.from_above.MoveFromAbove.tilts`.
+    """
+
+    @abstractmethod
+    def destination(self, episode: RoboCasaEpisode) -> Destination:
+        """
+        :param episode: The episode the task is performed in.
+        :return: Where the object goes, as everything stands now.
+        """
+
+    def prepare(self, episode: RoboCasaEpisode) -> None:
+        """
+        Make way for taking the object; nothing unless a task has something in the way.
+
+        :param episode: The episode the task is performed in.
+        """
+
+    def solve(self, episode: RoboCasaEpisode) -> None:
+        """
+        Differs from :meth:`PickAndPlaceTask.solve` in moving the object by
+        :class:`~experiments.robocasa_atomic_tasks.from_above.MoveFromAbove` when the
+        episode is simulated physically.
+        """
+        if not episode.physically_simulated:
+            super().solve(episode)
+            return
+        self.prepare(episode)
+        MoveFromAbove(
+            episode=episode,
+            graspable=episode.graspable(self.picked_object),
+            find_destination=lambda: self.destination(episode),
+            tilts=self.tilts,
+        ).perform()
+
 
 # %% where an object goes
 
@@ -87,6 +134,26 @@ class IntoFixture(PickAndPlaceTask, ABC):
         )
 
 
+@dataclass(kw_only=True)
+class IntoFixtureFromAbove(PickAndPlaceFromAbove, IntoFixture, ABC):
+    """
+    Let the object down into a fixture open to above.
+    """
+
+    def destination(self, episode: RoboCasaEpisode) -> Destination:
+        fixture = self.fixture(episode)
+        bounds = episode.placement.bounds_of_the_inside(
+            fixture=fixture, region_names=self.regions(episode)
+        )
+        middle = (bounds.lower + bounds.upper) / 2
+        middle[2] = bounds.upper[2] if self.dropped_in else bounds.lower[2]
+        return Destination(
+            bodies=episode.fixtures.bodies_of(fixture),
+            spots=self.spots(episode) or [middle],
+            bounds=bounds,
+        )
+
+
 @dataclass
 class OntoCounter(PickAndPlaceTask):
     """
@@ -113,6 +180,32 @@ class OntoCounter(PickAndPlaceTask):
         return world_T_base[:3, 3] + reach * world_T_base[:3, 0]
 
 
+@dataclass(kw_only=True)
+class OntoCounterFromAbove(PickAndPlaceFromAbove, OntoCounter):
+    """
+    Let the object down onto the counter RoboCasa refers to.
+    """
+
+    def destination(self, episode: RoboCasaEpisode) -> Destination:
+        """
+        :raises NoPlacementSpot: If the counter has no free spot.
+        """
+        spots = self.spots(episode)
+        if not spots:
+            raise NoPlacementSpot(body=episode.object_body(self.picked_object))
+        bodies = episode.fixtures.bodies_of(episode.environment.counter)
+        boxes = [episode.bounds.of_body(body) for body in bodies]
+        top = spots[0][2]
+        return Destination(
+            bodies=bodies,
+            spots=spots,
+            bounds=CoordinateBounds(
+                lower=np.append(np.min([box.lower[:2] for box in boxes], axis=0), top),
+                upper=np.append(np.max([box.upper[:2] for box in boxes], axis=0), top),
+            ),
+        )
+
+
 @dataclass
 class OntoReceptacle(PickAndPlaceTask):
     """
@@ -126,6 +219,27 @@ class OntoReceptacle(PickAndPlaceTask):
 
     def spots(self, episode: RoboCasaEpisode) -> list[np.ndarray]:
         return episode.placement.on_receptacle(episode.object_body(self.receptacle))
+
+
+@dataclass(kw_only=True)
+class OntoReceptacleFromAbove(PickAndPlaceFromAbove, OntoReceptacle):
+    """
+    Let the object down on or in another of the task's objects, which is open to above.
+    """
+
+    def destination(self, episode: RoboCasaEpisode) -> Destination:
+        receptacle = episode.object_body(self.receptacle)
+        return Destination(
+            bodies=[
+                body
+                for body in episode.world.get_kinematic_structure_entities_of_branch(
+                    root=receptacle
+                )
+                if body in episode.world.bodies_with_collision
+            ],
+            spots=[episode.placement.above_the_origin_of(receptacle=receptacle)],
+            bounds=episode.placement.bounds_around_the_origin_of(receptacle=receptacle),
+        )
 
 
 # %% RoboCasa's pick and place tasks
@@ -149,7 +263,7 @@ class PickPlaceCabinetToCounter(OntoCounter):
 
 
 @dataclass
-class PickPlaceCounterToSink(IntoFixture):
+class PickPlaceCounterToSink(IntoFixtureFromAbove):
     """
     Take the object from the counter and drop it into the sink from just above its rim.
     """
@@ -173,28 +287,14 @@ class PickPlaceCounterToSink(IntoFixture):
             in_the_way=[spout],
         ) or super().spots(episode)
 
-    def solve(self, episode: RoboCasaEpisode) -> None:
+    def prepare(self, episode: RoboCasaEpisode) -> None:
         """
-        Differs from :meth:`PickAndPlaceTask.solve` in taking the object from straight
-        above and setting it down in the basin, by :class:`~experiments.robocasa_atomic_
-        tasks.into_fixtures.PutIntoAFixtureFromAbove`, when the episode is simulated
-        physically.
+        Differs from :meth:`PickAndPlaceFromAbove.prepare` in lifting the hand out of
+        the basin.
         """
-        if not episode.physically_simulated:
-            super().solve(episode)
-            return
         sink = SinkActions(episode=episode)
         if sink.hand_is_in_the_basin:
             episode.run([sink.lift_the_hand_out()]).raise_if_failed()
-        PutIntoAFixtureFromAbove(
-            episode=episode,
-            graspable=episode.graspable(self.picked_object),
-            fixture=sink.basin,
-            fixture_bodies=episode.fixtures.bodies_of(self.fixture(episode)),
-            spot=Point3Dimensional(
-                *self.spots(episode)[0], reference_frame=episode.world.root
-            ),
-        ).perform()
 
 
 @dataclass
@@ -266,33 +366,43 @@ class PickPlaceCounterToOven(OntoReceptacle):
 
 
 @dataclass
-class PickPlaceCounterToStove(OntoReceptacle):
+class PickPlaceCounterToStove(OntoReceptacleFromAbove):
     """
     Take the food from the plate on the counter and put it in the pan on the stove.
     """
 
 
 @dataclass
-class PickPlaceStoveToCounter(OntoReceptacle):
+class PickPlaceStoveToCounter(OntoReceptacleFromAbove):
     """
     Take the food out of the pan on the stove and put it on the plate on the counter.
     """
 
 
-@dataclass
-class PickPlaceToasterToCounter(OntoReceptacle):
+@dataclass(kw_only=True)
+class PickPlaceToasterToCounter(OntoReceptacleFromAbove):
     """
     Take the toasted item out of the toaster and put it on the plate.
+    """
+
+    tilts: tuple[float, ...] = (math.pi / 4, math.pi / 3)
+    """
+    Leans back all the time, since the appliance stands below a cabinet.
     """
 
     receptacle: RoboCasaObjectName = RoboCasaObjectName.PLATE
 
 
-@dataclass
-class PickPlaceCounterToToasterOven(IntoFixture):
+@dataclass(kw_only=True)
+class PickPlaceCounterToToasterOven(IntoFixtureFromAbove):
     """
     Take the object from the counter and put it on the rack or tray of the toaster oven
     RoboCasa slid out.
+    """
+
+    tilts: tuple[float, ...] = (math.pi / 4, math.pi / 3)
+    """
+    Leans back all the time, since the appliance stands below a cabinet.
     """
 
     def fixture(self, episode: RoboCasaEpisode) -> Fixture:
@@ -302,19 +412,25 @@ class PickPlaceCounterToToasterOven(IntoFixture):
         return [episode.environment.chosen_toaster_receptacle]
 
 
-@dataclass
-class PickPlaceToasterOvenToCounter(OntoReceptacle):
+@dataclass(kw_only=True)
+class PickPlaceToasterOvenToCounter(OntoReceptacleFromAbove):
     """
     Take the object from the toaster oven's tray and put it on the plate on the counter.
     """
 
-
-@dataclass
-class PickPlaceCounterToStandMixer(IntoFixture):
+    tilts: tuple[float, ...] = (math.pi / 4, math.pi / 3)
     """
-    Take the object from the counter and put it into the stand mixer's bowl.
+    Leans back all the time, since the appliance stands below a cabinet.
     """
 
+
+@dataclass(kw_only=True)
+class PickPlaceCounterToStandMixer(IntoFixtureFromAbove):
+    """
+    Take the object from the counter and drop it into the stand mixer's bowl.
+    """
+
+    dropped_in: bool = True
     margin: float = 0.0
 
     def fixture(self, episode: RoboCasaEpisode) -> Fixture:
@@ -361,7 +477,7 @@ class PickPlaceFridgeDrawerToShelf(IntoFixture):
 
 
 @dataclass
-class PickPlaceCounterToDrawer(IntoFixture):
+class PickPlaceCounterToDrawer(IntoFixtureFromAbove):
     """
     Take the object from the counter and drop it into the open drawer from just above
     it.
@@ -374,16 +490,21 @@ class PickPlaceCounterToDrawer(IntoFixture):
 
 
 @dataclass
-class PickPlaceDrawerToCounter(OntoCounter):
+class PickPlaceDrawerToCounter(OntoCounterFromAbove):
     """
     Take the object out of the open drawer and put it on the counter.
     """
 
 
-@dataclass
-class PickPlaceCounterToBlender(IntoFixture):
+@dataclass(kw_only=True)
+class PickPlaceCounterToBlender(IntoFixtureFromAbove):
     """
     Take the object from the counter and drop it into the blender's jar.
+    """
+
+    tilts: tuple[float, ...] = (math.pi / 4, math.pi / 3)
+    """
+    Leans back all the time, since the appliance stands below a cabinet.
     """
 
     margin: float = 0.0
@@ -393,7 +514,7 @@ class PickPlaceCounterToBlender(IntoFixture):
 
 
 @dataclass
-class CheesyBread(OntoReceptacle):
+class CheesyBread(OntoReceptacleFromAbove):
     """
     Take the wedge of cheese and put it on the slice of bread on the cutting board.
     """
@@ -403,7 +524,7 @@ class CheesyBread(OntoReceptacle):
 
 
 @dataclass
-class MakeIcedCoffee(OntoReceptacle):
+class MakeIcedCoffee(OntoReceptacleFromAbove):
     """
     Take an ice cube from the bowl and drop it into the glass of coffee.
     """
@@ -413,7 +534,7 @@ class MakeIcedCoffee(OntoReceptacle):
 
 
 @dataclass
-class PackDessert(OntoReceptacle):
+class PackDessert(OntoReceptacleFromAbove):
     """
     Take the dessert and put it into the container holding the cooked food.
     """

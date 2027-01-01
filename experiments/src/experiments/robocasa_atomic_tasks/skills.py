@@ -14,10 +14,10 @@ from __future__ import annotations
 
 from abc import ABC
 from dataclasses import dataclass, field
+from datetime import timedelta
 
+import krrood.symbolic_math.symbolic_math as sm
 import numpy as np
-from scipy.spatial.transform import Rotation, Slerp
-
 from coraplex.datastructures.trajectory import PoseTrajectory
 from coraplex.querying.grasp_closeness import GraspCloseness
 from coraplex.robot_plans.actions.base import GoalAction, SequentialAction
@@ -49,6 +49,7 @@ from experiments.robocasa_atomic_tasks.free_space import FreeSpacePathPlanner
 from experiments.robocasa_atomic_tasks.geometry import ApproachFrame, BodyBounds
 from experiments.robocasa_atomic_tasks.grasps import KitchenGrasps
 from giskardpy.motion_statechart.graph_node import MotionNodeArtifacts
+from giskardpy.motion_statechart.monitors.progress_monitors import Stalled
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPose, HoldPose
 from giskardpy.motion_statechart.tasks.grasped_mechanism import (
     ArticulateGraspedMechanism,
@@ -65,8 +66,14 @@ from krrood.entity_query_language.verbalization.vocabulary.parts_of_speech impor
     FunctionVerbalizationTemplates,
 )
 from krrood.patterns.classproperty import classproperty
-import krrood.symbolic_math.symbolic_math as sm
 from krrood.symbolic_math.symbolic_math import FloatVariable, trinary_logic_and
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Pose3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
+from scipy.spatial.transform import Rotation, Slerp
 from semantic_digital_twin.adapters.multi_sim import MujocoSynchronizer
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionRule
 from semantic_digital_twin.collision_checking.collision_rules import (
@@ -81,16 +88,10 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Handle,
     KnobWithHandle,
 )
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-    Point3Dimensional,
-    Pose3Dimensional,
-)
-from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 from semantic_digital_twin.world_description.geometry import CoordinateBounds
+from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from semantic_digital_twin.world_description.world_entity import (
     Body,
     KinematicStructureEntity,
@@ -1753,6 +1754,34 @@ class RaiseTheToolAction(MovesTheToolVertically, GoalAction):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
+class RaiseTheToolAsFarAsPossibleAction(RaiseTheToolAction):
+    """
+    Differs from :class:`RaiseTheToolAction` in also ending where something above the
+    arm keeps the tool frame from rising any farther.
+    """
+
+    time_standing_still: timedelta = timedelta(seconds=2)
+    """
+    How long the tool frame stands still until it counts as held back.
+    """
+
+    def create_goal(self) -> StatechartNode:
+        upwards = super().create_goal()
+        return Parallel(
+            name="rise as far as possible",
+            nodes=[
+                upwards,
+                Stalled(
+                    name="held back",
+                    monitored_node=upwards,
+                    timeout=self.time_standing_still,
+                ),
+            ],
+            minimum_success=1,
+        )
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
 class MoveTheToolInAStraightLineAction(HoldsBase, GoalAction):
     """
     Moves the tool frame of an arm in a straight line from where it is to a pose.
@@ -1825,6 +1854,11 @@ class LowerTheToolUntilTouchingAction(MovesTheToolVertically, SequentialAction):
     Whether going the whole distance without the bodies touching is a failure.
     """
 
+    time_standing_still: timedelta = timedelta(seconds=2)
+    """
+    How long the tool frame stands still until it counts as held up by something.
+    """
+
     def create_touch_observers(self) -> list[BodiesTouch]:
         """
         :return: New nodes, any one of which ends the lowering once it observes a touch.
@@ -1832,11 +1866,17 @@ class LowerTheToolUntilTouchingAction(MovesTheToolVertically, SequentialAction):
         return [BodiesTouch(name="touching", bodies=self.bodies, others=self.others)]
 
     def create_steps(self) -> list[StatechartNode]:
+        downwards = self.vertical_tool_goal(-self.distance, self.linear_velocity)
         lowering = Parallel(
             name="lower until touching",
             nodes=[
-                self.vertical_tool_goal(-self.distance, self.linear_velocity),
+                downwards,
                 *self.create_touch_observers(),
+                Stalled(
+                    name="held up",
+                    monitored_node=downwards,
+                    timeout=self.time_standing_still,
+                ),
             ],
             minimum_success=1,
         )

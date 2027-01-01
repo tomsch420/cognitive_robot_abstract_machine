@@ -7,6 +7,7 @@ from __future__ import annotations
 import numpy as np
 
 from experiments.robocasa_atomic_tasks.fixtures import KitchenFixtures
+from experiments.robocasa_atomic_tasks.from_above import Destination
 from experiments.robocasa_atomic_tasks.geometry import BodyBounds
 from experiments.robocasa_atomic_tasks.placement import FixtureRegion, PlacementSpots
 
@@ -118,3 +119,44 @@ def test_an_object_is_put_down_with_the_middle_of_its_underside_above_its_spot(
 
     expected = spot + [0.0, 0.0, kitchen_of_boxes.plate_scale.z / 2 + clearance]
     np.testing.assert_allclose(pose.to_np()[:3, 3], expected, atol=1e-6)
+
+
+# %% putting an object onto another
+
+
+def test_the_spot_on_a_receptacle_lies_on_its_top_above_its_origin(kitchen_of_boxes):
+    spot = placement_in(kitchen_of_boxes).above_the_origin_of(
+        receptacle=kitchen_of_boxes.plate
+    )
+
+    top = kitchen_of_boxes.plate_center + [0.0, 0.0, kitchen_of_boxes.plate_scale.z / 2]
+    np.testing.assert_allclose(spot, top)
+
+
+def test_the_bounds_around_the_origin_of_a_receptacle_reach_a_share_of_its_radius(
+    kitchen_of_boxes,
+):
+    share = 0.5
+
+    bounds = placement_in(kitchen_of_boxes).bounds_around_the_origin_of(
+        receptacle=kitchen_of_boxes.plate, share=share
+    )
+
+    scale = kitchen_of_boxes.plate_scale
+    half_extents = np.array([share * scale.x, share * scale.y, scale.z]) / 2
+    center = kitchen_of_boxes.plate_center
+    np.testing.assert_allclose(bounds.lower, center - half_extents)
+    np.testing.assert_allclose(bounds.upper, center + half_extents)
+
+
+# %% where an object from above arrives
+
+
+def test_a_destination_lies_below_an_object_whose_middle_is_above_it(kitchen_of_boxes):
+    placement = placement_in(kitchen_of_boxes)
+    plate = placement.bounds.of_body(kitchen_of_boxes.plate)
+    handle = placement.bounds.of_body(kitchen_of_boxes.handle.root)
+    destination = Destination(bodies=[kitchen_of_boxes.plate], spots=[], bounds=plate)
+
+    assert destination.lies_below(object_bounds=plate)
+    assert not destination.lies_below(object_bounds=handle)

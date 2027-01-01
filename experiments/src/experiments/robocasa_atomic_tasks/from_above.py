@@ -1,6 +1,6 @@
 """
-Putting an object into a fixture by taking it from above and carrying it there with the
-whole body, the arm above the object kept clear of what hangs over the way.
+Moving an object by taking it from above and carrying it with the whole body to a
+destination open to above, the arm kept clear of what hangs over the way.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 import numpy as np
+from typing_extensions import Callable
 
 from coraplex.robot_plans.actions.base import SequentialAction
 from coraplex.robot_plans.mixins import HasGraspApproach, OperatesGripper
@@ -19,31 +20,37 @@ from cramph.node import StatechartNode
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
 from experiments.robocasa_atomic_tasks.exceptions import (
     NoGraspFromStraightAbove,
-    NotPutIntoTheFixture,
+    NoPlacementSpot,
+    NotAtItsDestination,
 )
 from experiments.robocasa_atomic_tasks.geometry import BodyBounds
 from experiments.robocasa_atomic_tasks.sink_actions import BackOffAction
 from experiments.robocasa_atomic_tasks.skills import (
+    BodyContacts,
     CarryThroughFreeSpaceAction,
     LowerTheHandOntoAnObjectAction,
     LowerTheToolUntilTouchingAction,
     RaiseTheToolAction,
+    RaiseTheToolAsFarAsPossibleAction,
     ReachThroughFreeSpaceAction,
     StandAction,
 )
 from giskardpy.motion_statechart.tasks.gripper import MoveGripper
-from krrood_spatial_math.spatial_types import Point3Dimensional
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    Pose3Dimensional,
+)
 from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionRule
 from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionForEndEffector,
     AvoidCollisionBetweenGroups,
 )
-from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
-from semantic_digital_twin.reasoning.predicates import InsideOf
 from semantic_digital_twin.robots.robot_parts import Arm
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
+from semantic_digital_twin.world_description.geometry import CoordinateBounds
 from semantic_digital_twin.world_description.world_entity import Body
 
 logger = logging.getLogger(__name__)
@@ -75,6 +82,12 @@ class HandlesAnObjectFromAbove(OperatesGripper, SequentialAction):
     an object right beside a cabinet or an appliance.
     """
 
+    surroundings_touch_tolerance: float = 0.008
+    """
+    How deep the robot may brush everything else before the action counts as colliding,
+    in metres.
+    """
+
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
         :return: The distance the robot keeps from everything else, and an allowance for
@@ -90,19 +103,22 @@ class HandlesAnObjectFromAbove(OperatesGripper, SequentialAction):
                     if body not in robot
                 ],
                 buffer_zone_distance=self.surroundings_buffer,
-                violated_distance=0.0,
+                violated_distance=-self.surroundings_touch_tolerance,
             ),
             AllowCollisionForEndEffector(end_effector=self.arm.end_effector),
         ]
 
-    def open_the_gripper(self) -> StatechartNode:
+    def open_the_gripper(self, *, width: float) -> StatechartNode:
         """
-        :return: A new step opening the gripper.
+        :param width: How far apart the fingertips are to stand, in metres, at most as
+            far as the gripper opens.
+        :return: A new step opening the gripper, as far as what is around it lets it.
         """
-        return self.gripper_goal_type.create_gripper_goal(
-            configuration=self.arm.end_effector.default_configuration(
-                state_type=GripperState.OPEN
-            )
+        gripper = self.arm.end_effector
+        return MoveGripper(
+            two_finger_gripper=gripper,
+            width=min(width, gripper.separation_when_open),
+            tolerate_finger_stall=True,
         )
 
 
@@ -148,6 +164,12 @@ class TakeFromStraightAboveAction(HasGraspApproach, HandlesAnObjectFromAbove):
     How far the hand rises again before the fingers close, in metres.
     """
 
+    room_beside_the_object: float = 0.02
+    """
+    How much wider than the object the gripper opens, in metres, little enough to reach
+    into the bowl the object lies in.
+    """
+
     squeeze: float = 0.002
     """
     How far past the object's width each finger is sent as it closes, in metres.
@@ -183,15 +205,13 @@ class TakeFromStraightAboveAction(HasGraspApproach, HandlesAnObjectFromAbove):
         palm = set.intersection(*bodies_of_each_finger)
         fingers = set.union(*bodies_of_each_finger) - palm
         return [
-            self.open_the_gripper(),
+            self.open_the_gripper(
+                width=self.object_width + self.room_beside_the_object
+            ),
             Deferred(
                 name="reach above the object",
                 task=ReachThroughFreeSpaceAction(
-                    goal=self.grasp_pose_sequence(
-                        reference_T_grasp=self.grasp.grasp_pose,
-                        end_effector=gripper,
-                        grasp_candidate=self.grasp,
-                    ).pre_grasp,
+                    goal=self.pose_straight_above_the_grasp(),
                     arm=self.arm,
                     clearance=self.path_clearance,
                     room_below_obstacles=self.room_for_the_arm,
@@ -230,16 +250,41 @@ class TakeFromStraightAboveAction(HasGraspApproach, HandlesAnObjectFromAbove):
             ),
         ]
 
+    def pose_straight_above_the_grasp(self) -> Pose3Dimensional:
+        """
+        :return: Where the tool frame waits before the hand is lowered onto the object,
+            as far above the grasp as the hand, however it leans, needs to be clear of
+            the object.
+        """
+        goals = self.grasp_pose_sequence(
+            reference_T_grasp=self.grasp.grasp_pose,
+            end_effector=self.arm.end_effector,
+            grasp_candidate=self.grasp,
+        )
+        root_T_grasp, root_T_pre_grasp = (
+            self.world.transform(
+                spatial_object=pose, target_frame=self.world.root
+            ).to_np()
+            for pose in (goals.grasp, goals.pre_grasp)
+        )
+        root_T_waiting = root_T_grasp.copy()
+        root_T_waiting[2, 3] += np.linalg.norm(
+            root_T_pre_grasp[:3, 3] - root_T_grasp[:3, 3]
+        )
+        return HomogeneousTransformationMatrix3Dimensional(
+            root_T_waiting, reference_frame=self.world.root
+        ).pose
 
-# %% setting an object down in a fixture
+
+# %% setting an object down from above
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class SetDownInAFixtureAction(HandlesAnObjectFromAbove):
+class SetDownFromAboveAction(HandlesAnObjectFromAbove):
     """
-    Carries the object the gripper holds with the whole body to above a spot inside a
-    fixture, lowers it there with the arm alone until it or the hand touches the
-    fixture, lets go of it and backs away.
+    Carries the object the gripper holds with the whole body to above a spot, lowers it
+    there with the arm alone until it or the hand touches what is there, lets go of it
+    and backs away.
     """
 
     held: Body
@@ -252,9 +297,9 @@ class SetDownInAFixtureAction(HandlesAnObjectFromAbove):
     Where the middle of the object's underside is to come to lie.
     """
 
-    fixture_bodies: list[Body]
+    destination_bodies: list[Body]
     """
-    The bodies of the fixture, which the object is set down on.
+    The bodies the object may be set down on.
     """
 
     hover_height: float = 0.04
@@ -262,21 +307,28 @@ class SetDownInAFixtureAction(HandlesAnObjectFromAbove):
     How far above its spot the carry with the whole body leaves the object, in metres.
     """
 
-    lowering_distance: float = 0.1
+    lowering_distance: float = 0.14
     """
-    How far the object is lowered below its spot at most, in metres; it drops from there
-    where it touches nothing yet, so that the arm stays above the rim of the fixture.
+    How far the object is lowered at most, in metres; it drops from there where it
+    touches nothing yet, so that the arm stays above the rim of what it goes into.
     """
 
     spot_tolerance: float = 0.015
     """
     How far from above its spot the carry may leave the object, in metres, for an arm
-    that what hangs above the fixture keeps from coming closer.
+    that what hangs above the spot keeps from coming closer.
     """
 
-    retreat_height: float = 0.25
+    room_to_let_go: float = 0.02
     """
-    How far the tool frame rises once it let go of the object, in metres.
+    How much farther the gripper opens to let go of the object, in metres, little enough
+    not to press against the sides of a glass.
+    """
+
+    retreat_height: float = 0.1
+    """
+    How far the tool frame rises once it let go of the object, in metres, little enough
+    to keep the arm off a cabinet above it.
     """
 
     back_off_distance: float = 0.3
@@ -297,16 +349,6 @@ class SetDownInAFixtureAction(HandlesAnObjectFromAbove):
                 ),
             ),
             Deferred(
-                name="bring the object onto its spot",
-                task=CarryThroughFreeSpaceAction(
-                    arm=self.arm,
-                    carried=self.held,
-                    goal=self.middle_of_the_object_above_the_spot(0.0),
-                    hold_base=True,
-                    position_threshold=self.spot_tolerance,
-                ),
-            ),
-            Deferred(
                 name="set the object down",
                 task=LowerTheToolUntilTouchingAction(
                     arm=self.arm,
@@ -314,17 +356,19 @@ class SetDownInAFixtureAction(HandlesAnObjectFromAbove):
                         self.held,
                         *self.arm.end_effector.bodies_with_collision,
                     ],
-                    others=self.fixture_bodies,
+                    others=self.destination_bodies,
                     distance=self.lowering_distance,
                     must_touch=False,
                     hold_base=True,
                 ),
             ),
-            self.open_the_gripper(),
+            self.open_the_gripper(
+                width=self.arm.end_effector.fingertips.separation + self.room_to_let_go
+            ),
             Deferred(
                 name="rise off the object",
-                task=RaiseTheToolAction(
-                    arm=self.arm, height=self.retreat_height, hold_base=True
+                task=RaiseTheToolAsFarAsPossibleAction(
+                    arm=self.arm, height=self.retreat_height
                 ),
             ),
             Deferred(
@@ -350,14 +394,78 @@ class SetDownInAFixtureAction(HandlesAnObjectFromAbove):
         )
 
 
-# %% putting an object into a fixture
+# %% withdrawing after a failure
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class WithdrawFromAboveAction(HandlesAnObjectFromAbove):
+    """
+    Opens the gripper and raises the hand straight up off what it handled.
+    """
+
+    height: float
+    """
+    How far the tool frame rises, in metres.
+    """
+
+    def create_steps(self) -> list[StatechartNode]:
+        return [
+            self.open_the_gripper(width=self.arm.end_effector.separation_when_open),
+            Deferred(
+                name="rise off the object",
+                task=RaiseTheToolAsFarAsPossibleAction(
+                    arm=self.arm, height=self.height
+                ),
+            ),
+        ]
+
+
+# %% where an object goes
 
 
 @dataclass(kw_only=True)
-class PutIntoAFixtureFromAbove:
+class Destination:
     """
-    Puts an object into a fixture of a physically simulated episode, taking it again, by
-    another grasp and from another stand, as long as it does not lie in the fixture.
+    Where an object is to be put, as it stands now.
+    """
+
+    bodies: list[Body]
+    """
+    The bodies one of which the object touches once it is there.
+    """
+
+    spots: list[np.ndarray]
+    """
+    Where the middle of the object's underside may come to lie, best first, in the
+    world's root frame.
+    """
+
+    bounds: CoordinateBounds
+    """
+    The box the middle of the object lies in or above once it is there.
+    """
+
+    def lies_below(self, *, object_bounds: CoordinateBounds) -> bool:
+        """
+        :param object_bounds: The box bounding an object.
+        :return: Whether the destination lies below the middle of the object.
+        """
+        middle = (object_bounds.lower + object_bounds.upper)[:2] / 2
+        return bool(
+            np.all(middle >= self.bounds.lower[:2])
+            and np.all(middle <= self.bounds.upper[:2])
+        )
+
+
+# %% moving an object from above
+
+
+@dataclass(kw_only=True)
+class MoveFromAbove:
+    """
+    Moves an object of a physically simulated episode to a destination open to above,
+    taking it again, by another grasp and from another stand, as long as it is not
+    there.
 
     Each step is a plan of its own, planned from the world as the step before left it.
     """
@@ -372,19 +480,15 @@ class PutIntoAFixtureFromAbove:
     The object.
     """
 
-    fixture: Body
+    find_destination: Callable[[], Destination]
     """
-    The body of the fixture the object is to lie in.
-    """
-
-    fixture_bodies: list[Body]
-    """
-    The bodies of the fixture, which the object is set down on.
+    Finds where the object goes, from where everything stands at the time.
     """
 
-    spot: Point3Dimensional
+    tilts: tuple[float, ...] = (0.0, math.pi / 4)
     """
-    Where the middle of the object's underside is to come to lie.
+    How far the hand leans back towards the robot in one attempt after another, in
+    radians, starting over after the last.
     """
 
     finger_force: float = 20.0
@@ -404,7 +508,7 @@ class PutIntoAFixtureFromAbove:
     metres.
     """
 
-    withdrawal_height: float = 0.15
+    withdrawal_height: float = 0.1
     """
     How far the hand rises after a failed attempt, in metres.
     """
@@ -428,29 +532,27 @@ class PutIntoAFixtureFromAbove:
 
     def perform(self) -> None:
         """
-        Put the object into the fixture.
+        Move the object to its destination.
 
         :raises NoGraspFromStraightAbove: If the object fits between the fingers
             nowhere.
-        :raises NotPutIntoTheFixture: If it does not lie in the fixture after the last
-            attempt.
+        :raises NotAtItsDestination: If it is not there after the last attempt.
         """
         self.episode.limit_finger_force(force=self.finger_force)
         for attempt in range(self.maximum_number_of_attempts):
             if not self.object_is_held:
                 self.take_the_object(attempt=attempt)
             if self.object_is_held:
-                self.set_the_object_down()
-            if self.object_lies_in_the_fixture:
+                self.set_the_object_down(attempt=attempt)
+            if self.object_is_at_its_destination:
                 return
             logger.warning(
-                "%s is not in the fixture after attempt %d",
+                "%s is not at its destination after attempt %d",
                 self.graspable.root.name,
                 attempt + 1,
             )
-        raise NotPutIntoTheFixture(
+        raise NotAtItsDestination(
             object_name=self.graspable.root.name.name,
-            fixture_name=self.fixture.name.name,
             number_of_attempts=self.maximum_number_of_attempts,
         )
 
@@ -465,14 +567,21 @@ class PutIntoAFixtureFromAbove:
         )
 
     @property
-    def object_lies_in_the_fixture(self) -> bool:
+    def object_is_at_its_destination(self) -> bool:
         """
-        Whether the object came to rest inside the fixture, the gripper off it.
+        Whether the object came to rest at its destination, the gripper off it.
         """
         self.episode.let_physics_run()
+        moved = self.graspable.root
+        destination = self.find_destination()
         return (
             not self.object_is_held
-            and InsideOf(body=self.graspable.root, other=self.fixture)()
+            and destination.lies_below(
+                object_bounds=self.episode.bounds.of_branch(moved)
+            )
+            and BodyContacts(world=self.episode.world).touch(
+                [moved], destination.bodies
+            )
         )
 
     def take_the_object(self, *, attempt: int) -> None:
@@ -486,59 +595,102 @@ class PutIntoAFixtureFromAbove:
         """
         episode = self.episode
         held = self.graspable.root
+        tilt = self.tilts[attempt % len(self.tilts)]
         grasps = episode.grasps.from_straight_above_where_narrow(
             graspable=self.graspable,
             opening=episode.arm.end_effector.separation_when_open,
+            tilt=tilt,
         )
         if not grasps:
             raise NoGraspFromStraightAbove(object_name=held.name.name)
-        measured = grasps[attempt % len(grasps)]
+        measured = grasps[attempt // len(self.tilts) % len(grasps)]
         self._underside_before_taking = episode.bounds.of_branch(held).lower[2]
         episode.get_clear()
         stands = episode.stands.stands_facing(episode.bounds.center_of(held))
         surfaces = episode.fixtures.bodies_near(
             episode.bounds.of_branch(held), margin=episode.handling_margin
+        ) + episode.placement.objects_near(
+            box=episode.bounds.of_branch(held),
+            besides=held,
+            margin=episode.handling_margin,
         )
-        outcome = episode.run_steps_in_turn(
-            [
-                lambda: StandAction(
-                    planar_goal_pose=Pose2Dimensional.from_pose(
-                        pose=stands[attempt % len(stands)]
-                    )
-                ),
-                lambda: TakeFromStraightAboveAction(
-                    arm=episode.arm,
-                    grasp=measured.grasp,
-                    object_width=measured.object_width,
-                    surfaces=surfaces,
-                ),
-            ]
-        )
+        steps: list[Callable[[], StatechartNode]] = [
+            lambda: TakeFromStraightAboveAction(
+                arm=episode.arm,
+                grasp=measured.grasp,
+                object_width=measured.object_width,
+                surfaces=surfaces,
+                room_for_the_arm=self.room_for_the_arm(tilt=tilt),
+            )
+        ]
+        if stands:
+            stand = Pose2Dimensional.from_pose(pose=stands[attempt % len(stands)])
+            steps.insert(0, lambda: StandAction(planar_goal_pose=stand))
+        outcome = episode.run_steps_in_turn(steps)
         if outcome.succeeded:
             return
         logger.warning("Taking the object failed: %s", outcome.failure)
-        episode.run_steps_in_turn(
-            [
-                lambda: RaiseTheToolAction(
-                    arm=episode.arm, height=self.withdrawal_height, hold_base=True
-                ),
-                lambda: BackOffAction(distance=self.back_off_distance),
-            ]
-        )
+        self.withdraw()
 
-    def set_the_object_down(self) -> None:
+    def set_the_object_down(self, *, attempt: int) -> None:
         """
-        Carry the held object into the fixture and let go of it.
+        Carry the held object to its destination and let go of it.
+
+        :param attempt: How often the object was tried before, which chooses the spot.
+        :raises NoPlacementSpot: If the destination has no free spot.
         """
-        outcome = self.episode.run(
+        episode = self.episode
+        destination = self.find_destination()
+        if not destination.spots:
+            raise NoPlacementSpot(body=self.graspable.root)
+        spot = destination.spots[attempt % len(destination.spots)]
+        outcome = episode.run(
             [
-                SetDownInAFixtureAction(
-                    arm=self.episode.arm,
+                SetDownFromAboveAction(
+                    arm=episode.arm,
                     held=self.graspable.root,
-                    spot=self.spot,
-                    fixture_bodies=self.fixture_bodies,
+                    spot=Point3Dimensional(*spot, reference_frame=episode.world.root),
+                    destination_bodies=destination.bodies
+                    + episode.placement.objects_near(
+                        box=destination.bounds, besides=self.graspable.root
+                    ),
+                    room_for_the_arm=self.room_for_the_arm(tilt=self.tilt_of_the_hand),
                 )
             ]
         )
         if not outcome.succeeded:
             logger.warning("Setting the object down failed: %s", outcome.failure)
+            self.withdraw()
+
+    def withdraw(self) -> None:
+        """
+        Open the gripper, raise the hand as far as it goes and back the base off.
+        """
+        episode = self.episode
+        episode.run(
+            [WithdrawFromAboveAction(arm=episode.arm, height=self.withdrawal_height)]
+        )
+        episode.run([BackOffAction(distance=self.back_off_distance)])
+
+    @property
+    def tilt_of_the_hand(self) -> float:
+        """
+        How far the hand leans from pointing straight down, in radians.
+        """
+        gripper = self.episode.arm.end_effector
+        world_T_tool = gripper.tool_frame.global_pose.to_np()
+        approach = world_T_tool[:3, :3] @ gripper.approach_axis.to_np()[:3]
+        return float(math.acos(np.clip(-approach[2], -1.0, 1.0)))
+
+    @staticmethod
+    def room_for_the_arm(
+        *, tilt: float, room_when_straight: float = 0.3, least_room: float = 0.1
+    ) -> float:
+        """
+        :param tilt: How far the hand leans back, in radians.
+        :param room_when_straight: The room the arm needs above a hand pointing straight
+            down, in metres.
+        :param least_room: The room it needs at least, in metres.
+        :return: How far below every obstacle the tool frame is led, in metres.
+        """
+        return max(least_room, room_when_straight * math.cos(2 * tilt))

@@ -442,7 +442,7 @@ class NothingTouched(PlanFailure):
         )
 
 
-# %% putting an object into a fixture
+# %% moving an object from above
 
 
 @dataclass(kw_only=True)
@@ -465,20 +465,15 @@ class NoGraspFromStraightAbove(PlanFailure):
 
 
 @dataclass(kw_only=True)
-class NotPutIntoTheFixture(PlanFailure):
+class NotAtItsDestination(PlanFailure):
     """
-    Raised when an object does not lie inside a fixture after the last attempt to put it
+    Raised when an object is not where it is to be put after the last attempt to put it
     there.
     """
 
     object_name: str
     """
     The name of the object's body.
-    """
-
-    fixture_name: str
-    """
-    The name of the fixture's body.
     """
 
     number_of_attempts: int
@@ -488,7 +483,7 @@ class NotPutIntoTheFixture(PlanFailure):
 
     def error_message(self) -> str:
         return (
-            f"{self.object_name} does not lie in {self.fixture_name} after "
+            f"{self.object_name} is not at its destination after "
             f"{self.number_of_attempts} attempts."
         )
 

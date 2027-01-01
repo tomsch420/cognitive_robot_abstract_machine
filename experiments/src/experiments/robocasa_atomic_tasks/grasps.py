@@ -167,6 +167,8 @@ class KitchenGrasps:
         turning_cost: float = 0.02,
         slanting_cost: float = 0.2,
         width_cost: float = 0.5,
+        tilt: float = 0.0,
+        widest_turn_when_tilted: float = math.pi / 4,
     ) -> list[MeasuredGrasp]:
         """
         Grasps that take an object from straight above where its shape, not the box
@@ -189,6 +191,10 @@ class KitchenGrasps:
             the squareness to be better by 1.
         :param width_cost: How much farther from it a grasp may lie per metre the object
             is narrower there, which leaves the fingers room to let go.
+        :param tilt: How far the hand leans back towards the robot, in radians, for the
+            arm to stay out from under a cabinet above the object.
+        :param widest_turn_when_tilted: How far a tilted hand is turned at most, in
+            radians.
         :return: The best grasp of each turn of the hand, those nearest the middle of
             the object, square to its sides and with the least turned hand first.
         """
@@ -200,6 +206,8 @@ class KitchenGrasps:
         left = np.cross([0.0, 0.0, 1.0], forward)
         best_of_each_turn = []
         for turn in (np.arange(number_of_turns) / number_of_turns - 0.5) * math.pi:
+            if tilt > 0.0 and abs(turn) > widest_turn_when_tilted:
+                continue
             costed = [
                 (
                     float(np.linalg.norm((place.middle - middle)[:2]))
@@ -218,13 +226,14 @@ class KitchenGrasps:
             if costed:
                 best_of_each_turn.append(min(costed, key=lambda pair: pair[0]))
         best_of_each_turn.sort(key=lambda pair: pair[0])
+        approach = math.sin(tilt) * forward - math.cos(tilt) * np.array([0.0, 0.0, 1.0])
         return [
             MeasuredGrasp(
                 grasp=self.grasp_at(
                     graspable,
                     place.middle - np.array([0.0, 0.0, depth]),
-                    np.array([0.0, 0.0, -1.0]),
-                    place.closing,
+                    approach,
+                    place.closing - (place.closing @ approach) * approach,
                 ),
                 object_width=place.width,
             )

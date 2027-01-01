@@ -237,6 +237,24 @@ class PlacementSpots:
             )
         ]
 
+    def bounds_of_the_inside(
+        self, *, fixture: Fixture, region_names: Sequence[str] | None = None
+    ) -> CoordinateBounds:
+        """
+        :param fixture: One of RoboCasa's fixtures.
+        :param region_names: Which of the fixture's inside regions to use; all if not
+            given.
+        :return: The box bounding those regions, in the world's root frame.
+        """
+        corners = np.concatenate(
+            [
+                np.asarray(region, dtype=float)
+                for name, region in fixture.get_int_sites(relative=False).items()
+                if region_names is None or name in region_names
+            ]
+        )
+        return CoordinateBounds(lower=corners.min(axis=0), upper=corners.max(axis=0))
+
     def on_counter(
         self,
         counter: Counter,
@@ -318,6 +336,54 @@ class PlacementSpots:
                 0, 2 * np.pi, number_around_the_middle, endpoint=False
             )
         ]
+
+    def above_the_origin_of(self, *, receptacle: Body) -> np.ndarray:
+        """
+        :param receptacle: An object other objects are put on or in, which may have a
+            handle that lies outside the part they go into.
+        :return: The spot at the height of its rim above its origin.
+        """
+        origin = receptacle.global_pose.to_np()[:3, 3]
+        return np.append(origin[:2], self.bounds.of_branch(receptacle).upper[2])
+
+    def bounds_around_the_origin_of(
+        self, *, receptacle: Body, share: float = 0.7
+    ) -> CoordinateBounds:
+        """
+        :param receptacle: An object other objects are put on or in.
+        :param share: How far from its origin the box reaches, as a share of the
+            receptacle's horizontal radius.
+        :return: The box around the origin of the receptacle, as high as it.
+        """
+        box = self.bounds.of_branch(receptacle)
+        origin = receptacle.global_pose.to_np()[:2, 3]
+        reach = share * np.min(box.upper[:2] - box.lower[:2]) / 2
+        return CoordinateBounds(
+            lower=np.append(origin - reach, box.lower[2]),
+            upper=np.append(origin + reach, box.upper[2]),
+        )
+
+    def objects_near(
+        self, *, box: CoordinateBounds, besides: Body, margin: float = 0.0
+    ) -> list[Body]:
+        """
+        :param box: A box in the world's root frame.
+        :param besides: The object left out.
+        :param margin: How far from the box a body may begin, in metres.
+        :return: The other :attr:`possible_obstructions` that come that close to the
+            box, such as the bowl an object lies in.
+        """
+        own = set(self.world.get_kinematic_structure_entities_of_branch(root=besides))
+        near = []
+        for other in self.possible_obstructions:
+            other_box = self.bounds.of_body(other)
+            if (
+                other not in own
+                and np.all(other_box.lower <= box.upper + margin)
+                and np.all(other_box.upper >= box.lower - margin)
+            ):
+                near.append(other)
+        return near
 
     def boxes_of_the_obstructions(
         self, *, body: Body, ignored: Sequence[Body]
