@@ -11,12 +11,12 @@
 - Fixed from the smoke runs: torch GPU memory limit, room for a step in the GPU share, ensembles without time for a second component, memory probe of huge torch circuits, queries stored one by one, exact queries before truncation (fde4defe8f)
 - Clean pause (`runner pause`)
 - Query times: garbage collection pauses kept out (d42b75e92c); approved by the user: query runs restarted with it
+- Full benchmark finished 2027-01-01 22:28, all 7,024 runs recorded; heatmap and query times are in the paper PR
 
 ## Next
-- Full benchmark running on neem-4 since 2026-12-27 20:54 (now /root/run-full-5.sh, 21 in parallel)
 - Decided by the user: no 60 GB rerun, out-of-memory cells stay "mem"; its row-sampling option is reverted; paper states about 12 GB per run
-- Decided by the user: finish one full pass first; no rerun of the 21 KDD searches the kernel killed for now
-- Afterwards the trainings with missing values, then the tables and the paper
+- Decided by the user: no rerun of the 21 KDD searches the kernel killed, ask first
+- On the user's word: trainings with missing values
 - Decided by the user: heatmap and tables come directly from the database (no JSON)
 - Decided by the user: the decision cycle and CPU/GPU measurements are stored through ORMatic when they are redone, instead of JSON
 - User decides on threadpoolctl
