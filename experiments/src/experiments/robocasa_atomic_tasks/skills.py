@@ -177,7 +177,72 @@ class GraspsClosestTo(SymbolicFunction):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
+class SettlesOnTheGoal(MovesToolCenterPoint):
+    """
+    Leads the tool frame onto a goal and may settle for coming close to it, where
+    something in the way keeps the arm from getting there exactly.
+    """
+
+    sufficient_distance: float | None = None
+    """
+    How close to the goal the tool frame is close enough once :attr:`settling_time`
+    passed there, in metres; ``None`` where only the goal itself will do.
+    """
+
+    sufficient_angle: float = 0.1
+    """
+    How far the tool frame may be turned from the goal to be close enough, in radians,
+    where :attr:`sufficient_distance` is given.
+    """
+
+    settling_time: timedelta = timedelta(seconds=4)
+    """
+    How long the tool frame may take for the last stretch within
+    :attr:`sufficient_distance`.
+    """
+
+    def steps_onto_the_goal(
+        self,
+        *,
+        goal: Pose3Dimensional,
+        arm: Arm,
+        accompanying_goals: tuple[StatechartNode, ...] = (),
+    ) -> list[StatechartNode]:
+        """
+        :param goal: The pose the tool frame is led to.
+        :param arm: The arm whose tool frame is led.
+        :param accompanying_goals: What is held meanwhile.
+        :return: The steps leading the tool frame straight to the goal, which settle for
+            :attr:`sufficient_distance` if that is given.
+        """
+        onto_the_goal = self.tool_center_point_goal(
+            target=goal, arm=arm, accompanying_goals=accompanying_goals
+        )
+        if self.sufficient_distance is None:
+            return [onto_the_goal]
+        near_the_goal = self.tool_center_point_goal(
+            target=goal, arm=arm, accompanying_goals=accompanying_goals
+        )
+        near_the_goal.position_threshold = self.sufficient_distance
+        near_the_goal.orientation_threshold = self.sufficient_angle
+        return [
+            near_the_goal,
+            Parallel(
+                name="settle on the goal",
+                nodes=[
+                    onto_the_goal,
+                    CountSimulationTimeSeconds(
+                        name="settled long enough",
+                        seconds=self.settling_time.total_seconds(),
+                    ),
+                ],
+                minimum_success=1,
+            ),
+        ]
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class ReachThroughFreeSpaceAction(SettlesOnTheGoal, SequentialAction):
     """
     Leads the tool frame from where it is to a goal along a path through the free space
     around the two, turning it towards the goal's orientation on the way; straight to
@@ -223,56 +288,11 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
     room the hand and the arm above it need where they come from above.
     """
 
-    sufficient_distance: float | None = None
-    """
-    How close to the goal the tool frame is close enough once :attr:`settling_time`
-    passed there, in metres; ``None`` where only the goal itself will do.
-    """
-
-    sufficient_angle: float = 0.1
-    """
-    How far the tool frame may be turned from the goal to be close enough, in radians,
-    where :attr:`sufficient_distance` is given.
-    """
-
-    settling_time: timedelta = timedelta(seconds=4)
-    """
-    How long the tool frame may take for the last stretch within
-    :attr:`sufficient_distance`.
-    """
-
     def tool_goal(self) -> Pose3Dimensional:
         """
         :return: The pose the tool frame is led to.
         """
         return self.goal
-
-    def steps_onto_the_goal(self, *, goal: Pose3Dimensional) -> list[StatechartNode]:
-        """
-        :param goal: The pose the tool frame is led to.
-        :return: The steps leading the tool frame straight to the goal, which settle for
-            :attr:`sufficient_distance` if that is given.
-        """
-        onto_the_goal = self.tool_center_point_goal(target=goal, arm=self.arm)
-        if self.sufficient_distance is None:
-            return [onto_the_goal]
-        near_the_goal = self.tool_center_point_goal(target=goal, arm=self.arm)
-        near_the_goal.position_threshold = self.sufficient_distance
-        near_the_goal.orientation_threshold = self.sufficient_angle
-        return [
-            near_the_goal,
-            Parallel(
-                name="settle on the goal",
-                nodes=[
-                    onto_the_goal,
-                    CountSimulationTimeSeconds(
-                        name="settled long enough",
-                        seconds=self.settling_time.total_seconds(),
-                    ),
-                ],
-                minimum_success=1,
-            ),
-        ]
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
@@ -313,7 +333,7 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
             clearance=self.clearance,
             room_below_obstacles=self.room_below_obstacles,
         ).path(world_T_start[:3, 3], world_T_goal[:3, 3])
-        onto_the_goal = self.steps_onto_the_goal(goal=goal)
+        onto_the_goal = self.steps_onto_the_goal(goal=goal, arm=self.arm)
         if path is None or len(path) <= 2:
             return onto_the_goal
         lengths = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
@@ -2109,7 +2129,7 @@ class LowerTheHandOntoAnObjectAction(LowerTheToolUntilTouchingAction):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class CarryThroughFreeSpaceAction(HoldsBase, SequentialAction):
+class CarryThroughFreeSpaceAction(HoldsBase, SettlesOnTheGoal, SequentialAction):
     """
     Leads the middle of an object the gripper holds along a path through the free space
     around it to a goal, the tool frame turned as it is; straight to the goal where no
@@ -2160,6 +2180,13 @@ class CarryThroughFreeSpaceAction(HoldsBase, SequentialAction):
     sideways, as one much wider than high does beside what it is set on.
     """
 
+    entry: np.ndarray | None = None
+    """
+    How far from the goal the object is led to first, in metres, in the world's root
+    frame, to go straight in from there, as in front of an opening; ``None`` leads it
+    to the goal at once.
+    """
+
     def create_steps(self) -> list[StatechartNode]:
         world = self.world
         bounds = BodyBounds(world=world).of_body(self.carried)
@@ -2171,13 +2198,16 @@ class CarryThroughFreeSpaceAction(HoldsBase, SequentialAction):
         if self.raised_first:
             path = [middle, np.append(middle[:2], goal[2]), goal]
         else:
+            led_to = goal if self.entry is None else goal + self.entry
             path = FreeSpacePathPlanner(
                 world=world,
                 robot=self.robot,
                 clearance=half_height + self.clearance,
                 room_below_obstacles=self.room_below_obstacles,
                 ignored=[self.carried],
-            ).path(middle, goal) or [middle, goal]
+            ).path(middle, led_to) or [middle, led_to]
+            if self.entry is not None:
+                path = [*path, goal]
         world_T_tool = self.arm.end_effector.tool_frame.global_pose.to_np()
         tool_poses = []
         for point in path[1:]:
@@ -2189,11 +2219,11 @@ class CarryThroughFreeSpaceAction(HoldsBase, SequentialAction):
                 ).pose
             )
         accompanying_goals = (self.base_hold(),) if self.hold_base else ()
-        onto_the_goal = self.tool_center_point_goal(
-            target=tool_poses[-1], arm=self.arm, accompanying_goals=accompanying_goals
+        onto_the_goal = self.steps_onto_the_goal(
+            goal=tool_poses[-1], arm=self.arm, accompanying_goals=accompanying_goals
         )
         if len(tool_poses) == 1:
-            return [onto_the_goal]
+            return onto_the_goal
         along_the_path = FollowToolCenterPointPathAction(
             target_locations=PoseTrajectory(poses=tool_poses[:-1]),
             arm=self.arm,
@@ -2201,4 +2231,4 @@ class CarryThroughFreeSpaceAction(HoldsBase, SequentialAction):
         )
         if self.hold_base:
             along_the_path = Parallel(nodes=[along_the_path, self.base_hold()])
-        return [along_the_path, onto_the_goal]
+        return [along_the_path, *onto_the_goal]

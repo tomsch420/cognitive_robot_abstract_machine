@@ -252,3 +252,31 @@ def test_an_object_dropped_in_has_to_lie_below_the_rim(height: float, is_inside:
         )
         == is_inside
     )
+
+
+@pytest.mark.parametrize(
+    "height, is_inside",
+    [(0.1, False), (0.5, True)],
+    ids=["in the drawer below", "on the shelf"],
+)
+def test_an_object_has_to_lie_above_the_floor_of_its_shelf(
+    height: float, is_inside: bool
+):
+    floor = 0.4
+    shelf = Destination(
+        bodies=[],
+        spots=[],
+        bounds=CoordinateBounds(
+            lower=np.array([-0.1, -0.1, floor]), upper=np.array([0.1, 0.1, 0.8])
+        ),
+        lowest_middle=floor,
+    )
+    size = np.array([0.02, 0.02, 0.02])
+    middle = np.array([0.0, 0.0, height])
+
+    assert (
+        shelf.lies_below(
+            object_bounds=CoordinateBounds(lower=middle - size, upper=middle + size)
+        )
+        == is_inside
+    )

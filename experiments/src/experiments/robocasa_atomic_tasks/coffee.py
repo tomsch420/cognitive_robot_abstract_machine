@@ -16,6 +16,7 @@ from experiments.robocasa_atomic_tasks.from_above import Destination
 from experiments.robocasa_atomic_tasks.geometry import CoordinateBounds
 from experiments.robocasa_atomic_tasks.pick_place import (
     OntoCounterFromAbove,
+    ReachingIntoAnOpening,
     UnderACeiling,
 )
 from experiments.robocasa_atomic_tasks.robocasa_names import FixturePartSuffix
@@ -25,7 +26,7 @@ from experiments.robocasa_atomic_tasks.tasks import PressTask
 
 
 @dataclass(kw_only=True)
-class CoffeeSetupMug(UnderACeiling):
+class CoffeeSetupMug(ReachingIntoAnOpening):
     """
     Take the mug from the counter and put it under the coffee machine's spout, the hand
     leaning back from under the machine's head.

@@ -61,6 +61,18 @@ class PickAndPlaceFromAbove(PickAndPlaceTask, ABC):
     See :attr:`~experiments.robocasa_atomic_tasks.from_above.MoveFromAbove.tilts`.
     """
 
+    lean_when_setting_down: float = 0.0
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.from_above.MoveFromAbove.
+    lean_when_setting_down`.
+    """
+
+    distance_of_the_entry: float = 0.0
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.from_above.MoveFromAbove.
+    distance_of_the_entry`.
+    """
+
     @abstractmethod
     def destination(self, episode: RoboCasaEpisode) -> Destination:
         """
@@ -90,6 +102,8 @@ class PickAndPlaceFromAbove(PickAndPlaceTask, ABC):
             graspable=episode.graspable(self.picked_object),
             find_destination=lambda: self.destination(episode),
             tilts=self.tilts,
+            lean_when_setting_down=self.lean_when_setting_down,
+            distance_of_the_entry=self.distance_of_the_entry,
         ).perform()
 
 
@@ -185,6 +199,7 @@ class IntoFixtureFromAbove(PickAndPlaceFromAbove, IntoFixture, ABC):
             spots=self.spots(episode) or [middle],
             bounds=bounds,
             highest_middle=float(bounds.upper[2]) if self.dropped_in else math.inf,
+            lowest_middle=-math.inf if self.dropped_in else float(bounds.lower[2]),
         )
 
 
@@ -271,13 +286,39 @@ class UnderACeiling(PickAndPlaceFromAbove, ABC):
     """
 
 
+@dataclass(kw_only=True)
+class ReachingIntoAnOpening(PickAndPlaceFromAbove, ABC):
+    """
+    Take the object with the hand as upright as possible, as out of a bowl, and lean the
+    hand back only to reach in below the ceiling of a cabinet, microwave or oven.
+    """
+
+    tilts: tuple[float, ...] = (0.0, math.pi / 4, math.pi / 9, math.pi / 3)
+    """
+    Differs from :attr:`PickAndPlaceFromAbove.tilts` in beginning upright and then trying
+    several leans, which suit objects standing below a cabinet.
+    """
+
+    lean_when_setting_down: float = math.pi / 3
+    """
+    Differs from :attr:`PickAndPlaceFromAbove.lean_when_setting_down` in leaning the
+    hand far enough back for hand and arm to fit in.
+    """
+
+
 # %% RoboCasa's pick and place tasks
 
 
 @dataclass(kw_only=True)
-class PickPlaceCounterToCabinet(UnderACeiling, IntoFixtureFromAbove):
+class PickPlaceCounterToCabinet(ReachingIntoAnOpening, IntoFixtureFromAbove):
     """
     Take the object from the counter and put it inside the open cabinet.
+    """
+
+    distance_of_the_entry: float = 0.35
+    """
+    Differs from :attr:`PickAndPlaceFromAbove.distance_of_the_entry` in going in from in
+    front of the cabinet, whose floor and shelves leave no other way.
     """
 
     def fixture(self, episode: RoboCasaEpisode) -> Fixture:
@@ -352,7 +393,7 @@ class PickPlaceSinkToCounter(OntoReceptacle):
 
 
 @dataclass(kw_only=True)
-class PickPlaceCounterToMicrowave(UnderACeiling, OntoReceptacleFromAbove):
+class PickPlaceCounterToMicrowave(ReachingIntoAnOpening, OntoReceptacleFromAbove):
     """
     Take the object from the counter and put it on the plate in the open microwave.
     """
@@ -414,7 +455,7 @@ class PickPlaceToasterToCounter(OntoReceptacleFromAbove):
     Take the toasted item out of the toaster and put it on the plate.
     """
 
-    tilts: tuple[float, ...] = (math.pi / 4, math.pi / 3)
+    tilts: tuple[float, ...] = (math.pi / 3, 5 * math.pi / 12, math.pi / 4)
     """
     Leans back all the time, since the appliance stands below a cabinet.
     """
@@ -423,15 +464,16 @@ class PickPlaceToasterToCounter(OntoReceptacleFromAbove):
 
 
 @dataclass(kw_only=True)
-class PickPlaceCounterToToasterOven(IntoFixtureFromAbove):
+class PickPlaceCounterToToasterOven(ReachingIntoAnOpening, IntoFixtureFromAbove):
     """
     Take the object from the counter and put it on the rack or tray of the toaster oven
     RoboCasa slid out.
     """
 
-    tilts: tuple[float, ...] = (math.pi / 4, math.pi / 3)
+    lean_when_setting_down: float = math.pi / 4
     """
-    Leans back all the time, since the appliance stands below a cabinet.
+    Differs from :attr:`ReachingIntoAnOpening.lean_when_setting_down` in leaning less,
+    since the rack or tray stands out in front of the oven.
     """
 
     def fixture(self, episode: RoboCasaEpisode) -> Fixture:
@@ -439,6 +481,25 @@ class PickPlaceCounterToToasterOven(IntoFixtureFromAbove):
 
     def regions(self, episode: RoboCasaEpisode) -> Sequence[str] | None:
         return [episode.environment.chosen_toaster_receptacle]
+
+    def destination(self, episode: RoboCasaEpisode) -> Destination:
+        """
+        :return: The rack or tray alone, which stands out in front of the oven.
+        """
+        name = episode.environment.chosen_toaster_receptacle
+        [slid_out] = [
+            body
+            for body in episode.fixtures.bodies_of(self.fixture(episode))
+            if body.name.name.endswith(name)
+        ]
+        bounds = episode.bounds.of_body(slid_out)
+        middle = (bounds.lower + bounds.upper) / 2
+        return Destination(
+            bodies=[slid_out],
+            spots=[middle],
+            bounds=bounds,
+            lowest_middle=float(bounds.lower[2]),
+        )
 
 
 @dataclass(kw_only=True)
@@ -489,15 +550,9 @@ class PickPlaceFridgeShelfToDrawer(UnderACeiling, IntoFixtureFromAbove):
 
 
 @dataclass(kw_only=True)
-class PickPlaceFridgeDrawerToShelf(UnderACeiling, IntoFixtureFromAbove):
+class PickPlaceFridgeDrawerToShelf(ReachingIntoAnOpening, IntoFixtureFromAbove):
     """
     Take the object out of the fridge's open drawer and put it on a shelf of the fridge.
-    """
-
-    tilts: tuple[float, ...] = (math.pi / 4, 0.0, math.pi / 3)
-    """
-    Differs from :attr:`UnderACeiling.tilts` in also pointing straight down, which the
-    sides of the drawer leave the most room for.
     """
 
     def fixture(self, episode: RoboCasaEpisode) -> Fixture:

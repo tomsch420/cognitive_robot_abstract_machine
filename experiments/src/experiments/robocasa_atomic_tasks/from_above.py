@@ -12,9 +12,10 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 import numpy as np
+from scipy.spatial.transform import Rotation
 from typing_extensions import TYPE_CHECKING, Callable
 
-from coraplex.robot_plans.actions.base import SequentialAction
+from coraplex.robot_plans.actions.base import GoalAction, SequentialAction
 from coraplex.robot_plans.mixins import HasGraspApproach, OperatesGripper
 from cramph.composites import Deferred
 from cramph.node import StatechartNode
@@ -30,6 +31,7 @@ from experiments.robocasa_atomic_tasks.sink_actions import BackOffAction
 from experiments.robocasa_atomic_tasks.skills import (
     BodyContacts,
     CarryThroughFreeSpaceAction,
+    HoldsBase,
     LowerTheHandOntoAnObjectAction,
     LowerTheToolUntilTouchingAction,
     RaiseTheToolAction,
@@ -301,6 +303,66 @@ class TakeFromStraightAboveAction(HasGraspApproach, HandlesAnObjectFromAbove):
         ).pose
 
 
+# %% turning the hand around the object it holds
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class PointTheHandAction(HoldsBase, GoalAction):
+    """
+    Lifts the object the gripper holds and turns the hand about the middle of it, the
+    shortest way, until the hand points in a direction.
+    """
+
+    arm: Arm
+    """
+    The arm whose gripper holds the object.
+    """
+
+    held: Body
+    """
+    The object the gripper holds.
+    """
+
+    direction: np.ndarray
+    """
+    Where the hand points to in the end, of unit length, in the world's root frame.
+    """
+
+    height: float = 0.1
+    """
+    How far the object is lifted meanwhile, in metres, so that it stays clear of what it
+    lay on.
+    """
+
+    hold_base: bool = False
+    """
+    Whether the base stands still while the hand turns, even where the robot otherwise
+    moves its whole body.
+    """
+
+    def create_goal(self) -> StatechartNode:
+        gripper = self.arm.end_effector
+        world_T_tool = gripper.tool_frame.global_pose.to_np()
+        points_to = world_T_tool[:3, :3] @ gripper.approach_axis.to_np()[:3]
+        turn, _ = Rotation.align_vectors([self.direction], [points_to])
+        bounds = BodyBounds(world=self.world).of_body(self.held)
+        middle = (bounds.lower + bounds.upper) / 2
+        world_T_goal = np.eye(4)
+        world_T_goal[:3, :3] = turn.as_matrix() @ world_T_tool[:3, :3]
+        world_T_goal[:3, 3] = (
+            middle
+            + turn.apply(world_T_tool[:3, 3] - middle)
+            + np.array([0.0, 0.0, self.height])
+        )
+        return self.tool_center_point_goal(
+            target=HomogeneousTransformationMatrix3Dimensional(
+                world_T_goal, reference_frame=self.world.root
+            ).pose,
+            arm=self.arm,
+            accompanying_goals=(self.base_hold(),) if self.hold_base else (),
+        )
+
+
 # %% setting an object down from above
 
 
@@ -325,6 +387,18 @@ class SetDownFromAboveAction(HandlesAnObjectFromAbove):
     destination_bodies: list[Body]
     """
     The bodies the object may be set down on.
+    """
+
+    hand_direction: np.ndarray | None = None
+    """
+    See :attr:`PointTheHandAction.direction`, turned to before the object is carried;
+    ``None`` carries it with the hand turned as it is.
+    """
+
+    entry: np.ndarray | None = None
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.skills.CarryThroughFreeSpaceAction.
+    entry`.
     """
 
     hover_height: float = 0.04
@@ -354,6 +428,17 @@ class SetDownFromAboveAction(HandlesAnObjectFromAbove):
     """
     How far from above its spot the carry may leave the object, in metres, for an arm
     that what hangs above the spot keeps from coming closer.
+    """
+
+    sufficient_distance: float = 0.045
+    """
+    How far from above its spot the object may stay where the arm comes no closer, in
+    metres.
+    """
+
+    sufficient_angle: float = 0.2
+    """
+    How far the hand may stay turned away where the arm comes no closer, in radians.
     """
 
     room_to_let_go: float = 0.02
@@ -388,7 +473,20 @@ class SetDownFromAboveAction(HandlesAnObjectFromAbove):
                 hold_base=True,
             ),
         )
+        pointing = (
+            []
+            if self.hand_direction is None
+            else [
+                Deferred(
+                    name="point the hand",
+                    task=PointTheHandAction(
+                        arm=self.arm, held=self.held, direction=self.hand_direction
+                    ),
+                )
+            ]
+        )
         return [
+            *pointing,
             Deferred(
                 name="carry the object above its spot",
                 task=CarryThroughFreeSpaceAction(
@@ -397,7 +495,10 @@ class SetDownFromAboveAction(HandlesAnObjectFromAbove):
                     goal=self.middle_of_the_object_above_the_spot(self.hover_height),
                     room_below_obstacles=self.room_for_the_arm,
                     position_threshold=self.spot_tolerance,
+                    sufficient_distance=self.sufficient_distance,
+                    sufficient_angle=self.sufficient_angle,
                     raised_first=self.raised_first,
+                    entry=self.entry,
                 ),
             ),
             *([] if self.dropped_in else [lowering]),
@@ -490,6 +591,12 @@ class Destination:
     as below the rim of what it is dropped into.
     """
 
+    lowest_middle: float = -math.inf
+    """
+    How low the middle of the object may lie at most once it is there, in metres, such
+    as above the drawer below a shelf.
+    """
+
     avoided_bodies: list[Body] = field(default_factory=list)
     """
     The bodies the object must not lean against once it is there, such as the counter
@@ -538,13 +645,13 @@ class Destination:
         """
         :param object_bounds: The box bounding an object.
         :return: Whether the destination lies below the middle of the object, which is
-            no higher than :attr:`highest_middle`.
+            between :attr:`lowest_middle` and :attr:`highest_middle`.
         """
         middle = (object_bounds.lower + object_bounds.upper) / 2
         return bool(
             np.all(middle[:2] >= self.bounds.lower[:2])
             and np.all(middle[:2] <= self.bounds.upper[:2])
-            and middle[2] <= self.highest_middle
+            and self.lowest_middle <= middle[2] <= self.highest_middle
         )
 
 
@@ -591,6 +698,18 @@ class MoveFromAbove:
     """
     How far the hand leans back towards the robot in one attempt after another, in
     radians, starting over after the last.
+    """
+
+    lean_when_setting_down: float = 0.0
+    """
+    How far the hand leans back towards the robot at least when it sets the object down,
+    in radians, where it has to reach in below a ceiling.
+    """
+
+    distance_of_the_entry: float = 0.0
+    """
+    How far in front of its spot the object is led to first, in metres, to go straight
+    into an opening from there; zero leads it to its spot at once.
     """
 
     accepted_squareness: tuple[float, ...] = (0.85, 0.6)
@@ -806,6 +925,13 @@ class MoveFromAbove:
         if not destination.spots:
             raise NoPlacementSpot(body=self.graspable.root)
         spot = destination.spots[attempt % len(destination.spots)]
+        lean = max(self.tilt_of_the_hand, self.lean_when_setting_down)
+        hand_direction = (
+            math.sin(lean) * episode.stands.kitchen_direction
+            - math.cos(lean) * np.array([0.0, 0.0, 1.0])
+            if lean > self.tilt_of_the_hand
+            else None
+        )
         outcome = episode.run(
             [
                 SetDownFromAboveAction(
@@ -818,7 +944,13 @@ class MoveFromAbove:
                     ),
                     dropped_in=destination.dropped_in,
                     raised_first=destination.raised_first,
-                    room_for_the_arm=self.room_for_the_arm(tilt=self.tilt_of_the_hand),
+                    room_for_the_arm=self.room_for_the_arm(tilt=lean),
+                    hand_direction=hand_direction,
+                    entry=(
+                        -self.distance_of_the_entry * episode.stands.kitchen_direction
+                        if self.distance_of_the_entry > 0
+                        else None
+                    ),
                 )
             ]
         )

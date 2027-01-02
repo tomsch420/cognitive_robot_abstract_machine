@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing_extensions import TYPE_CHECKING
 
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
+from experiments.robocasa_atomic_tasks.push_down import PushInFromAbove
 from experiments.robocasa_atomic_tasks.racks import SlideRackTask
 from experiments.robocasa_atomic_tasks.robocasa_names import (
     FixtureJointRole,
@@ -95,6 +96,21 @@ class SlideDishwasherRack(SlideRackTask):
     """
     Steeper than for the oven, since the fingers come down on both sides of a wall.
     """
+
+    def solve(self, episode: RoboCasaEpisode) -> None:
+        """
+        Differs from :meth:`SlideRackTask.solve` in pushing the rack in by fingertips
+        let down between it and the open door when the episode is simulated physically.
+        """
+        if episode.environment.should_pull or not episode.physically_simulated:
+            super().solve(episode)
+            return
+        [goal] = self.joint_goals(episode)
+        PushInFromAbove(
+            episode=episode,
+            joint_name=goal.joint_name,
+            goal_position=goal.world_position,
+        ).perform()
 
     def fixture(self, *, episode: RoboCasaEpisode) -> Fixture:
         return episode.environment.dishwasher

@@ -123,6 +123,12 @@ class PushAcrossAction(PlacesFingertips, HandlesAnObjectFromAbove):
     How far the fingertips move from the point, in metres, in the world's root frame.
     """
 
+    approach_at_the_end: np.ndarray | None = None
+    """
+    Where the hand points to at the end of the push, in the world's root frame, turning
+    there on the way; ``None`` keeps it pointing along the approach.
+    """
+
     pushing_speed: float = 0.05
     """
     How fast they move, in m/s.
@@ -136,7 +142,11 @@ class PushAcrossAction(PlacesFingertips, HandlesAnObjectFromAbove):
     def create_steps(self) -> list[StatechartNode]:
         across = PlacesFingertips(
             point=self.point + self.displacement,
-            approach=self.approach,
+            approach=(
+                self.approach
+                if self.approach_at_the_end is None
+                else self.approach_at_the_end
+            ),
             arm=self.arm,
             hand_turn=self.hand_turn,
         ).fingertips_goal(0.0)
@@ -357,3 +367,241 @@ class PushDown:
             episode.create_parking_step(),
         ):
             episode.run([step])
+
+
+# %% pushing an upright part over and down
+
+
+@dataclass(kw_only=True)
+class PushOverAndDown:
+    """
+    Shuts an upright part that hangs from a level hinge, such as the open lid of a
+    kettle, by pushing it over from behind and then down.
+    """
+
+    pushing_down: PushDown
+    """
+    How the part is pushed down once it is over.
+    """
+
+    steep_from: float = 0.8
+    """
+    How far from its goal the joint stands from which on the part is pushed over before
+    it is pushed down, in radians.
+    """
+
+    pushing_height_share: float = 0.5
+    """
+    At which share of the height of the upright part the fingertips push it over.
+    """
+
+    distance_behind_the_part: float = 0.035
+    """
+    How far behind the middle of the upright part the fingertips start, in metres.
+    """
+
+    pushing_distance: float = 0.12
+    """
+    How far the fingertips move to push the part over, in metres.
+    """
+
+    tilts: tuple[float, ...] = (math.pi / 3, math.pi / 4, 5 * math.pi / 12)
+    """
+    How far the hand leans back towards the robot in one attempt after another, in
+    radians.
+    """
+
+    def perform(self) -> None:
+        """
+        Push the part over as long as it stands steeply, then down.
+
+        :raises PartNotPushedDown: If the joint did not get there.
+        """
+        for attempt, tilt in enumerate(self.tilts):
+            way_left = abs(
+                self.pushing_down.joint.position - self.pushing_down.goal_position
+            )
+            if way_left < self.steep_from:
+                break
+            self.push_over(tilt=tilt, attempt=attempt)
+            self.pushing_down.withdraw()
+        self.pushing_down.perform()
+
+    def push_over(self, *, tilt: float, attempt: int) -> None:
+        """
+        Push the upright part over towards where it lies when shut.
+
+        :param tilt: How far the hand leans back towards the robot, in radians.
+        :param attempt: How often it was tried before, which chooses the stand.
+        """
+        episode = self.pushing_down.episode
+        joint_name = self.pushing_down.joint_name
+        box = episode.bounds.of_body(episode.joints.part_moved_by(joint_name).root)
+        fixture = episode.bounds.of_branch(self.pushing_down.joint.parent)
+        towards_shut = (fixture.lower + fixture.upper - box.lower - box.upper) / 2
+        forward = episode.stands.kitchen_direction
+        sideways = np.cross([0.0, 0.0, 1.0], forward)
+        direction = math.copysign(1.0, towards_shut @ sideways) * sideways
+        point = (box.lower + box.upper) / 2 - self.distance_behind_the_part * direction
+        point[2] = box.lower[2] + self.pushing_height_share * (
+            box.upper[2] - box.lower[2]
+        )
+        episode.get_clear()
+        stands = episode.stands.stands_facing(point)
+        steps = [
+            lambda: PushAcrossAction(
+                arm=episode.arm,
+                point=point,
+                approach=math.sin(tilt) * forward
+                - math.cos(tilt) * np.array([0.0, 0.0, 1.0]),
+                hand_turn=math.pi / 2,
+                displacement=self.pushing_distance * direction,
+                room_for_the_arm=0.1,
+            )
+        ]
+        if stands:
+            stand = Pose2Dimensional.from_pose(pose=stands[attempt % len(stands)])
+            steps.insert(0, lambda: StandAction(planar_goal_pose=stand))
+        outcome = episode.run_steps_in_turn(steps)
+        if not outcome.succeeded:
+            logger.warning("Pushing %s over failed: %s", joint_name, outcome.failure)
+
+
+# %% pushing a part level across
+
+
+@dataclass(kw_only=True)
+class PushInFromAbove:
+    """
+    Pushes a part that slides level out of a fixture of a physically simulated episode
+    back in, by fingertips let down from above in front of it, from another stand and
+    with the hand leaning differently as long as it does not get there.
+    """
+
+    episode: RoboCasaEpisode
+    """
+    The episode, physically simulated.
+    """
+
+    joint_name: str
+    """
+    The name RoboCasa gives the joint the part slides along.
+    """
+
+    goal_position: float
+    """
+    The position the joint is pushed to, as the world states it.
+    """
+
+    tilts: tuple[float, ...] = (math.pi / 18, math.pi / 4, math.pi / 6)
+    """
+    How far the hand leans back towards the robot in one attempt after another, in
+    radians, starting over after the last.
+    """
+
+    tilt_at_the_end: float = math.pi / 4
+    """
+    How far the hand leans back at least once the part is in, in radians, for the arm to
+    stay out from under what hangs over the fixture.
+    """
+
+    depth_below_the_top: float = 0.02
+    """
+    How far below the top of the part the fingertips push it, in metres.
+    """
+
+    distance_in_front: float = 0.035
+    """
+    How far in front of the part the fingertips are let down, in metres.
+    """
+
+    tolerance: float = 0.01
+    """
+    How close to the goal the joint has to come.
+    """
+
+    maximum_number_of_attempts: int = 6
+    """
+    How often the part is pushed before giving up.
+    """
+
+    withdrawal_height: float = 0.15
+    """
+    How far the hand rises after every push, in metres.
+    """
+
+    back_off_distance: float = 0.3
+    """
+    How far the base backs off after every push, in metres.
+    """
+
+    @property
+    def way_left(self) -> float:
+        """
+        How far the joint is from its goal.
+        """
+        return abs(
+            self.goal_position
+            - self.episode.joints.connection(self.joint_name).position
+        )
+
+    def perform(self) -> None:
+        """
+        Push the part in and withdraw.
+
+        :raises PartNotPushedDown: If the joint did not get there in any attempt.
+        """
+        episode = self.episode
+        for attempt in range(self.maximum_number_of_attempts):
+            self.push_once(attempt=attempt)
+            logger.info("%s is %.4f short", self.joint_name, self.way_left)
+            for step in (
+                WithdrawFromAboveAction(arm=episode.arm, height=self.withdrawal_height),
+                BackOffAction(distance=self.back_off_distance),
+                episode.create_parking_step(),
+            ):
+                episode.run([step])
+            if self.way_left <= self.tolerance:
+                return
+        raise PartNotPushedDown(
+            joint_name=self.joint_name,
+            number_of_attempts=self.maximum_number_of_attempts,
+        )
+
+    def push_once(self, *, attempt: int) -> None:
+        """
+        Stand in front of the part and push it once.
+
+        :param attempt: How often it was tried before, which chooses stand and tilt.
+        """
+        episode = self.episode
+        episode.get_clear()
+        box = episode.bounds.of_body(episode.joints.part_moved_by(self.joint_name).root)
+        forward = episode.stands.kitchen_direction
+        half_depth = float(np.abs(forward) @ (box.upper - box.lower)) / 2
+        point = (box.lower + box.upper) / 2 - forward * (
+            half_depth + self.distance_in_front
+        )
+        point[2] = box.upper[2] - self.depth_below_the_top
+        upwards = np.array([0.0, 0.0, 1.0])
+        tilt = self.tilts[attempt % len(self.tilts)]
+        tilt_at_the_end = max(tilt, self.tilt_at_the_end)
+        displacement = (self.way_left + self.distance_in_front) * forward
+        stands = episode.stands.stands_facing(point)
+        steps = [
+            lambda: PushAcrossAction(
+                arm=episode.arm,
+                point=point,
+                approach=math.sin(tilt) * forward - math.cos(tilt) * upwards,
+                approach_at_the_end=math.sin(tilt_at_the_end) * forward
+                - math.cos(tilt_at_the_end) * upwards,
+                displacement=displacement,
+                room_for_the_arm=0.1,
+            )
+        ]
+        if stands:
+            stand = Pose2Dimensional.from_pose(pose=stands[attempt % len(stands)])
+            steps.insert(0, lambda: StandAction(planar_goal_pose=stand))
+        outcome = episode.run_steps_in_turn(steps)
+        if not outcome.succeeded:
+            logger.warning("Pushing %s failed: %s", self.joint_name, outcome.failure)
