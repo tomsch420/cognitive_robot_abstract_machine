@@ -359,18 +359,20 @@ def test_mesh_scale_and_equality(test_mjcf_2_world):
         stop_multisim_if_running(multi_sim)
 
 
-def _write_textured_tetrahedron(directory, texture_color) -> str:
+def _write_textured_tetrahedron(
+    directory, texture_color, texture_name: str = "wood.png"
+) -> str:
     """
-    Writes a minimal textured OBJ+MTL+PNG mesh (a tetrahedron, so its convex hull is
+    Writes a minimal textured OBJ+MTL+image mesh (a tetrahedron, so its convex hull is
     non-degenerate) into ``directory``, textured with a solid ``texture_color``, and
     returns the OBJ file's path.
 
-    Always named "tetra.obj"/"tetra.mtl"/"wood.png", so callers writing into different
+    Named "tetra.obj"/"tetra.mtl"/"wood.png" by default, so callers writing into different
     directories can reproduce a texture basename collision between them.
     """
     directory.mkdir(parents=True, exist_ok=True)
-    Image.new("RGB", (4, 4), color=texture_color).save(directory / "wood.png")
-    (directory / "tetra.mtl").write_text("newmtl wood\nmap_Kd wood.png\n")
+    Image.new("RGB", (4, 4), color=texture_color).save(directory / texture_name)
+    (directory / "tetra.mtl").write_text(f"newmtl wood\nmap_Kd {texture_name}\n")
     mesh_file = directory / "tetra.obj"
     mesh_file.write_text(
         "mtllib tetra.mtl\n"
@@ -432,6 +434,22 @@ def test_builder_assigns_material_to_every_geom_sharing_a_texture(tmp_path):
     }
     assert materials["quad_0"] == materials["quad_1"]
     assert materials["quad_0"] != ""
+
+
+def test_a_mesh_textured_with_a_jpeg_keeps_its_texture(tmp_path):
+    """
+    MuJoCo reads PNG textures only and refused to compile a scene with any other.
+    """
+    size = (4, 4)
+    mesh_file = _write_textured_tetrahedron(
+        tmp_path, texture_color=(120, 60, 20), texture_name="wood.jpeg"
+    )
+
+    builder = _build_world_with_two_textured_bodies(tmp_path, mesh_file, mesh_file)
+
+    model = builder.spec.compile()
+    assert model.ntex == 1
+    assert (model.tex_width[0], model.tex_height[0]) == size
 
 
 def test_builder_does_not_confuse_different_textures_sharing_a_basename(tmp_path):

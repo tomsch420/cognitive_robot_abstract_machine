@@ -159,6 +159,17 @@ class MeshFileFormat(StrEnum):
     """
 
 
+class TextureFileFormat(StrEnum):
+    """
+    A file format textures are stored in, named by its file extension.
+    """
+
+    PNG = auto()
+    """
+    Portable Network Graphics, compressed without loss.
+    """
+
+
 @dataclass(kw_only=True)
 class _MeshGeometry:
     """

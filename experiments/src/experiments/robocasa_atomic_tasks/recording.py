@@ -20,7 +20,6 @@ from pathlib import Path
 import imageio.v2 as imageio
 import mujoco
 import numpy as np
-from PIL import Image
 from scipy.spatial.transform import Rotation
 
 from semantic_digital_twin.adapters.multi_sim import MujocoBuilder, MujocoSim
@@ -82,31 +81,13 @@ class PoseRecorder(StateChangeCallback):
 class RenderingSceneBuilder(MujocoBuilder):
     """
     Builds a MuJoCo scene meant only to be rendered: MuJoCo balances the inertias of the
-    links that violate the triangle inequality, reads PNG copies of the JPEG textures
-    some of RoboCasa's objects use, as it reads PNG only, and checks no contacts.
-    """
-
-    converted_textures: Path = Path("/tmp/robocasa_png_textures")
-    """
-    Where the PNG copies of the JPEG textures are kept.
+    links that violate the triangle inequality, and checks no contacts.
     """
 
     def _start_build(self, *, file_path: str) -> None:
         super()._start_build(file_path=file_path)
         self.spec.compiler.balanceinertia = True
         self.spec.compiler.usethread = False
-
-    def _build_tendons(self) -> None:
-        super()._build_tendons()
-        self.converted_textures.mkdir(parents=True, exist_ok=True)
-        for texture in self.spec.textures:
-            source = Path(texture.file)
-            if source.suffix.lower() not in (".jpg", ".jpeg"):
-                continue
-            converted = self.converted_textures / f"{abs(hash(str(source)))}.png"
-            if not converted.exists():
-                Image.open(source).convert("RGB").save(converted)
-            texture.file = str(converted)
 
     def _build_contact_exclusions(self) -> None:
         """

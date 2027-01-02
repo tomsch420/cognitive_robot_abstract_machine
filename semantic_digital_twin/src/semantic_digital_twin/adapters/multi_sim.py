@@ -17,6 +17,7 @@ import time
 from datetime import timedelta
 from functools import lru_cache
 import trimesh
+import PIL.Image
 import PIL.ImageFile
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
@@ -86,6 +87,7 @@ from semantic_digital_twin.world_description.geometry import (
     Shape,
     Mesh,
     MeshFileFormat,
+    TextureFileFormat,
 )
 from krrood_image.color import Color
 from semantic_digital_twin.world_description.contact import (
@@ -3210,11 +3212,11 @@ class MujocoBuilder(MultiSimBuilder):
 
     def _asset_file_path_for(self, *, source_file_path: str, suffix: str) -> str:
         """
-        The path in the asset folder that a file derived from a source mesh is written
-        to, distinct for every source file so that meshes sharing a file name never
+        The path in the asset folder that a file derived from a source file is written
+        to, distinct for every source file so that files sharing a file name never
         overwrite or reuse each other's derived files.
 
-        :param source_file_path: The mesh the file is derived from.
+        :param source_file_path: The mesh or texture the file is derived from.
         :param suffix: The text replacing the source file's extension, such as
             ``".stl"``.
         :return: The path, whose directory exists.
@@ -3407,6 +3409,22 @@ class MujocoBuilder(MultiSimBuilder):
             )
         return True
 
+    def _texture_as_png(self, *, texture_file_path: str) -> str:
+        """
+        :param texture_file_path: The texture image's file path.
+        :return: The texture, or, as MuJoCo reads no other images, a PNG copy of one
+            stored in another format, written to the asset folder.
+        """
+        png_suffix = f".{TextureFileFormat.PNG}"
+        if Path(texture_file_path).suffix.lower() == png_suffix:
+            return texture_file_path
+        png_file_path = self._asset_file_path_for(
+            source_file_path=texture_file_path, suffix=f"_converted{png_suffix}"
+        )
+        with PIL.Image.open(texture_file_path) as image:
+            image.convert("RGB").save(png_file_path)
+        return png_file_path
+
     def _register_texture_material(
         self,
         *,
@@ -3457,7 +3475,7 @@ class MujocoBuilder(MultiSimBuilder):
             self.spec.add_texture(
                 name=texture_name,
                 type=mujoco.mjtTexture.mjTEXTURE_2D,
-                file=texture_file_path,
+                file=self._texture_as_png(texture_file_path=texture_file_path),
             )
             material = self.spec.add_material(name=material_name)
             material.textures[0] = texture_name
