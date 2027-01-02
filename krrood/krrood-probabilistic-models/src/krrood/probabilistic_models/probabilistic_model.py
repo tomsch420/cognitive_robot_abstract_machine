@@ -49,7 +49,13 @@ from krrood.probabilistic_models.query_results import (
 from krrood.probabilistic_models.utils import neighbouring_points
 from krrood.random_events.plotting import EventPlotter, SimpleEventPlotter
 from krrood.random_events.product_algebra import VariableMap, Event, SimpleEvent
-from krrood.random_events.variable import Integer, Continuous, Variable, Symbolic
+from krrood.random_events.variable import (
+    Continuous,
+    HasVariables,
+    Integer,
+    Symbolic,
+    Variable,
+)
 
 # Type definitions
 FullEvidenceType = np.array  # [Union[float, int, SetElement]]
@@ -71,7 +77,7 @@ else:
 
 
 @dataclass(kw_only=True)
-class EventsOverVariables:
+class EventsOverVariables(HasVariables):
     """
     Events over some of the variables of a model.
     """
@@ -87,7 +93,7 @@ class EventsOverVariables:
     """
 
 
-class ProbabilisticModel(Interface):
+class ProbabilisticModel(HasVariables, Interface):
     """
     Interface of any probabilistic model, tractable or not.
 
@@ -106,15 +112,6 @@ class ProbabilisticModel(Interface):
         The symbol used to represent this distribution.
         """
         return self.__class__.__name__
-
-    def get_variable_by_name(self, *, name: str) -> Variable:
-        """
-        :param name: The name of a variable of this model.
-        :return: The variable.
-        :raises ValueError: If not exactly one variable has the name.
-        """
-        [variable] = [v for v in self.variables if v.name == name]
-        return variable
 
     @property
     @abstractmethod
@@ -332,11 +329,11 @@ class ProbabilisticModel(Interface):
         """
 
     @abstractmethod
-    def sample(self, *, amount: int) -> npt.NDArray:
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
         """
         Sample from the model.
 
-        :param amount: The number of samples to draw.
+        :param number_of_samples: The number of samples to draw.
         :return: The samples.
         """
 
@@ -358,6 +355,17 @@ class ProbabilisticModel(Interface):
         """
         raise NotImplementedError
 
+    @property
+    def numeric_variables(self) -> list[Variable]:
+        """
+        The continuous and integer variables of the model.
+        """
+        return [
+            variable
+            for variable in self.variables
+            if isinstance(variable, (Continuous, Integer))
+        ]
+
     def expectation(self, *, variables: Iterable[Variable] | None = None) -> MomentType:
         """
         Calculate the expectation of the numeric variables in `variables`.
@@ -366,11 +374,7 @@ class ProbabilisticModel(Interface):
         :return: The expectation of the variable.
         """
         if variables is None:
-            variables = [
-                variable
-                for variable in self.variables
-                if isinstance(variable, (Continuous, Integer))
-            ]
+            variables = self.numeric_variables
 
         order = VariableMap({variable: 1 for variable in variables})
         center = VariableMap({variable: 0 for variable in variables})
@@ -384,11 +388,7 @@ class ProbabilisticModel(Interface):
         :return: The variance of the variable.
         """
         if variables is None:
-            variables = [
-                variable
-                for variable in self.variables
-                if isinstance(variable, (Continuous, Integer))
-            ]
+            variables = self.numeric_variables
 
         order = VariableMap({variable: 2 for variable in variables})
         center = self.expectation(variables=variables)
@@ -398,9 +398,7 @@ class ProbabilisticModel(Interface):
         """
         :return: A simple event that contains every possible value.
         """
-        return SimpleEvent.from_data(
-            {variable: variable.domain for variable in self.variables}
-        )
+        return SimpleEvent.universal_event(variables=self.variables)
 
     def apply_translation(self, *, translation: dict[Variable, float]) -> None:
         """
@@ -540,6 +538,24 @@ class ProbabilisticModel(Interface):
             )
         ]
 
+    def values_to_plot(self, *, number_of_samples: int) -> npt.NDArray:
+        """
+        :param number_of_samples: How many of the values are sampled.
+        :return: Ascending values of the only, numeric variable: the samples, the
+            neighbours of every finite bound of the support, and one value on each side
+            of all of them.
+        """
+        values = self.sample(number_of_samples=number_of_samples)[:, 0]
+        supporting_interval: Interval = self.support.simple_sets[0][self.variables[0]]
+        for simple_interval in supporting_interval.simple_sets:
+            for bound in (simple_interval.lower, simple_interval.upper):
+                if np.isfinite(bound):
+                    values = np.concatenate((values, neighbouring_points(bound)))
+
+        values = np.sort(values)
+        margin = ((values[-1] - values[0]) or 1.0) * 0.05
+        return np.concatenate(([values[0] - margin], values, [values[-1] + margin]))
+
     def plot_1d_numeric(self, *, number_of_samples: int, mode: bool = False) -> list:
         """
         Plot a one-dimensional model using samples.
@@ -548,32 +564,7 @@ class ProbabilisticModel(Interface):
         :param mode: If True, plot the mode of the model.
         :return: The traces.
         """
-        # sample for the plot
-        samples = self.sample(amount=number_of_samples)[:, 0]
-
-        # prepare pdf trace
-        supporting_interval: Interval = self.support.simple_sets[0][self.variables[0]]
-
-        # add border points to samples
-        for simple_interval in supporting_interval.simple_sets:
-            simple_interval: SimpleInterval
-            lower, upper = simple_interval.lower, simple_interval.upper
-            if lower > -np.inf:
-                samples = np.concatenate((samples, neighbouring_points(lower)))
-            if upper < np.inf:
-                samples = np.concatenate((samples, neighbouring_points(upper)))
-
-        samples = np.sort(samples)
-        lowest = samples[0]
-        highest = samples[-1]
-        size = highest - lowest
-        samples = np.concatenate(
-            (
-                np.array([lowest - size * 0.05]),
-                samples,
-                np.array([highest + size * 0.05]),
-            )
-        )
+        samples = self.values_to_plot(number_of_samples=number_of_samples)
 
         # add cdf trace if implemented
         try:
@@ -710,7 +701,7 @@ class ProbabilisticModel(Interface):
         :param mode: If True, plot the mode of the model.
         :return: The traces.
         """
-        samples = self.sample(amount=number_of_samples)
+        samples = self.sample(number_of_samples=number_of_samples)
         likelihood = self.likelihood(events=samples)
         expectation = self.expectation(variables=self.variables)
         likelihood_trace = go.Scatter(
@@ -742,7 +733,7 @@ class ProbabilisticModel(Interface):
         :param number_of_samples: The number of samples to draw.
         :return: The traces.
         """
-        samples = self.sample(amount=math.ceil(math.sqrt(number_of_samples)))
+        samples = self.sample(number_of_samples=math.ceil(math.sqrt(number_of_samples)))
         support = self.support
         likelihood = self.likelihood(events=samples)
         max_likelihood = max(likelihood)
@@ -904,7 +895,7 @@ class ProbabilisticModel(Interface):
         :param mode: If True, plot the mode of the model.
         :return: The traces.s
         """
-        samples = self.sample(amount=number_of_samples)
+        samples = self.sample(number_of_samples=number_of_samples)
         likelihood = self.likelihood(events=samples)
         expectation = self.expectation(variables=self.variables)
         likelihood_trace = go.Scatter3d(

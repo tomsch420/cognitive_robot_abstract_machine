@@ -4,11 +4,12 @@ Circuits that are grounded into copies of themselves, one per object of a relati
 
 from __future__ import annotations
 
+import copy
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 from krrood.random_events.product_algebra import VariableMap
-from krrood.random_events.variable import Variable
+from krrood.random_events.variable import HasVariables, Variable
 from sortedcontainers import SortedSet
 from typing_extensions import Any, Generic, Iterable, Self, TypeVar
 
@@ -31,7 +32,7 @@ The type of the nodes of a circuit type.
 
 
 @dataclass(kw_only=True)
-class ConditionedCopies:
+class ConditionedCopies(HasVariables):
     """
     Copies of a circuit, one per point of a :class:`ProductsOfCopies`, each conditioned
     on its point and restricted to some variables of the circuit, which are renamed.
@@ -144,6 +145,27 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
             unchanged.
         """
         raise NotImplementedError
+
+    def modelled_values(self, *, point: PartialPointType) -> PartialPointType:
+        """
+        :param point: Values of variables, also of some the circuit does not model.
+        :return: The values of those the circuit models.
+        """
+        modelled = self.variables
+        return {
+            variable: value for variable, value in point.items() if variable in modelled
+        }
+
+    def conditioned_on_point(self, *, point: PartialPointType) -> Self | None:
+        """
+        Unlike :meth:`condition_on_point_in_place`, the circuit is left unchanged.
+
+        :param point: The point.
+        :return: A copy of the circuit conditioned on the point, keeping its structure;
+            ``None`` if the point is impossible.
+        """
+        result = copy.deepcopy(self)
+        return result if result.condition_on_point_in_place(point=point) else None
 
     @abstractmethod
     def lowest_product_nodes_over(

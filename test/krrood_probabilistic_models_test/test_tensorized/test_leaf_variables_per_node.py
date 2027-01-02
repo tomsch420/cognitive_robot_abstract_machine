@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 from krrood.random_events.interval import closed
-from krrood.random_events.product_algebra import SimpleEvent, VariableMap
+from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic
 from sortedcontainers import SortedSet
@@ -178,7 +178,7 @@ def samples(mixture: MixtureOverFourVariables) -> np.ndarray:
     :return: Samples of the mixture, symbolic values as positions in the domain.
     """
     np.random.seed(0)
-    return mixture.separate.sample(amount=200)
+    return mixture.separate.sample(number_of_samples=200)
 
 
 @pytest.fixture
@@ -270,6 +270,42 @@ def test_truncation_of_mixed_leaves(mixture, event, samples):
     )
 
 
+def test_truncation_of_mixed_leaves_to_several_events_can_be_queried_further(mixture):
+    """
+    Truncating to events that differ in all but one variable of the leaf layers leaves a
+    circuit with the moments and marginals of the one with separate leaves.
+    """
+    x, y, letter, mark = mixture.variables
+    event = Event.from_simple_sets(
+        *[
+            SimpleEvent.from_data(
+                {
+                    x: closed(lower, lower + 1.0),
+                    y: closed(lower, lower + 2.0),
+                    letter: Set.from_iterable(iterable=[value]),
+                    mark: mark.domain,
+                }
+            )
+            for lower, value in [(-1.0, "a"), (0.5, "c")]
+        ]
+    )
+    separate, mixed = (
+        circuit.log_truncated(event=event.__deepcopy__()).distribution
+        for circuit in (mixture.separate, mixture.mixed)
+    )
+    expected = separate.expectation(variables=[x, y])
+    actual = mixed.expectation(variables=[x, y])
+    assert [actual[x], actual[y]] == pytest.approx([expected[x], expected[y]])
+    letter_is_a = SimpleEvent.from_data(
+        {letter: Set.from_iterable(iterable=["a"])}
+    ).as_composite_set()
+    assert mixed.marginal(variables=[letter]).probability(
+        event=letter_is_a.__deepcopy__()
+    ) == pytest.approx(
+        separate.marginal(variables=[letter]).probability(event=letter_is_a)
+    )
+
+
 def test_conditioning_of_mixed_leaves(mixture, samples):
     """
     Conditioning the mixed circuit on every variable of a mixed leaf layer gives the
@@ -314,7 +350,7 @@ def test_samples_of_mixed_leaves_follow_the_circuit(mixture):
     """
     x, y, _, _ = mixture.variables
     np.random.seed(1)
-    samples = mixture.mixed.sample(amount=20000)
+    samples = mixture.mixed.sample(number_of_samples=20000)
     means = mixture.separate.moment(
         order=VariableMap({x: 1, y: 1}), center=VariableMap({x: 0.0, y: 0.0})
     )

@@ -12,8 +12,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from array_api_compat import array_namespace
 from krrood.patterns.field_metadata import JSONMetadata
-from krrood.random_events.interval import Interval
-from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
+from krrood.random_events.product_algebra import SimpleEvent, VariableMap
 from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.random_events.variable import Variable
 from sortedcontainers import SortedSet
@@ -23,11 +22,13 @@ from krrood.probabilistic_models.distributions.distributions import (
     UnivariateDistribution,
 )
 from krrood.probabilistic_models.probabilistic_model import PartialPointType
+from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
+    DisjointSimpleEvents,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     LeafValues,
     BackendArray,
     NodeIndices,
-    NodeMask,
     NodeValues,
     NodeVariableMask,
     NodeVariableValues,
@@ -67,6 +68,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
+    LayerTruncatedToEvents,
     LayerWithLogProbabilities,
     StructuralQuery,
 )
@@ -154,6 +156,14 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         )
 
     @property
+    def node_groups_of_copies(self) -> NodeIndices:
+        """
+        Like :attr:`Layer.node_groups_of_copies`, with one group per variable, so that
+        the copies stay sorted by variable.
+        """
+        return self.node_variables
+
+    @property
     def is_over_one_variable(self) -> bool:
         """
         :return: Whether every node of this layer is over the same variable.
@@ -191,6 +201,39 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
             self.select_nodes(mask=self.node_variables == variable)
             for variable in self.variables
         ]
+
+    @memoized
+    def probability_of_simple_event_of_nodes(
+        self,
+        *,
+        event: SimpleEvent,
+        variables: SortedSet,
+        cache: QueryCache | None = None,
+    ) -> NodeValues:
+        if not self.is_over_one_variable:
+            return self.namespace.concat(
+                [
+                    group.probability_of_simple_event_of_nodes(
+                        event=event, variables=variables
+                    )
+                    for group in self.groups_of_one_variable()
+                ],
+                axis=0,
+            )
+        variable = variables[self.variable]
+        return self.probability_of_assignment_of_nodes(
+            assignment=event[variable], variable=variable
+        )
+
+    @abstractmethod
+    def probability_of_assignment_of_nodes(
+        self, *, assignment: AbstractCompositeSet, variable: Variable
+    ) -> NodeValues:
+        """
+        :param assignment: A set of values of the only variable of this layer.
+        :param variable: That variable.
+        :return: The probability of the set under every node.
+        """
 
     @memoized
     def remap_variables(
@@ -307,16 +350,6 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         """
         raise NotImplementedError
 
-    @abstractmethod
-    def select_nodes(self, *, mask: NodeMask) -> Self:
-        """
-        Create a layer that only holds the nodes selected by a mask.
-
-        :param mask: A boolean mask over the nodes of this layer.
-        :return: The reduced layer.
-        """
-        raise NotImplementedError
-
     def node_distributions(
         self, *, variables: SortedSet
     ) -> list[UnivariateDistribution]:
@@ -331,27 +364,6 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         ]
 
     # %% queries
-
-    @memoized
-    def support_of_nodes(
-        self, *, variables: SortedSet, cache: QueryCache | None = None
-    ) -> list[Event]:
-        return [
-            distribution.support
-            for distribution in self.node_distributions(variables=variables)
-        ]
-
-    @memoized
-    def log_mode_of_nodes(
-        self, *, variables: SortedSet, cache: QueryCache | None = None
-    ) -> tuple[list[Event], NodeValues]:
-        modes = [
-            distribution.log_mode()
-            for distribution in self.node_distributions(variables=variables)
-        ]
-        return [mode.event for mode in modes], np.array(
-            [mode.log_likelihood for mode in modes], dtype=float
-        )
 
     @memoized
     def moment_of_nodes(
@@ -422,15 +434,10 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         samples: SampleArray,
         variables: SortedSet,
     ):
-        rows, nodes = [], []
-        for node, rows_of_node in enumerate(assignment.rows_of(layer=self)):
-            if rows_of_node.is_empty:
-                continue
-            rows.append(rows_of_node.rows)
-            nodes.append(np.full(len(rows_of_node.rows), node))
-        if not rows:
+        assigned = assignment.collect_assigned_rows(layer=self)
+        if assigned is None:
             return
-        rows, nodes = np.concatenate(rows), np.concatenate(nodes)
+        rows, nodes = assigned.rows, assigned.nodes
         if self.is_over_one_variable:
             samples[rows, self.variable] = self.sample_of_nodes(
                 nodes=nodes, variables=variables
@@ -464,25 +471,27 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         for node in np.unique(nodes):
             of_node = nodes == node
             result[of_node] = self.sample_of_node(
-                node=int(node), amount=int(of_node.sum()), variables=variables
+                node=int(node),
+                number_of_samples=int(of_node.sum()),
+                variables=variables,
             )
         return result
 
     def sample_of_node(
-        self, *, node: int, amount: int, variables: SortedSet
+        self, *, node: int, number_of_samples: int, variables: SortedSet
     ) -> SampleColumn:
         """
         Draw samples from a single node of this layer.
 
         :param node: The index of the node.
-        :param amount: The number of samples.
+        :param number_of_samples: The number of samples.
         :param variables: The variables of the circuit.
-        :return: The samples with shape (amount,).
+        :return: The samples with shape (number_of_samples,).
         """
         distribution = self.node_distribution(
             index=node, variable=variables[int(self.node_variables[node])]
         )
-        return distribution.sample(amount=amount)[:, 0]
+        return distribution.sample(number_of_samples=number_of_samples)[:, 0]
 
     # %% structural
 
@@ -544,43 +553,52 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
     ) -> bool:
         """
         The truncations to the events are joined with :meth:`concatenate`, which needs
-        them all to be input layers of one type, from a layer over one variable.
+        them all to be input layers of one type for every variable of this layer.
         """
-        if not self.is_over_one_variable:
-            return False
-        variable = query.variables[self.variable]
-        types = {
-            self.type_of_truncated_layer(
-                assignment=event[variable], singleton_allowed=query.singleton_allowed
-            )
-            for event in events
-        }
-        return len(types) == 1 and issubclass(types.pop(), UnivariateInputLayer)
+        for group in self.groups_of_one_variable():
+            variable = query.variables[group.variable]
+            types = {
+                group.type_of_truncated_layer(
+                    assignment=event[variable],
+                    singleton_allowed=query.singleton_allowed,
+                )
+                for event in events
+            }
+            if len(types) != 1 or not issubclass(types.pop(), UnivariateInputLayer):
+                return False
+        return True
 
     @memoized
     def log_truncated_of_simple_events(
         self,
         *,
-        events: list[SimpleEvent],
+        events: DisjointSimpleEvents,
         query: StructuralQuery,
         cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
-        variable = query.variables[self.variable]
-        truncated = [
-            self.log_truncated_of_assignment(
-                assignment=event[variable],
-                variable=variable,
-                singleton_allowed=query.singleton_allowed,
+    ) -> LayerTruncatedToEvents:
+        copies = self.node_copies(events=events, query=query, cache=cache)
+        pieces = []
+        for group in self.groups_of_one_variable():
+            variable = query.variables[group.variable]
+            assignments = (
+                [event[variable] for event in events.simple_events]
+                if events.is_scope_split(variables=[variable])
+                else [events.allowed_values(variable=variable)]
             )
-            for event in events
-        ]
-        layers = [piece.layer for piece in truncated]
+            pieces.extend(
+                group.log_truncated_of_assignment(
+                    assignment=assignment,
+                    variable=variable,
+                    singleton_allowed=query.singleton_allowed,
+                )
+                for assignment in assignments
+            )
+        result = SumLayer.concatenation_of_pieces(pieces=pieces)
         return query.log_probabilities.record(
-            result=LayerWithLogProbabilities(
-                layer=type(layers[0]).concatenate(layers=layers),
-                log_probabilities=np.concatenate(
-                    [piece.log_probabilities for piece in truncated]
-                ),
+            result=LayerTruncatedToEvents(
+                layer=result.layer,
+                log_probabilities=result.log_probabilities,
+                copies=copies,
             )
         )
 
@@ -618,17 +636,6 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         return query.log_probabilities.record(
             result=SumLayer.concatenation_of_pieces(pieces=pieces)
         )
-
-    def rebuild(
-        self,
-        *,
-        needed: dict[int, NodeMask],
-        rebuilt: dict[int, Layer | None],
-    ) -> Layer | None:
-        alive = needed[id(self)]
-        if not alive.any():
-            return None
-        return self.select_nodes(mask=alive)
 
     @memoized
     def node_scopes(
@@ -685,29 +692,13 @@ class AbstractContinuousLayer(UnivariateInputLayer, ABC):
         """
         raise NotImplementedError
 
-    @memoized
-    def probability_of_simple_event_of_nodes(
-        self,
-        *,
-        event: SimpleEvent,
-        variables: SortedSet,
-        cache: QueryCache | None = None,
+    def probability_of_assignment_of_nodes(
+        self, *, assignment: AbstractCompositeSet, variable: Variable
     ) -> NodeValues:
-        if not self.is_over_one_variable:
-            return self.namespace.concat(
-                [
-                    group.probability_of_simple_event_of_nodes(
-                        event=event, variables=variables
-                    )
-                    for group in self.groups_of_one_variable()
-                ],
-                axis=0,
-            )
-        interval: Interval = event[variables[self.variable]]
         result = self.namespace.zeros(
             self.number_of_nodes, dtype=self.floating_point_type, device=self.device
         )
-        for simple_interval in interval.simple_sets:
+        for simple_interval in assignment.simple_sets:
             values = self.cumulative_distribution_of_nodes_from_column(
                 values=self.namespace.asarray(
                     [simple_interval.lower, simple_interval.upper],

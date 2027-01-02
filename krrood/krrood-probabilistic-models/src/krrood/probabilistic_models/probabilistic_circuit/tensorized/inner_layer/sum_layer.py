@@ -4,6 +4,7 @@ The layer of sum units of a layered probabilistic circuit.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 from dataclasses import dataclass
 
@@ -11,10 +12,12 @@ import numpy as np
 import numpy.typing as npt
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from sortedcontainers import SortedSet
-from typing_extensions import TYPE_CHECKING, Iterable, Self
+from typing_extensions import Iterable, Self
 
 from krrood.probabilistic_models.exceptions import ShapeMismatchError
-from krrood.probabilistic_models.probabilistic_model import PartialPointType
+from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
+    DisjointSimpleEvents,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape import (
     MatrixShape2D,
 )
@@ -28,7 +31,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
     SampleArray,
     SampleNodeValues,
     SampleRows,
-    VariableIndices,
     VariableMask,
 )
 from krrood.probabilistic_models.exceptions import NumberOfWeightsMismatchError
@@ -64,6 +66,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
+    LayerTruncatedToEvents,
     LayerWithLogProbabilities,
     LogProbabilitiesOfLayers,
     StructuralQuery,
@@ -188,6 +191,25 @@ class SumLayer(HasParameterArrays, InnerLayer):
         )
 
     @classmethod
+    def union_of_pieces(
+        cls, *, layer: Layer, pieces: list[LayerWithLogProbabilities]
+    ) -> LayerWithLogProbabilities:
+        """
+        :param layer: The layer that was truncated.
+        :param pieces: Its truncations to disjoint sets, each with as many nodes.
+        :return: The truncation to the union of the sets and the log-probabilities of
+            its nodes, which are all impossible without any piece.
+        """
+        if not pieces:
+            return LayerWithLogProbabilities(
+                layer=copy.deepcopy(layer),
+                log_probabilities=np.full(layer.number_of_nodes, -np.inf),
+            )
+        if len(pieces) == 1:
+            return pieces[0]
+        return cls.mixture_of_pieces(pieces=pieces)
+
+    @classmethod
     def mixture_of_pieces(
         cls, *, pieces: list[LayerWithLogProbabilities]
     ) -> LayerWithLogProbabilities:
@@ -238,6 +260,34 @@ class SumLayer(HasParameterArrays, InnerLayer):
         )
 
     @classmethod
+    def mixture_of_copies(
+        cls, *, copies: LayerWithLogProbabilities, number_of_copies: int
+    ) -> LayerWithLogProbabilities:
+        """
+        Mix the copies of every node of a layer.
+
+        :param copies: A layer that holds all nodes once per copy, copy by copy, and the
+            log-probabilities of its nodes.
+        :param number_of_copies: The number of copies of every node.
+        :return: The layer whose node ``i`` mixes the copies of node ``i``, each
+            weighted by its probability, and the log-probabilities of its nodes.
+        """
+        number_of_child_nodes = copies.layer.number_of_nodes
+        number_of_nodes = number_of_child_nodes // number_of_copies
+        layer = cls.from_entries(
+            child_layers=[copies.layer],
+            log_weights=SparseEntries(
+                data=copies.log_probabilities,
+                rows=np.tile(np.arange(number_of_nodes), number_of_copies),
+                columns=np.arange(number_of_child_nodes),
+            ),
+            number_of_nodes=number_of_nodes,
+        )
+        return LayerWithLogProbabilities(
+            layer=layer, log_probabilities=layer.log_normalization_constants
+        )
+
+    @classmethod
     def concatenation_of_pieces(
         cls, *, pieces: list[LayerWithLogProbabilities]
     ) -> LayerWithLogProbabilities:
@@ -277,16 +327,6 @@ class SumLayer(HasParameterArrays, InnerLayer):
             ),
             log_probabilities=log_probabilities,
         )
-
-    @property
-    def variables(self) -> VariableIndices:
-        if self._variables_cache is None:
-            self._variables_cache = np.unique(
-                np.concatenate(
-                    [child_layer.variables for child_layer in self.child_layers]
-                )
-            )
-        return self._variables_cache
 
     @property
     def number_of_own_parameters(self) -> int:
@@ -765,90 +805,45 @@ class SumLayer(HasParameterArrays, InnerLayer):
         )
 
     @memoized
-    def log_truncated_of_simple_event(
-        self,
-        *,
-        event: SimpleEvent,
-        query: StructuralQuery,
-        cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
-        child_results = [
-            child_layer.log_truncated_of_simple_event(
-                event=event, query=query, cache=cache
-            )
-            for child_layer in self.child_layers
-        ]
-        return self._structural_pass(child_results=child_results, query=query)
-
-    @memoized
     def log_truncated_of_simple_events(
         self,
         *,
-        events: list[SimpleEvent],
+        events: DisjointSimpleEvents,
         query: StructuralQuery,
         cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
+    ) -> LayerTruncatedToEvents:
         child_results = [
             child_layer.log_truncated_of_simple_events(
                 events=events, query=query, cache=cache
             )
             for child_layer in self.child_layers
         ]
-
-        # every child layer grows by the same factor, and the block of event k is the
-        # original sparsity pattern shifted into its own rows and into the k-th block
-        # of every child layer
-        number_of_events = len(events)
-        number_of_entries = self.edges.number_of_edges
-        edges = self.inner_layer_edges
-        child_node_counts = np.diff(self.column_offsets)
-        blocks = np.repeat(np.arange(number_of_events), number_of_entries)
-
-        rows = np.tile(self.edges.rows, number_of_events) + (
-            blocks * self.number_of_nodes
+        copies = self.node_copies(events=events, query=query, cache=cache)
+        repeated = self.inner_layer_edges.connect_node_copies(
+            copies=copies,
+            copies_of_child_layers=[
+                child_result.copies for child_result in child_results
+            ],
         )
-        # the child layer i now starts at number_of_events * column_offsets[i], and its
-        # block of event k starts k * (its original number of nodes) after that
-        first_columns = (
-            number_of_events * self.column_offsets[:-1][edges.child_layer_indices]
-            + edges.child_nodes
-        )
-        columns = np.tile(first_columns, number_of_events) + blocks * np.tile(
-            child_node_counts[edges.child_layer_indices], number_of_events
-        )
-        # the weight of an edge times the probability of the event under its child
-        data = (
-            np.tile(self.edge_log_weights, number_of_events)
-            + np.concatenate(
-                [child_result.log_probabilities for child_result in child_results]
-            )[columns]
-        )
-
-        result = self.from_entries(
+        result = self.from_edges(
             child_layers=[child_result.layer for child_result in child_results],
-            log_weights=SparseEntries(data=data, rows=rows, columns=columns),
-            number_of_nodes=number_of_events * self.number_of_nodes,
+            edges=repeated.edges,
+            log_weights=self.edge_log_weights[repeated.positions]
+            + repeated.edges.values_of_child_nodes(
+                child_values=[
+                    child_result.log_probabilities for child_result in child_results
+                ]
+            ),
+            number_of_nodes=copies.number_of_copies,
             edge_matrix_type=type(self.edges),
         )
         return query.log_probabilities.record(
-            result=LayerWithLogProbabilities(
-                layer=result, log_probabilities=result.log_normalization_constants
+            result=LayerTruncatedToEvents(
+                layer=result,
+                log_probabilities=result.log_normalization_constants,
+                copies=copies,
             )
         )
-
-    @memoized
-    def log_conditional_of_point(
-        self,
-        *,
-        point: PartialPointType,
-        query: StructuralQuery,
-        cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
-        child_results = [
-            child_layer.log_conditional_of_point(point=point, query=query, cache=cache)
-            for child_layer in self.child_layers
-        ]
-        return self._structural_pass(child_results=child_results, query=query)
 
     def live_edges(
         self, *, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers

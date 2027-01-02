@@ -18,12 +18,19 @@ from sortedcontainers import SortedSet
 from typing_extensions import Any, Iterator, Self
 
 from krrood.probabilistic_models.exceptions import ShapeMismatchError
-from krrood.probabilistic_models.probabilistic_model import PartialPointType
+from krrood.probabilistic_models.probabilistic_model import (
+    PartialPointType,
+    ProbabilisticModel,
+)
+from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
+    DisjointSimpleEvents,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape import (
     MatrixShape2D,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
+    NodeIndices,
     NodeMask,
     NodeValues,
     NodeVariableMask,
@@ -62,8 +69,10 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
+    LayerTruncatedToEvents,
     LayerWithLogProbabilities,
     LogProbabilitiesOfLayers,
+    NodeCopies,
     StructuralQuery,
 )
 
@@ -561,29 +570,54 @@ class Layer(DataclassDeepcopyMixin, Interface):
     def log_truncated_of_simple_events(
         self,
         *,
-        events: list[SimpleEvent],
+        events: DisjointSimpleEvents,
         query: StructuralQuery,
         cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
+    ) -> LayerTruncatedToEvents:
         """
         Truncate this layer to several simple events at once.
 
-        The result holds one copy of every node per event: the node ``i`` truncated to the
-        ``k``-th event sits at index ``k * self.number_of_nodes + i``. Truncating to an
-        event with many simple sets this way keeps the number of *layers* constant and
-        grows the parameter blocks instead, where truncating once per simple set and
-        mixing the results produces one set of layers per simple set and takes the layered
-        representation apart.
+        A node over some but not all of the variables the events differ in has one copy
+        per event in the result, every other node a single one, truncated to the union
+        of the events. The number of layers grows by at most two per product layer.
 
-        Only valid if :meth:`can_truncate_in_one_batch` holds for every layer below.
-
-        :param events: The simple events to truncate to.
-        :param query: The arguments of the truncation, which records the
-            log-probabilities of the new layers.
+        :param events: The simple events to truncate to, for which
+            :meth:`can_truncate_in_one_batch` has to hold for every layer below.
+        :param query: The arguments of the truncation, which records the log-
+            probabilities of the new layers.
         :param cache: The shared cache of the current query.
-        :return: The truncated layer and the log-probabilities of its nodes.
+        :return: The truncated layer, the log-probabilities of its nodes, and where the
+            copies of every node of this layer are in it.
         """
         raise NotImplementedError
+
+    def node_copies(
+        self,
+        *,
+        events: DisjointSimpleEvents,
+        query: StructuralQuery,
+        cache: QueryCache | None = None,
+    ) -> NodeCopies:
+        """
+        :param events: The simple events to truncate to.
+        :param query: The arguments of the truncation.
+        :param cache: The shared cache of the current query.
+        :return: The copies the nodes of this layer need for the events.
+        """
+        return NodeCopies.from_scopes(
+            scopes=self.node_scopes(width=len(query.variables), cache=cache),
+            events=events,
+            variables=query.variables,
+            node_groups=self.node_groups_of_copies,
+        )
+
+    @property
+    def node_groups_of_copies(self) -> NodeIndices:
+        """
+        :return: For every node the group, ascending, whose nodes keep their copies
+            together in a truncation to several events.
+        """
+        return np.zeros(self.number_of_nodes, dtype=np.int64)
 
     @abstractmethod
     def log_conditional_of_point(
@@ -868,8 +902,64 @@ class InnerLayer(Layer, ABC):
                 received_shape=expected_shape, expected_shape=self.edges.shape
             )
 
+    @property
+    def variables(self) -> VariableIndices:
+        if self._variables_cache is None:
+            self._variables_cache = np.unique(
+                np.concatenate(
+                    [child_layer.variables for child_layer in self.child_layers]
+                )
+            )
+        return self._variables_cache
+
     def reset_variables(self):
         self._variables_cache = None
+
+    @abstractmethod
+    def _structural_pass(
+        self,
+        *,
+        child_results: list[LayerWithLogProbabilities],
+        query: StructuralQuery,
+    ) -> LayerWithLogProbabilities:
+        """
+        Combine the results of a structural query on the child layers.
+
+        :param child_results: The new child layers and the log-probabilities of their
+            nodes.
+        :param query: The query to record the result in.
+        :return: The new layer and the log-probabilities of its nodes.
+        """
+
+    @memoized
+    def log_truncated_of_simple_event(
+        self,
+        *,
+        event: SimpleEvent,
+        query: StructuralQuery,
+        cache: QueryCache | None = None,
+    ) -> LayerWithLogProbabilities:
+        child_results = [
+            child_layer.log_truncated_of_simple_event(
+                event=event, query=query, cache=cache
+            )
+            for child_layer in self.child_layers
+        ]
+        return self._structural_pass(child_results=child_results, query=query)
+
+    @memoized
+    def log_conditional_of_point(
+        self,
+        *,
+        point: PartialPointType,
+        query: StructuralQuery,
+        cache: QueryCache | None = None,
+    ) -> LayerWithLogProbabilities:
+        child_results = [
+            child_layer.log_conditional_of_point(point=point, query=query, cache=cache)
+            for child_layer in self.child_layers
+        ]
+        return self._structural_pass(child_results=child_results, query=query)
 
     def copy_with_child_layers(self, *, child_layers: list[Layer]) -> Self:
         return dataclasses.replace(self, child_layers=child_layers)
@@ -1036,6 +1126,52 @@ class LeafLayer(Layer, ABC):
 
     def nodes_with_child_in(self, *, nodes_of_layers: dict[int, NodeMask]) -> NodeMask:
         return np.zeros(self.number_of_nodes, dtype=bool)
+
+    @abstractmethod
+    def node_distributions(self, *, variables: SortedSet) -> list[ProbabilisticModel]:
+        """
+        :param variables: The variables of the circuit.
+        :return: The distribution of every node.
+        """
+
+    @abstractmethod
+    def select_nodes(self, *, mask: NodeMask) -> Self:
+        """
+        :param mask: The nodes to keep.
+        :return: A layer of only those nodes, in the same order.
+        """
+
+    @memoized
+    def support_of_nodes(
+        self, *, variables: SortedSet, cache: QueryCache | None = None
+    ) -> list[Event]:
+        return [
+            distribution.support
+            for distribution in self.node_distributions(variables=variables)
+        ]
+
+    @memoized
+    def log_mode_of_nodes(
+        self, *, variables: SortedSet, cache: QueryCache | None = None
+    ) -> tuple[list[Event], NodeValues]:
+        modes = [
+            distribution.log_mode()
+            for distribution in self.node_distributions(variables=variables)
+        ]
+        return [mode.event for mode in modes], np.array(
+            [mode.log_likelihood for mode in modes], dtype=float
+        )
+
+    def rebuild(
+        self,
+        *,
+        needed: dict[int, NodeMask],
+        rebuilt: dict[int, Layer | None],
+    ) -> Layer | None:
+        alive = needed[id(self)]
+        if not alive.any():
+            return None
+        return self.select_nodes(mask=alive)
 
     @classmethod
     @abstractmethod

@@ -22,6 +22,10 @@ from krrood.probabilistic_models.distributions.distributions import (
     SymbolicDistribution,
     UnivariateDistribution,
 )
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    ProbabilisticCircuit,
+    leaf,
+)
 from krrood.probabilistic_models.utils import (
     MissingDict,
     event_compatible_for_truncation_with_singletons,
@@ -90,12 +94,36 @@ def dirac_delta(x) -> DiracDeltaDistribution:
 
 
 @pytest.mark.parametrize(
+    "distribution_fixture, values",
+    [
+        ("integer_distribution", [1, 3, 4]),
+        (
+            "letter_distribution",
+            [Letter.A, Letter.C, Set.from_iterable(iterable=[Letter.A, Letter.B])],
+        ),
+        ("dirac_delta", [0, 1]),
+    ],
+)
+def test_the_likelihood_of_a_value_is_that_of_conditioning_on_it(
+    distribution_fixture, values, request
+):
+    distribution: UnivariateDistribution = request.getfixturevalue(distribution_fixture)
+    for value in values:
+        conditioning = distribution.log_conditional(
+            point={distribution.variable: value}
+        )
+        assert distribution.log_likelihood_of_value(value=value) == pytest.approx(
+            conditioning.log_likelihood
+        )
+
+
+@pytest.mark.parametrize(
     "distribution_fixture",
     ["integer_distribution", "letter_distribution", "dirac_delta"],
 )
 def test_samples_lie_in_the_support(distribution_fixture, request):
     distribution: UnivariateDistribution = request.getfixturevalue(distribution_fixture)
-    samples = distribution.sample(amount=100)
+    samples = distribution.sample(number_of_samples=100)
     assert np.all(distribution.likelihood(events=samples) > 0)
 
 
@@ -513,7 +541,9 @@ def test_dirac_delta_mode(dirac_delta):
 
 
 def test_dirac_delta_samples_are_its_location(dirac_delta):
-    assert np.all(dirac_delta.likelihood(events=dirac_delta.sample(amount=100)) == 2)
+    assert np.all(
+        dirac_delta.likelihood(events=dirac_delta.sample(number_of_samples=100)) == 2
+    )
 
 
 def test_dirac_delta_moments(dirac_delta, x):
@@ -556,3 +586,32 @@ def test_symbolic_variables_do_not_affect_compatibility_with_truncation(x):
         {x: singleton(1.0) | singleton(2.0), y: ("a", "b")}
     ).as_composite_set()
     assert event_compatible_for_truncation_with_singletons(event)
+
+
+# %% truncating leaves over discrete variables
+
+
+@pytest.mark.parametrize(
+    "distribution, expected_log_probability",
+    [
+        (
+            IntegerDistribution(
+                variable=Integer(name="count"),
+                probabilities=MissingDict(float, {0: 0.25, 1: 0.25, 2: 0.5}),
+            ),
+            np.log(0.75),
+        ),
+        (DiracDeltaDistribution(variable=Integer(name="count"), location=1), 0.0),
+    ],
+)
+def test_a_leaf_over_an_integer_truncates_like_its_distribution(
+    distribution, expected_log_probability
+):
+    event = SimpleEvent.from_data({distribution.variable: closed(1, 2)})
+    truncation = distribution.log_truncated(event=event.as_composite_set())
+    circuit = ProbabilisticCircuit()
+    unit = leaf(distribution, circuit)
+    unit.log_truncated_of_simple_events_in_place(events=[event])
+    assert unit.result_of_current_query == pytest.approx(expected_log_probability)
+    assert truncation.log_probability == pytest.approx(expected_log_probability)
+    assert unit.distribution == truncation.distribution
