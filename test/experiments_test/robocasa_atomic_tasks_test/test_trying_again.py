@@ -8,13 +8,15 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+import numpy as np
 import pytest
 
 pytest.importorskip("robosuite", reason="robosuite is not installed")
 
 from experiments.robocasa_atomic_tasks.exceptions import NoGraspFromStraightAbove
-from experiments.robocasa_atomic_tasks.from_above import MoveFromAbove
+from experiments.robocasa_atomic_tasks.from_above import Destination, MoveFromAbove
 from experiments.robocasa_atomic_tasks.push_down import PushDown
+from semantic_digital_twin.world_description.geometry import CoordinateBounds
 
 # %% an episode whose object fits the gripper only in some ways
 
@@ -223,3 +225,30 @@ def test_a_part_is_down_once_its_joint_came_to_the_goal(position: float, is_down
     joint.position = position
 
     assert push.is_down == is_down
+
+
+# %% telling whether an object is where it was dropped
+
+
+@pytest.mark.parametrize(
+    "height, is_inside", [(0.1, True), (0.5, False)], ids=["in the bowl", "on its lid"]
+)
+def test_an_object_dropped_in_has_to_lie_below_the_rim(height: float, is_inside: bool):
+    rim = 0.2
+    bowl = Destination(
+        bodies=[],
+        spots=[],
+        bounds=CoordinateBounds(
+            lower=np.array([-0.1, -0.1, 0.0]), upper=np.array([0.1, 0.1, rim])
+        ),
+        highest_middle=rim,
+    )
+    size = np.array([0.02, 0.02, 0.02])
+    middle = np.array([0.0, 0.0, height])
+
+    assert (
+        bowl.lies_below(
+            object_bounds=CoordinateBounds(lower=middle - size, upper=middle + size)
+        )
+        == is_inside
+    )

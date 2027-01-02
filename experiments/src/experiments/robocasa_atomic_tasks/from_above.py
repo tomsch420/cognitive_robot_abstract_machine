@@ -484,6 +484,18 @@ class Destination:
     The box the middle of the object lies in or above once it is there.
     """
 
+    highest_middle: float = math.inf
+    """
+    How high the middle of the object may lie at most once it is there, in metres, such
+    as below the rim of what it is dropped into.
+    """
+
+    avoided_bodies: list[Body] = field(default_factory=list)
+    """
+    The bodies the object must not lean against once it is there, such as the counter
+    above a drawer.
+    """
+
     dropped_in: bool = False
     """
     See :attr:`SetDownFromAboveAction.dropped_in`.
@@ -525,12 +537,14 @@ class Destination:
     def lies_below(self, *, object_bounds: CoordinateBounds) -> bool:
         """
         :param object_bounds: The box bounding an object.
-        :return: Whether the destination lies below the middle of the object.
+        :return: Whether the destination lies below the middle of the object, which is
+            no higher than :attr:`highest_middle`.
         """
-        middle = (object_bounds.lower + object_bounds.upper)[:2] / 2
+        middle = (object_bounds.lower + object_bounds.upper) / 2
         return bool(
-            np.all(middle >= self.bounds.lower[:2])
-            and np.all(middle <= self.bounds.upper[:2])
+            np.all(middle[:2] >= self.bounds.lower[:2])
+            and np.all(middle[:2] <= self.bounds.upper[:2])
+            and middle[2] <= self.highest_middle
         )
 
 
@@ -692,13 +706,16 @@ class MoveFromAbove:
         self.episode.let_physics_run()
         moved = self.graspable.root
         destination = self.find_destination()
+        contacts = BodyContacts(world=self.episode.world)
         return (
             not self.object_is_held
             and destination.lies_below(
                 object_bounds=self.episode.bounds.of_branch(moved)
             )
-            and BodyContacts(world=self.episode.world).touch(
-                bodies=[moved], others=destination.bodies
+            and contacts.touch(bodies=[moved], others=destination.bodies)
+            and not (
+                destination.avoided_bodies
+                and contacts.touch(bodies=[moved], others=destination.avoided_bodies)
             )
         )
 

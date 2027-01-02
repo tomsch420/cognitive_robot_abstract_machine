@@ -187,7 +187,7 @@ class SinkTask(JointGoalTask, ABC):
     :meth:`JointGoalTask.buffer_zones_scaled_towards_the_part_moved`.
     """
 
-    touch_tolerance: float = 0.005
+    touch_tolerance: float = 0.01
     """
     Differs from :attr:`~experiments.robocasa_atomic_tasks.tasks.RoboCasaAtomicTask.
     touch_tolerance` in letting the arm brush the spout it works beside.

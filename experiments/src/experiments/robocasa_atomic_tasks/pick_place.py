@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from typing_extensions import TYPE_CHECKING, Sequence
@@ -184,6 +184,7 @@ class IntoFixtureFromAbove(PickAndPlaceFromAbove, IntoFixture, ABC):
             bodies=episode.fixtures.bodies_of(fixture),
             spots=self.spots(episode) or [middle],
             bounds=bounds,
+            highest_middle=float(bounds.upper[2]) if self.dropped_in else math.inf,
         )
 
 
@@ -519,8 +520,36 @@ class PickPlaceCounterToDrawer(AtAnOpenDrawer, IntoFixtureFromAbove):
 
     dropped_in: bool = True
 
+    steps_sideways: tuple[float, ...] = (0.0, 0.05, -0.05)
+    """
+    How far beside the middle of the drawer the object is dropped in one attempt after
+    another, in metres.
+    """
+
     def fixture(self, episode: RoboCasaEpisode) -> Fixture:
         return episode.environment.drawer
+
+    def destination(self, episode: RoboCasaEpisode) -> Destination:
+        """
+        Differs from :meth:`IntoFixtureFromAbove.destination` in dropping the object
+        where the drawer stands out from under the counter, clear of it.
+        """
+        destination = super().destination(episode)
+        counter = episode.fixtures.bodies_of(episode.environment.counter)
+        forward = episode.stands.kitchen_direction
+        sideways = np.cross([0.0, 0.0, 1.0], forward)
+        boxes = [episode.bounds.of_body(body) for body in counter]
+        edge = min(min(box.lower @ forward, box.upper @ forward) for box in boxes)
+        inside = destination.bounds
+        front = min(inside.lower @ forward, inside.upper @ forward)
+        middle = (inside.lower + inside.upper) / 2
+        middle += ((front + edge) / 2 - middle @ forward) * forward
+        middle[2] = inside.upper[2]
+        return replace(
+            destination,
+            spots=[middle + step * sideways for step in self.steps_sideways],
+            avoided_bodies=counter,
+        )
 
 
 @dataclass(kw_only=True)
