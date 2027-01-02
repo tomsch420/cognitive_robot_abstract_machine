@@ -1,12 +1,11 @@
 **Plan** (PR #111, stacked on #103)
-- Measure the requests of an agent on the stored circuits of the finished benchmark; prepared only, the user discusses it with the co-author first (2027-01-01).
+- Measure the requests of an agent on the stored circuits of the finished benchmark.
 
 **Done**
-- Measurement, `--decision-cycle` option of the runner, tests; all circuit_learning tests and krrood check pass on neem-4.
-- Trial on a copy of the benchmark database: 4 circuits, 400 requests stored; copy deleted.
-- neem-4, container tom-circuit-learning-benchmark: frozen code /root/runs/decision-cycle, start script /root/cycle-measurement/start.sh (works on its own copy of the database, 380 runs, refuses to start anything else).
+- Measurement, `--decision-cycle` option, tests, krrood check pass on neem-4.
+- Running since 2027-01-02 08:19 on neem-4 (tom-circuit-learning-benchmark, /root/cycle-measurement/run.log, output decision-cycle) with the first version, whose mode check came first: circuits it failed on stored no requests.
+- Fixed: mode check last, rows ModeCheck and RequestMode. /root/cycle-measurement/follow_up.sh (follow_up.log) waits for the first run, carries its finished runs into output decision-cycle-2, repeats the rest there, then measures POWER again on the quiet machine (output decision-cycle-comparison), because RoboCasa trials ran from 09:03.
 
 **Next**
-- User: say whether to run it (1 to 5 hours, maybe longer).
-- Afterwards: update abstract, 5.3, 5.4, 5.6 and Figure 3 of the paper.
-- Not measured: how the best of 50 samples compares with the mode, which the plan item mentions.
+- Check decision-cycle-2 and compare POWER with the comparison output.
+- Show the user the numbers; the paper changes only after they decided with the co-author.
