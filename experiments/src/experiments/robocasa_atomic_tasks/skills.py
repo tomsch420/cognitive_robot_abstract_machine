@@ -177,7 +177,7 @@ class GraspsClosestTo(SymbolicFunction):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class SettlesOnTheGoal(MovesToolCenterPoint):
+class SettlesOnTheGoal(MovesToolCenterPoint, ABC):
     """
     Leads the tool frame onto a goal and may settle for coming close to it, where
     something in the way keeps the arm from getting there exactly.
