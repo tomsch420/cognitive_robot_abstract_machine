@@ -12,6 +12,7 @@ approach begins.
 
 from __future__ import annotations
 
+import math
 from abc import ABC
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -973,6 +974,12 @@ class PlacesFingertips:
     The arm whose fingertips are placed.
     """
 
+    hand_turn: float = 0.0
+    """
+    How far the hand is turned about the approach, in radians; the fingers close level
+    across the approach where it is zero.
+    """
+
     def open_fingertip_boxes(self) -> list[CoordinateBounds]:
         """
         :return: The boxes bounding the collision shapes of the fingertips while the
@@ -1001,13 +1008,17 @@ class PlacesFingertips:
         :param degenerate_closing: How short a closing direction across a vertical
             approach counts as none, in which case the fingers close along the world's
             y-axis.
-        :return: The tool frame goal that puts the fingertips there, with the fingers
-            closing level across the approach.
+        :return: The tool frame goal that puts the fingertips there, with the hand
+            turned by :attr:`hand_turn`.
         """
         approach = self.approach / np.linalg.norm(self.approach)
         closing = np.cross([0.0, 0.0, 1.0], approach)
         if np.linalg.norm(closing) < degenerate_closing:
             closing = np.array([0.0, 1.0, 0.0])
+        closing = closing / np.linalg.norm(closing)
+        closing = math.cos(self.hand_turn) * closing + math.sin(
+            self.hand_turn
+        ) * np.cross(approach, closing)
         world_T_press = ApproachFrame(
             position=self.point - approach * distance_before_the_point,
             approach=approach,
@@ -1019,9 +1030,7 @@ class PlacesFingertips:
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class PressAction(
-    PlacesFingertips, MovesToolCenterPoint, OperatesGripper, SequentialAction
-):
+class PressAction(PlacesFingertips, HoldsBase, OperatesGripper, SequentialAction):
     """
     Brings the gripper into :attr:`gripper_state` and pushes its fingertips against a
     point, coming in along a direction; the gripper stays on the point.
@@ -1030,6 +1039,12 @@ class PressAction(
     approach_distance: float = 0.25
     """
     How far before the point the straight push onto it starts, in metres.
+    """
+
+    hold_base: bool = False
+    """
+    Whether the base stands still while the arm reaches for the point, so that it does
+    not drive so close that the arm has to fold up.
     """
 
     @classproperty
@@ -1045,6 +1060,13 @@ class PressAction(
         """
         return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
 
+    def goals_held_while_reaching(self) -> tuple[HoldPose, ...]:
+        """
+        :return: The tasks held while the gripper moves to the point: the hold on the
+            base if :attr:`hold_base`, none otherwise.
+        """
+        return (self.base_hold(),) if self.hold_base else ()
+
     def create_steps(self) -> list[StatechartNode]:
         return [
             self.gripper_goal_type.create_gripper_goal(
@@ -1053,10 +1075,15 @@ class PressAction(
                 )
             ),
             self.tool_center_point_goal(
-                target=self.fingertips_goal(self.approach_distance), arm=self.arm
+                target=self.fingertips_goal(self.approach_distance),
+                arm=self.arm,
+                accompanying_goals=self.goals_held_while_reaching(),
             ),
             self.tool_center_point_goal(
-                target=self.fingertips_goal(0.0), arm=self.arm, in_a_straight_line=True
+                target=self.fingertips_goal(0.0),
+                arm=self.arm,
+                in_a_straight_line=True,
+                accompanying_goals=self.goals_held_while_reaching(),
             ),
         ]
 
@@ -1182,6 +1209,7 @@ class StandAndPressAction(MayReachThroughFreeSpace, OperatesGripper, SequentialA
         goal_position: float = 0.0,
         threshold: float = 0.0005,
         through_free_space: bool = False,
+        hold_base: bool = False,
     ) -> Match:
         """
         :param point: The point pressed, in the world's root frame.
@@ -1194,9 +1222,12 @@ class StandAndPressAction(MayReachThroughFreeSpace, OperatesGripper, SequentialA
         :param threshold: How close ``pushed_joint`` has to come to ``goal_position``.
         :param through_free_space: Whether the gripper is led to where the press
             begins along a path through free space.
+        :param hold_base: See :attr:`PressAction.hold_base`.
         :return: The step, with the stand left open.
         """
-        press = a(PressAction)(point=point, approach=approach, arm=arm)
+        press = a(PressAction)(
+            point=point, approach=approach, arm=arm, hold_base=hold_base
+        )
         return a(cls)(
             navigate=a(StandAction)(
                 planar_goal_pose=variable(
@@ -1912,8 +1943,8 @@ class LowerTheToolUntilTouchingAction(MovesTheToolVertically, SequentialAction):
 class LowerTheHandOntoAnObjectAction(LowerTheToolUntilTouchingAction):
     """
     Differs from :class:`LowerTheToolUntilTouchingAction` in also ending where the
-    fingers reach what the object lies on, as they do around an object too low for the
-    palm to touch.
+    fingers, or the palm of a hand leaning far back, reach what the object lies on, as
+    they do around an object too low for the palm to touch.
     """
 
     fingers: list[Body]
@@ -1929,7 +1960,11 @@ class LowerTheHandOntoAnObjectAction(LowerTheToolUntilTouchingAction):
     def create_touch_observers(self) -> list[BodiesTouch]:
         return [
             *super().create_touch_observers(),
-            BodiesTouch(name="fingers down", bodies=self.fingers, others=self.surfaces),
+            BodiesTouch(
+                name="hand down",
+                bodies=[*self.fingers, *self.bodies],
+                others=self.surfaces,
+            ),
         ]
 
 
@@ -1982,6 +2017,12 @@ class CarryThroughFreeSpaceAction(HoldsBase, SequentialAction):
     otherwise moves its whole body.
     """
 
+    raised_first: bool = False
+    """
+    Whether the object goes straight up to the height of the goal before it moves
+    sideways, as one much wider than high does beside what it is set on.
+    """
+
     def create_steps(self) -> list[StatechartNode]:
         world = self.world
         bounds = BodyBounds(world=world).of_body(self.carried)
@@ -1990,13 +2031,16 @@ class CarryThroughFreeSpaceAction(HoldsBase, SequentialAction):
         goal = world.transform(
             spatial_object=self.goal, target_frame=world.root
         ).to_np()[:3]
-        path = FreeSpacePathPlanner(
-            world=world,
-            robot=self.robot,
-            clearance=half_height + self.clearance,
-            room_below_obstacles=self.room_below_obstacles,
-            ignored=[self.carried],
-        ).path(middle, goal) or [middle, goal]
+        if self.raised_first:
+            path = [middle, np.append(middle[:2], goal[2]), goal]
+        else:
+            path = FreeSpacePathPlanner(
+                world=world,
+                robot=self.robot,
+                clearance=half_height + self.clearance,
+                room_below_obstacles=self.room_below_obstacles,
+                ignored=[self.carried],
+            ).path(middle, goal) or [middle, goal]
         world_T_tool = self.arm.end_effector.tool_frame.global_pose.to_np()
         tool_poses = []
         for point in path[1:]:

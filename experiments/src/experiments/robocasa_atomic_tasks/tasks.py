@@ -18,11 +18,19 @@ from pathlib import Path
 import numpy as np
 from typing_extensions import Any
 
+from coraplex.robot_plans.actions.core.robot_body import SetGripperAction
+from experiments.robocasa_atomic_tasks.button_pressing import (
+    ButtonPresser,
+    LearnedPresses,
+)
 from experiments.robocasa_atomic_tasks.door_handles import ProtrudingHandleDetacher
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode, ShuttingPush
+from experiments.robocasa_atomic_tasks.exceptions import ButtonNotPressed
+from experiments.robocasa_atomic_tasks.push_down import PushDown
 from experiments.robocasa_atomic_tasks.recording import RobotViewVideo
 from experiments.robocasa_atomic_tasks.robots import RobotModel
 from experiments.robocasa_atomic_tasks.robocasa_names import RoboCasaObjectName
+from experiments.robocasa_atomic_tasks.sink_actions import BackOffAction
 from experiments.robocasa_atomic_tasks.stored_runs import (
     PlanRecorder,
     SimulatedMomentRecorder,
@@ -32,6 +40,9 @@ from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.adapters.robocasa_dataset.mujoco_compat import (
     robocasa_version_assertions_relaxed,
 )
+
+from semantic_digital_twin.datastructures.definitions import GripperState
+from semantic_digital_twin.world_description.world_entity import Body
 
 with robocasa_version_assertions_relaxed():
     from robocasa.models.scenes.scene_registry import LayoutType, StyleType
@@ -423,6 +434,28 @@ class DoorShareTask(JointGoalTask, ABC):
                 back_off_distance=self.back_off_distance,
             )
 
+    def let_go(self, episode: RoboCasaEpisode, *, handled: Body) -> None:
+        """
+        Open the hand, back the base off and park the arms.
+
+        :param episode: The episode the task is performed in.
+        :param handled: The body the hand may hold and brush on its way.
+        """
+        hand = episode.arm.end_effector
+        with episode.allowances.gripper_may_touch(
+            episode.arm, episode.fixtures.bodies_around(handled)
+        ):
+            for step in (
+                SetGripperAction(
+                    gripper_configuration=hand.default_configuration(
+                        state_type=GripperState.OPEN
+                    )
+                ),
+                BackOffAction(distance=self.back_off_distance),
+                episode.create_parking_step(),
+            ):
+                episode.run([step])
+
     def goal_threshold(self, episode: RoboCasaEpisode, *, goal: JointGoal) -> float:
         """
         :param episode: The episode the task is performed in.
@@ -459,7 +492,14 @@ class PushTask(RoboCasaAtomicTask, ABC):
 
     def solve(self, episode: RoboCasaEpisode) -> None:
         goal = self.pushed_joint(episode)
-        episode.push(goal.joint_name, goal.world_position)
+        if not episode.physically_simulated:
+            episode.push(goal.joint_name, goal.world_position)
+            return
+        PushDown(
+            episode=episode,
+            joint_name=goal.joint_name,
+            goal_position=goal.world_position,
+        ).perform()
 
 
 @dataclass
@@ -473,6 +513,19 @@ class PressTask(RoboCasaAtomicTask, ABC):
     See :attr:`RoboCasaAtomicTask.touch_tolerance`.
     """
 
+    back_off_distance: float = 0.2
+    """
+    How far the base backs off after a failed press, in metres.
+    """
+
+    learned_presses: LearnedPresses = field(
+        default_factory=lambda: LearnedPresses.from_an_open_side
+    )
+    """
+    The ways the button is pressed in a physical simulation, one after another until the
+    fingertips rest on it.
+    """
+
     @abstractmethod
     def button_geom(self, episode: RoboCasaEpisode) -> str:
         """
@@ -481,7 +534,22 @@ class PressTask(RoboCasaAtomicTask, ABC):
         """
 
     def solve(self, episode: RoboCasaEpisode) -> None:
-        episode.press(self.button_geom(episode))
+        geom_name = self.button_geom(episode)
+        if not episode.physically_simulated:
+            episode.press(geom_name)
+            return
+        for parameters in self.learned_presses.presses:
+            presser = ButtonPresser(
+                episode=episode, geom_name=geom_name, parameters=parameters
+            )
+            if presser.clear_stand() is None:
+                continue
+            outcome = presser.press()
+            if presser.button_was_touched:
+                return
+            logger.warning("Pressing %s failed: %s", geom_name, outcome.failure)
+            episode.run([BackOffAction(distance=self.back_off_distance)])
+        raise ButtonNotPressed(geom_name=geom_name)
 
 
 @dataclass

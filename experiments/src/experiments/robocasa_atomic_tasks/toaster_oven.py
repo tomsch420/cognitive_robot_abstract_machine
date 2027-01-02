@@ -8,14 +8,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from typing_extensions import TYPE_CHECKING
 
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
+from experiments.robocasa_atomic_tasks.racks import SlideRackTask
 from experiments.robocasa_atomic_tasks.robocasa_names import FixtureJointRole
 from experiments.robocasa_atomic_tasks.tasks import (
-    DoorShareTask,
     JointGoal,
     JointGoalTask,
 )
+
+if TYPE_CHECKING:
+    from robocasa.models.fixtures import Fixture
 
 # %% knobs
 
@@ -76,20 +80,18 @@ class TurnOnToasterOven(JointGoalTask):
 # %% racks
 
 
-@dataclass
-class SlideToasterOvenRack(DoorShareTask):
+@dataclass(kw_only=True)
+class SlideToasterOvenRack(SlideRackTask):
     """
     Pull the toaster oven's rack or tray fully out, or push it fully in, as RoboCasa
     asks.
     """
 
-    def joint_names(self, episode: RoboCasaEpisode) -> list[str]:
-        environment = episode.environment
-        return [
-            episode.joints.rack_joint_name(
-                environment.toaster_oven, environment.rack_level
-            )
-        ]
+    def fixture(self, *, episode: RoboCasaEpisode) -> Fixture:
+        return episode.environment.toaster_oven
 
-    def target_share(self, episode: RoboCasaEpisode) -> float:
-        return 1.0 if episode.environment.should_pull else 0.0
+    def rack_joint_name(self, *, episode: RoboCasaEpisode) -> str:
+        environment = episode.environment
+        return episode.joints.rack_joint_name(
+            environment.toaster_oven, environment.rack_level
+        )

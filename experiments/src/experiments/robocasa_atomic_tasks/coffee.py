@@ -6,12 +6,16 @@ machine's start button.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
+from experiments.robocasa_atomic_tasks.button_pressing import LearnedPresses
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
-from experiments.robocasa_atomic_tasks.pick_place import OntoCounter
+from experiments.robocasa_atomic_tasks.pick_place import (
+    OntoCounterFromAbove,
+    UnderACeiling,
+)
 from experiments.robocasa_atomic_tasks.robocasa_names import FixturePartSuffix
 from experiments.robocasa_atomic_tasks.tasks import PickAndPlaceTask, PressTask
 
@@ -38,8 +42,8 @@ class CoffeeSetupMug(PickAndPlaceTask):
         return [np.array(data.site_xpos[site], dtype=float)]
 
 
-@dataclass
-class CoffeeServeMug(OntoCounter):
+@dataclass(kw_only=True)
+class CoffeeServeMug(UnderACeiling, OntoCounterFromAbove):
     """
     Take the mug from under the coffee machine's spout and put it on the counter.
     """
@@ -52,6 +56,14 @@ class CoffeeServeMug(OntoCounter):
 class StartCoffeeMachine(PressTask):
     """
     Press the coffee machine's start button.
+    """
+
+    learned_presses: LearnedPresses = field(
+        default_factory=lambda: LearnedPresses.below_a_cabinet
+    )
+    """
+    Differs from :attr:`~experiments.robocasa_atomic_tasks.tasks.PressTask.
+    learned_presses` in coming in below the cabinet over the machine.
     """
 
     def button_geom(self, episode: RoboCasaEpisode) -> str:

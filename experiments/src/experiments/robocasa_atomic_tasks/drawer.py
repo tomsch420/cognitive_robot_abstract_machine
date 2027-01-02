@@ -5,14 +5,21 @@ racks out, or pushes them in, by their handles or front edges.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
+from typing_extensions import TYPE_CHECKING
+
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
+from experiments.robocasa_atomic_tasks.racks import SlideRackTask
 from experiments.robocasa_atomic_tasks.robocasa_names import (
     FixtureJointRole,
     FridgeCompartment,
 )
 from experiments.robocasa_atomic_tasks.tasks import DoorShareTask
+
+if TYPE_CHECKING:
+    from robocasa.models.fixtures import Fixture
 
 # %% drawers
 
@@ -78,14 +85,19 @@ class CloseFridgeDrawer(OpenFridgeDrawer):
 # %% racks
 
 
-@dataclass
-class SlideDishwasherRack(DoorShareTask):
+@dataclass(kw_only=True)
+class SlideDishwasherRack(SlideRackTask):
     """
     Pull the dishwasher's rack fully out, or push it fully in, as RoboCasa asks.
     """
 
-    def joint_names(self, episode: RoboCasaEpisode) -> list[str]:
-        return [episode.environment.dishwasher._joint_names[FixtureJointRole.RACK]]
+    first_tilt: float = math.pi / 3
+    """
+    Steeper than for the oven, since the fingers come down on both sides of a wall.
+    """
 
-    def target_share(self, episode: RoboCasaEpisode) -> float:
-        return 1.0 if episode.environment.should_pull else 0.0
+    def fixture(self, *, episode: RoboCasaEpisode) -> Fixture:
+        return episode.environment.dishwasher
+
+    def rack_joint_name(self, *, episode: RoboCasaEpisode) -> str:
+        return episode.environment.dishwasher._joint_names[FixtureJointRole.RACK]

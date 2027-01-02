@@ -12,7 +12,6 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from coraplex.plans.executors import PlanOutcome
-from coraplex.robot_plans.actions.core.robot_body import SetGripperAction
 from experiments.robocasa_atomic_tasks.door_handles import RoboCasaDoorHandleSplitter
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
 from experiments.robocasa_atomic_tasks.let_down_doors import (
@@ -20,13 +19,11 @@ from experiments.robocasa_atomic_tasks.let_down_doors import (
     LetTheDoorDownByItsHandleAction,
 )
 from experiments.robocasa_atomic_tasks.robocasa_names import FixtureJointRole
-from experiments.robocasa_atomic_tasks.sink_actions import BackOffAction
 from experiments.robocasa_atomic_tasks.tasks import DoorShareTask, JointGoal
 from semantic_digital_twin.adapters.robocasa_dataset.mujoco_compat import (
     robocasa_version_assertions_relaxed,
 )
-from semantic_digital_twin.datastructures.definitions import GripperState
-from semantic_digital_twin.semantic_annotations.semantic_annotations import Door, Handle
+from semantic_digital_twin.semantic_annotations.semantic_annotations import Door
 
 with robocasa_version_assertions_relaxed():
     from robocasa.models.scenes.scene_registry import LayoutType
@@ -174,7 +171,7 @@ class LetDownDoorTask(DoorShareTask, ABC):
         tolerance = self.shortfall * episode.joints.travel_of(joint)
         if outcome.succeeded and abs(joint.position - goal.world_position) <= tolerance:
             return
-        self.let_go(episode, handle=handle)
+        self.let_go(episode, handled=handle.root)
         if joint.position > self.ajar_from_share * episode.joints.travel_of(joint):
             while joint.position < goal.world_position - tolerance:
                 self.press_down(
@@ -188,28 +185,6 @@ class LetDownDoorTask(DoorShareTask, ABC):
                 ).raise_if_failed()
             return
         super().move_the_joint(episode, goal=goal)
-
-    def let_go(self, episode: RoboCasaEpisode, *, handle: Handle) -> None:
-        """
-        Open the hand, back the base off and park the arms.
-
-        :param episode: The episode the task is performed in.
-        :param handle: The handle the hand may hold and brush on its way.
-        """
-        hand = episode.arm.end_effector
-        with episode.allowances.gripper_may_touch(
-            episode.arm, episode.fixtures.bodies_around(handle.root)
-        ):
-            for step in (
-                SetGripperAction(
-                    gripper_configuration=hand.default_configuration(
-                        state_type=GripperState.OPEN
-                    )
-                ),
-                BackOffAction(distance=self.back_off_distance),
-                episode.create_parking_step(),
-            ):
-                episode.run([step])
 
     @staticmethod
     def press_down(episode: RoboCasaEpisode, *, goal: JointGoal) -> PlanOutcome:
@@ -365,3 +340,9 @@ class CloseToasterOvenDoor(OpenToasterOvenDoor):
     """
 
     share: float = 0.0
+
+    share_left_to_push: float = 0.75
+    """
+    Differs from :attr:`~experiments.robocasa_atomic_tasks.tasks.DoorShareTask.
+    share_left_to_push` in lifting the small door only until fingertips get behind it.
+    """

@@ -21,7 +21,6 @@ from experiments.robocasa_atomic_tasks.counter_to_oven import (
     MoveFromTheCounterOntoTheOvenTray,
 )
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
-from experiments.robocasa_atomic_tasks.exceptions import NoPlacementSpot
 from experiments.robocasa_atomic_tasks.from_above import Destination, MoveFromAbove
 from experiments.robocasa_atomic_tasks.robocasa_names import (
     FixtureRegionPrefix,
@@ -34,7 +33,6 @@ from experiments.robocasa_atomic_tasks.tasks import PickAndPlaceTask
 from semantic_digital_twin.adapters.robocasa_dataset.mujoco_compat import (
     robocasa_version_assertions_relaxed,
 )
-from semantic_digital_twin.world_description.geometry import CoordinateBounds
 
 with robocasa_version_assertions_relaxed():
     from robocasa.models.scenes.scene_registry import LayoutType
@@ -50,6 +48,12 @@ class PickAndPlaceFromAbove(PickAndPlaceTask, ABC):
     """
     Take the object from straight above and set it down at a destination open to above,
     when the episode is simulated physically.
+    """
+
+    touch_tolerance: float = 0.01
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.tasks.RoboCasaAtomicTask.
+    touch_tolerance`.
     """
 
     tilts: tuple[float, ...] = (0.0, math.pi / 4)
@@ -193,20 +197,8 @@ class OntoCounter(PickAndPlaceTask):
         return episode.placement.on_counter(
             episode.environment.counter,
             episode.object_body(self.picked_object),
-            near=self.in_front_of_the_robot(episode),
+            near=episode.point_in_front_of_the_robot(),
         )
-
-    @staticmethod
-    def in_front_of_the_robot(
-        episode: RoboCasaEpisode, reach: float = 0.6
-    ) -> np.ndarray:
-        """
-        :param episode: An episode.
-        :param reach: How far in front of the robot's base the point lies, in metres.
-        :return: The point on the floor that far in front of the robot.
-        """
-        world_T_base = episode.robot.root.global_pose.to_np()
-        return world_T_base[:3, 3] + reach * world_T_base[:3, 0]
 
 
 @dataclass(kw_only=True)
@@ -216,22 +208,10 @@ class OntoCounterFromAbove(PickAndPlaceFromAbove, OntoCounter):
     """
 
     def destination(self, episode: RoboCasaEpisode) -> Destination:
-        """
-        :raises NoPlacementSpot: If the counter has no free spot.
-        """
-        spots = self.spots(episode)
-        if not spots:
-            raise NoPlacementSpot(body=episode.object_body(self.picked_object))
-        bodies = episode.fixtures.bodies_of(episode.environment.counter)
-        boxes = [episode.bounds.of_body(body) for body in bodies]
-        top = spots[0][2]
-        return Destination(
-            bodies=bodies,
-            spots=spots,
-            bounds=CoordinateBounds(
-                lower=np.append(np.min([box.lower[:2] for box in boxes], axis=0), top),
-                upper=np.append(np.max([box.upper[:2] for box in boxes], axis=0), top),
-            ),
+        return Destination.from_counter(
+            episode=episode,
+            counter=episode.environment.counter,
+            moved=episode.object_body(self.picked_object),
         )
 
 
@@ -277,11 +257,24 @@ class OntoReceptacleFromAbove(PickAndPlaceFromAbove, OntoReceptacle):
         )
 
 
+@dataclass(kw_only=True)
+class UnderACeiling(PickAndPlaceFromAbove, ABC):
+    """
+    Lean the hand far back towards the robot, so that hand and arm fit under the ceiling
+    of the cabinet, microwave or fridge the object is taken from or put into.
+    """
+
+    tilts: tuple[float, ...] = (math.pi / 3, math.pi / 4, 5 * math.pi / 12)
+    """
+    Differs from :attr:`PickAndPlaceFromAbove.tilts` in never pointing straight down.
+    """
+
+
 # %% RoboCasa's pick and place tasks
 
 
-@dataclass
-class PickPlaceCounterToCabinet(IntoFixture):
+@dataclass(kw_only=True)
+class PickPlaceCounterToCabinet(UnderACeiling, IntoFixtureFromAbove):
     """
     Take the object from the counter and put it inside the open cabinet.
     """
@@ -290,8 +283,8 @@ class PickPlaceCounterToCabinet(IntoFixture):
         return episode.environment.cab
 
 
-@dataclass
-class PickPlaceCabinetToCounter(OntoCounter):
+@dataclass(kw_only=True)
+class PickPlaceCabinetToCounter(UnderACeiling, OntoCounterFromAbove):
     """
     Take the object out of the open cabinet and put it on the counter.
     """
@@ -357,15 +350,15 @@ class PickPlaceSinkToCounter(OntoReceptacle):
         ).perform()
 
 
-@dataclass
-class PickPlaceCounterToMicrowave(OntoReceptacle):
+@dataclass(kw_only=True)
+class PickPlaceCounterToMicrowave(UnderACeiling, OntoReceptacleFromAbove):
     """
     Take the object from the counter and put it on the plate in the open microwave.
     """
 
 
-@dataclass
-class PickPlaceMicrowaveToCounter(OntoReceptacle):
+@dataclass(kw_only=True)
+class PickPlaceMicrowaveToCounter(UnderACeiling, OntoReceptacleFromAbove):
     """
     Take the object from the plate in the open microwave and put it on the plate on the
     counter.
@@ -475,8 +468,8 @@ class PickPlaceCounterToStandMixer(IntoFixtureFromAbove):
         return [FixtureRegionPrefix.STAND_MIXER_BOWL]
 
 
-@dataclass
-class PickPlaceFridgeShelfToDrawer(IntoFixture):
+@dataclass(kw_only=True)
+class PickPlaceFridgeShelfToDrawer(UnderACeiling, IntoFixtureFromAbove):
     """
     Take the object from a shelf of the fridge and put it into the fridge's top drawer,
     which RoboCasa opened.
@@ -494,10 +487,16 @@ class PickPlaceFridgeShelfToDrawer(IntoFixture):
         return drawers[-1:]
 
 
-@dataclass
-class PickPlaceFridgeDrawerToShelf(IntoFixture):
+@dataclass(kw_only=True)
+class PickPlaceFridgeDrawerToShelf(UnderACeiling, IntoFixtureFromAbove):
     """
     Take the object out of the fridge's open drawer and put it on a shelf of the fridge.
+    """
+
+    tilts: tuple[float, ...] = (math.pi / 4, 0.0, math.pi / 3)
+    """
+    Differs from :attr:`UnderACeiling.tilts` in also pointing straight down, which the
+    sides of the drawer leave the most room for.
     """
 
     def fixture(self, episode: RoboCasaEpisode) -> Fixture:

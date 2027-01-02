@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 import numpy as np
-from typing_extensions import Callable
+from typing_extensions import TYPE_CHECKING, Callable
 
 from coraplex.robot_plans.actions.base import SequentialAction
 from coraplex.robot_plans.mixins import HasGraspApproach, OperatesGripper
@@ -52,6 +52,9 @@ from semantic_digital_twin.robots.robot_parts import Arm
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from semantic_digital_twin.world_description.geometry import CoordinateBounds
 from semantic_digital_twin.world_description.world_entity import Body
+
+if TYPE_CHECKING:
+    from robocasa.models.fixtures import Counter
 
 logger = logging.getLogger(__name__)
 
@@ -319,6 +322,12 @@ class SetDownFromAboveAction(HandlesAnObjectFromAbove):
     into a glass too narrow for the fingers.
     """
 
+    raised_first: bool = False
+    """
+    See :attr:`~experiments.robocasa_atomic_tasks.skills.CarryThroughFreeSpaceAction.
+    raised_first`.
+    """
+
     spot_tolerance: float = 0.015
     """
     How far from above its spot the carry may leave the object, in metres, for an arm
@@ -366,6 +375,7 @@ class SetDownFromAboveAction(HandlesAnObjectFromAbove):
                     goal=self.middle_of_the_object_above_the_spot(self.hover_height),
                     room_below_obstacles=self.room_for_the_arm,
                     position_threshold=self.spot_tolerance,
+                    raised_first=self.raised_first,
                 ),
             ),
             *([] if self.dropped_in else [lowering]),
@@ -457,6 +467,39 @@ class Destination:
     See :attr:`SetDownFromAboveAction.dropped_in`.
     """
 
+    raised_first: bool = False
+    """
+    See :attr:`SetDownFromAboveAction.raised_first`.
+    """
+
+    @classmethod
+    def from_counter(
+        cls, *, episode: RoboCasaEpisode, counter: Counter, moved: Body
+    ) -> Destination:
+        """
+        :param episode: The episode the object is moved in.
+        :param counter: One of RoboCasa's counters.
+        :param moved: The object.
+        :return: The top of the counter, with its free spots nearest the robot first.
+        :raises NoPlacementSpot: If the counter has no free spot.
+        """
+        spots = episode.placement.on_counter(
+            counter, moved, near=episode.point_in_front_of_the_robot()
+        )
+        if not spots:
+            raise NoPlacementSpot(body=moved)
+        bodies = episode.fixtures.bodies_of(counter)
+        boxes = [episode.bounds.of_body(body) for body in bodies]
+        top = spots[0][2]
+        return cls(
+            bodies=bodies,
+            spots=spots,
+            bounds=CoordinateBounds(
+                lower=np.append(np.min([box.lower[:2] for box in boxes], axis=0), top),
+                upper=np.append(np.max([box.upper[:2] for box in boxes], axis=0), top),
+            ),
+        )
+
     def lies_below(self, *, object_bounds: CoordinateBounds) -> bool:
         """
         :param object_bounds: The box bounding an object.
@@ -497,6 +540,17 @@ class MoveFromAbove:
     Finds where the object goes, from where everything stands at the time.
     """
 
+    knob_height: float | None = None
+    """
+    How high the knob stands by which the object is taken, in metres, such as that of a
+    lid too wide for the gripper; ``None`` for an object taken as a whole.
+    """
+
+    finger_reach: float = 0.035
+    """
+    How far the fingers reach down an object taken as a whole, in metres.
+    """
+
     tilts: tuple[float, ...] = (0.0, math.pi / 4)
     """
     How far the hand leans back towards the robot in one attempt after another, in
@@ -509,9 +563,15 @@ class MoveFromAbove:
     on a counter, and little enough neither to sink into it nor to knock it away.
     """
 
-    maximum_number_of_attempts: int = 5
+    maximum_number_of_attempts: int = 8
     """
     How often the robot takes the object or sets it down before giving up.
+    """
+
+    time_per_action: timedelta = timedelta(seconds=20)
+    """
+    The simulated time every action may take from now on, little enough to give up early
+    on a goal the arm only trembles in front of.
     """
 
     holding_reach: float = 0.01
@@ -551,6 +611,7 @@ class MoveFromAbove:
         :raises NotAtItsDestination: If it is not there after the last attempt.
         """
         self.episode.limit_finger_force(force=self.finger_force)
+        self.episode.simulation_time_per_action = self.time_per_action
         for attempt in range(self.maximum_number_of_attempts):
             if not self.object_is_held:
                 self.take_the_object(attempt=attempt)
@@ -611,6 +672,9 @@ class MoveFromAbove:
         grasps = episode.grasps.from_straight_above_where_narrow(
             graspable=self.graspable,
             opening=episode.arm.end_effector.separation_when_open,
+            finger_length=(
+                self.finger_reach if self.knob_height is None else self.knob_height
+            ),
             tilt=tilt,
         )
         if not grasps:
@@ -626,6 +690,8 @@ class MoveFromAbove:
             besides=held,
             margin=episode.handling_margin,
         )
+        if self.knob_height is not None:
+            surfaces.append(held)
         steps: list[Callable[[], StatechartNode]] = [
             lambda: TakeFromStraightAboveAction(
                 arm=episode.arm,
@@ -667,6 +733,7 @@ class MoveFromAbove:
                         box=destination.bounds, besides=self.graspable.root
                     ),
                     dropped_in=destination.dropped_in,
+                    raised_first=destination.raised_first,
                     room_for_the_arm=self.room_for_the_arm(tilt=self.tilt_of_the_hand),
                 )
             ]

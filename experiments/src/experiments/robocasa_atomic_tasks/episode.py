@@ -211,6 +211,14 @@ class RoboCasaEpisode:
     .robocasa_atomic_tasks.skills.OperateMechanismAction.settling_time`.
     """
 
+    simulation_time_per_action: timedelta = field(
+        default=timedelta(seconds=40), kw_only=True
+    )
+    """
+    The simulated time every action of a plan adds to the time after which the plan is
+    given up on in a physical simulation.
+    """
+
     leaves_the_environment_to_the_physics: bool = True
     """
     Whether the kitchen's joints are left to the physics while a plan runs in a physical
@@ -473,6 +481,7 @@ class RoboCasaEpisode:
             extensions=list(self.executor_extensions),
             plan_adaptations=list(self.plan_adaptations),
             leaves_the_environment_to_the_physics=self.leaves_the_environment_to_the_physics,
+            simulation_time_per_action=self.simulation_time_per_action,
         )
 
     def run(self, steps: Sequence[StatechartNode | Match]) -> PlanOutcome:
@@ -894,6 +903,14 @@ class RoboCasaEpisode:
             ]
         ).raise_if_failed()
 
+    def point_in_front_of_the_robot(self, *, reach: float = 0.6) -> np.ndarray:
+        """
+        :param reach: How far in front of the robot's base the point lies, in metres.
+        :return: The point on the floor that far in front of the robot.
+        """
+        world_T_base = self.robot.root.global_pose.to_np()
+        return world_T_base[:3, 3] + reach * world_T_base[:3, 0]
+
     def holds(self, graspable: IsGraspable, reach: float = 0.12) -> bool:
         """
         :param graspable: The annotation of an object.
@@ -968,16 +985,17 @@ class RoboCasaEpisode:
         joint_name: str,
         world_position: float,
         threshold: float = 0.01,
-        attempts: int = 4,
+        attempts: int = 6,
         shortfall: float = 0.05,
         minimum_following: float = 0.4,
         back_off_distance: float = 0.0,
+        shortest_share_of_the_way: float = 0.25,
     ) -> None:
         """
         Move one of the fixtures' joints to a position by the part hanging from it,
-        then park the arms. Where a physically simulated joint stops short, the part is
-        taken hold of again and moved on, aiming as far beyond the position as the joint
-        fell behind last time.
+        then park the arms. In physics, a part that stops short is taken hold of again,
+        aiming beyond the position by as much; where no stand manages the whole way, the
+        robot goes half as far before it takes hold again.
 
         :param joint_name: The name RoboCasa gives the joint.
         :param world_position: The position the joint is moved to, as the world states
@@ -991,6 +1009,8 @@ class RoboCasaEpisode:
             the joint is taken to go when the next attempt aims beyond the position.
         :param back_off_distance: How far the base backs off before the arms are parked
             in a physical simulation, in metres, so that they do not push the part back.
+        :param shortest_share_of_the_way: The smallest share of the way left that the
+            part is moved before it is taken hold of again.
         """
         joint = self.joints.connection(joint_name)
         handle = self.joints.part_moved_by(joint_name)
@@ -998,10 +1018,18 @@ class RoboCasaEpisode:
         travel = self.joints.travel_of(joint)
         # the share of the way it was told to go that the joint went last time
         followed = 1.0
+        share_of_the_way = 1.0
         for attempt in range(attempts if self.physically_simulated else 1):
             start = joint.position
             aim = self.joints.within_limits(
-                joint, start + (goal - start) / max(followed, minimum_following)
+                joint,
+                start
+                + share_of_the_way * (goal - start) / max(followed, minimum_following),
+            )
+            may_go_half_as_far = (
+                self.physically_simulated
+                and attempt + 1 < attempts
+                and share_of_the_way / 2 >= shortest_share_of_the_way
             )
             logger.info(
                 "Moving %s from %.3f to %.3f, aiming at %.3f",
@@ -1013,13 +1041,20 @@ class RoboCasaEpisode:
             with self.allowances.gripper_may_touch(
                 self.arm, self.fixtures.bodies_around(handle.root)
             ):
-                self.take_hold_and_move(
+                outcome = self.take_hold_and_move(
                     handle=handle,
                     joint=joint,
                     goal=aim,
                     threshold=threshold,
                     back_off_distance=back_off_distance,
+                    retries=0 if may_go_half_as_far else 2,
                 )
+            if not outcome.succeeded and may_go_half_as_far:
+                logger.warning("Moving %s half as far", joint_name)
+                share_of_the_way /= 2
+                continue
+            outcome.raise_if_failed()
+            share_of_the_way = 1.0
             if abs(joint.position - goal) <= shortfall * travel:
                 return
             logger.warning(
@@ -1038,7 +1073,8 @@ class RoboCasaEpisode:
         goal: float,
         threshold: float,
         back_off_distance: float = 0.0,
-    ) -> None:
+        retries: int = 2,
+    ) -> PlanOutcome:
         """
         Take hold of a part from a stand facing it and move a joint it hangs from to a
         position, see :meth:`operate`.
@@ -1048,6 +1084,8 @@ class RoboCasaEpisode:
         :param goal: The position the joint is moved to.
         :param threshold: How close the joint has to come to it.
         :param back_off_distance: See :meth:`operate`.
+        :param retries: See :meth:`perform_reaching`.
+        :return: How the steps ended; the base does not back off if they failed.
         """
         stands = self.stands.stands_facing(self.bounds.center_of(handle.root))
         settling_time = self.finger_settling_time if self.physically_simulated else 0.0
@@ -1088,17 +1126,21 @@ class RoboCasaEpisode:
             )
 
         backs_off = self.physically_simulated and back_off_distance > 0.0
-        self.perform_reaching(
+        outcome = self.perform_reaching(
             lambda through_free_space: [
                 self.create_parking_step(),
                 operate(through_free_space),
                 *([] if backs_off else [self.create_parking_step()]),
-            ]
-        ).raise_if_failed()
+            ],
+            retries=retries,
+        )
+        if not outcome.succeeded:
+            return outcome
         if backs_off:
             self.run([BackOffAction(distance=back_off_distance)])
             self.run([self.create_parking_step()])
         logger.info("%s moved to %.4f", joint.name.name, joint.position)
+        return outcome
 
     def press(self, geom_name: str, approach: np.ndarray | None = None) -> None:
         """
@@ -1130,6 +1172,7 @@ class RoboCasaEpisode:
                         arm=self.arm,
                         stands=stands,
                         through_free_space=through_free_space,
+                        hold_base=self.physically_simulated,
                     ),
                 ]
             ).raise_if_failed()

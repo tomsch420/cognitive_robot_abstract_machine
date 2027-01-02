@@ -59,7 +59,20 @@ from experiments.robocasa_atomic_tasks.sink_trials import (
     TurnTheWaterColdSpace,
     TurnTheWaterHotSpace,
 )
+from experiments.robocasa_atomic_tasks.button_pressing import (
+    ButtonPresser,
+    LearnedPresses,
+)
+from experiments.robocasa_atomic_tasks.button_trials import (
+    ButtonPerformer,
+    ButtonSetup,
+    ButtonTrialModel,
+    ButtonTrialsInADatabase,
+    PressParameterSpace,
+)
+from experiments.robocasa_atomic_tasks.judge import FixtureStates
 from experiments.robocasa_atomic_tasks.knob_turning import GraspedKnob, KnobTurner
+from experiments.robocasa_atomic_tasks.push_down import PushDown
 from experiments.robocasa_atomic_tasks.stove_knob_trials import (
     ChangedScripts,
     KnobParameterSpace,
@@ -98,6 +111,15 @@ ignored_classes |= {
     OpenOvenDoorSetup,
     OpenOvenDoorSpace,
     OpenOvenDoorTrialsInADatabase,
+    ButtonPerformer,
+    ButtonPresser,
+    ButtonSetup,
+    ButtonTrialModel,
+    ButtonTrialsInADatabase,
+    PressParameterSpace,
+    LearnedPresses,
+    FixtureStates,
+    PushDown,
     DriveToTheStand,
     GraspedKnob,
     KnobParameterSpace,

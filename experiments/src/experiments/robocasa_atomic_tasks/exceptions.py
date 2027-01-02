@@ -516,6 +516,25 @@ class NoClearStandAtTheKnob(DataclassException):
 
 
 @dataclass(kw_only=True)
+class NoClearStandAtTheButton(DataclassException):
+    """
+    Raised when the robot does not keep clear of the kitchen where it is to stand to
+    press a button.
+    """
+
+    geom_name: str
+    """
+    The name RoboCasa gives the geom of the button.
+    """
+
+    def error_message(self) -> str:
+        return f"The robot has no clear place to stand at the button {self.geom_name}."
+
+    def suggest_correction(self) -> str:
+        return "Stand at another distance from the button or further to one side of it."
+
+
+@dataclass(kw_only=True)
 class KnobNotTurned(DataclassException):
     """
     Raised when a knob is not at its goal after the hand took it as often as it may.
@@ -660,3 +679,48 @@ class ObjectStillInTheSink(PlanFailure):
 
     def suggest_correction(self) -> str:
         return "Take the object out again, by this grasp or another one."
+
+
+@dataclass(kw_only=True)
+class ButtonNotPressed(PlanFailure):
+    """
+    Raised when the fingertips did not come to rest on a button in any of the ways it
+    was pressed.
+    """
+
+    geom_name: str
+    """
+    The name of the button's geom.
+    """
+
+    def error_message(self) -> str:
+        return f"The fingertips never came to rest on {self.geom_name}."
+
+    def suggest_correction(self) -> str:
+        return "Learn ways to press it with run_button_campaign.py."
+
+
+@dataclass(kw_only=True)
+class PartNotPushedDown(PlanFailure):
+    """
+    Raised when a part of a fixture did not go all the way down in any attempt.
+    """
+
+    joint_name: str
+    """
+    The name of the joint the part hangs from.
+    """
+
+    number_of_attempts: int
+    """
+    How often the part was pushed.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.joint_name} is not all the way down after "
+            f"{self.number_of_attempts} attempts."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Push it with the hand leaning differently or from another stand."

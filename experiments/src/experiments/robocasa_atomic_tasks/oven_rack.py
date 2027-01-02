@@ -72,10 +72,10 @@ class OvenRack:
     The oven's door, which the gripper may touch while it turns about the bar.
     """
 
-    temperature_knob: Body
+    temperature_knob: Body | None
     """
     The oven's temperature knob, whose bodies the arm may brush while the gripper turns
-    about the bar and pulls.
+    about the bar and pulls; ``None`` where the fixture has none.
     """
 
     @property
@@ -118,6 +118,8 @@ class OvenRack:
         :return: The bodies with a collision of the temperature knob and what hangs from
             it.
         """
+        if self.temperature_knob is None:
+            return []
         world = self.body._world
         colliding = set(world.bodies_with_collision)
         return [
@@ -140,13 +142,30 @@ class OvenRack:
             ),
         )
 
-    def grasp_point(self, *, corner_inset: float, nearer_to: Body) -> Point3Dimensional:
+    @property
+    def front_bar_thickness(self) -> float:
+        """
+        How far the bar's thinnest side measures, which the fingers close on, in metres.
+        """
+        scale = self.front_bar().scale
+        return min(scale.x, scale.y, scale.z)
+
+    def grasp_point(
+        self,
+        *,
+        corner_inset: float,
+        nearer_to: Body,
+        deepest_below_the_top: float = 0.02,
+    ) -> Point3Dimensional:
         """
         :param corner_inset: How far in from the end of the front bar the point lies, in
             metres.
         :param nearer_to: The body whose nearer end of the bar is taken.
-        :return: The point on the middle line of :meth:`front_bar` that far in from its
-            end nearer the body, in the rack's frame.
+        :param deepest_below_the_top: How far below the bar's top the point lies at
+            most, in metres, for a bar that is as tall as a wall.
+        :return: The point on the middle line of :meth:`front_bar`, or above it where
+            that lies too deep, that far in from its end nearer the body, in the rack's
+            frame.
         """
         bar = self.front_bar()
         rack_T_bar = bar.origin.to_np()
@@ -165,7 +184,10 @@ class OvenRack:
                 (world_T_rack[:3, :3] @ end + world_T_rack[:3, 3] - near)[:2]
             ),
         )
-        return Point3Dimensional(*nearest, reference_frame=self.body)
+        raised = max(0.0, bar.scale.z / 2 - deepest_below_the_top)
+        return Point3Dimensional(
+            *(nearest + raised * rack_T_bar[:3, 2]), reference_frame=self.body
+        )
 
 
 @dataclass(kw_only=True)
@@ -544,7 +566,7 @@ class TakeHoldOfTheRackBarAction(HandlesTheOvenRack):
                     ),
                     MoveFingersToWidthAction(
                         two_finger_gripper=gripper,
-                        width=self.handling.rack.front_bar().scale.z,
+                        width=self.handling.rack.front_bar_thickness,
                         squeeze=self.squeeze,
                     ),
                 ],
@@ -1025,12 +1047,14 @@ class PullTheOvenRackOutAction(SequentialAction):
         :return: New steps taking hold of the bar and pulling the rack out: at
             :attr:`first_tilt`, turning to :attr:`second_tilt` and pulling, turning
             until the gripper comes from straight above and pulling, and the rest with
-            the base, the gripper touching the door and the arm brushing the
-            temperature knob meanwhile. A pull that stops short counts as done.
+            the base, the gripper touching the door and the arm brushing the rack and
+            the temperature knob meanwhile. A pull that stops short counts as done, and
+            one that starts with the rack fully out is left out.
         """
         from_above = np.pi / 2
         pulls = [
-            self.until_it_stalls(
+            self.until_it_stalls_or_is_out(
+                handling=handling,
                 name="pull at the first tilt",
                 step=PullTheRackBarAction(
                     handling=handling,
@@ -1045,7 +1069,8 @@ class PullTheOvenRackOutAction(SequentialAction):
             (from_above, self.third_pull),
         ):
             pulls.append(
-                self.until_it_stalls(
+                self.until_it_stalls_or_is_out(
+                    handling=handling,
                     name=f"turn about the bar to {np.degrees(tilt):.0f} degrees",
                     step=PullTheRackBarAction(
                         handling=handling,
@@ -1059,7 +1084,8 @@ class PullTheOvenRackOutAction(SequentialAction):
             if distance == 0.0:
                 continue
             pulls.append(
-                self.until_it_stalls(
+                self.until_it_stalls_or_is_out(
+                    handling=handling,
                     name=f"pull at {np.degrees(tilt):.0f} degrees",
                     step=PullTheRackBarAction(
                         handling=handling,
@@ -1070,7 +1096,8 @@ class PullTheOvenRackOutAction(SequentialAction):
                 )
             )
         pulls.append(
-            self.until_it_stalls(
+            self.until_it_stalls_or_is_out(
+                handling=handling,
                 name="pull the rest with the base",
                 step=PullTheRestWithTheBaseAction(
                     handling=handling,
@@ -1093,10 +1120,27 @@ class PullTheOvenRackOutAction(SequentialAction):
             TouchingAllowedAction(
                 handling=handling,
                 gripper_may_touch=[self.rack.body, self.rack.door],
-                arm_may_touch=self.rack.temperature_knob_bodies(),
+                arm_may_touch=[self.rack.body, *self.rack.temperature_knob_bodies()],
                 steps=pulls,
             ),
         ]
+
+    def until_it_stalls_or_is_out(
+        self, *, handling: RackHandling, name: str, step: StatechartNode
+    ) -> Deferred:
+        """
+        :param handling: What the steps share.
+        :param name: What the step does.
+        :param step: A step that pulls the bar or turns the hand about it.
+        :return: A new node like that of :meth:`until_it_stalls`, which leaves the step
+            out where the rack is fully out once its turn comes.
+        """
+        return self.until_it_stalls(
+            name=name,
+            step=UnlessTheRackIsOutAction(
+                handling=handling, slack=self.fully_out_slack, steps=[step]
+            ),
+        )
 
     @staticmethod
     def until_it_stalls(*, name: str, step: StatechartNode) -> Deferred:

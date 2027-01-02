@@ -101,6 +101,40 @@ class Judgement:
     """
 
 
+# %% the states of the fixtures
+
+
+@dataclass(kw_only=True)
+class FixtureStates:
+    """
+    What RoboCasa's fixtures remembered at one moment, such as whether they are switched
+    on, which no state of the simulation holds.
+    """
+
+    environment: Kitchen
+    """
+    The RoboCasa environment the fixtures belong to.
+    """
+
+    remembered_attributes: dict[str, dict[str, Any]] = field(init=False, repr=False)
+    """
+    The attributes of every fixture when this was created, by the fixture's name.
+    """
+
+    def __post_init__(self) -> None:
+        self.remembered_attributes = {
+            name: dict(vars(fixture))
+            for name, fixture in self.environment.fixtures.items()
+        }
+
+    def restore(self) -> None:
+        """
+        Have every fixture remember again what it did when this was created.
+        """
+        for name, attributes in self.remembered_attributes.items():
+            vars(self.environment.fixtures[name]).update(attributes)
+
+
 # %% the judge
 
 
