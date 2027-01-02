@@ -357,7 +357,7 @@ class TruncationSpeedResult(ExperimentResult):
 @dataclass(kw_only=True)
 class DecisionCycleCircuit(ExperimentResult):
     """
-    What is measured once for a circuit before it answers the requests of an agent.
+    The learned circuit that answers the requests of an agent.
     """
 
     configuration: BenchmarkConfiguration
@@ -368,16 +368,6 @@ class DecisionCycleCircuit(ExperimentResult):
     number_of_units: int
     """
     Number of units of the learned circuit.
-    """
-
-    has_tractable_mode: bool
-    """
-    Whether the circuit has an exact mode.
-    """
-
-    mode_check_duration: timedelta
-    """
-    Time to check whether the mode is exact.
     """
 
 
@@ -424,15 +414,9 @@ class AnsweredRequest(ExperimentResult):
     Time to compute the likelihood of the drawn answers.
     """
 
-    mode_duration: timedelta | None = None
-    """
-    Time to compute the exact mode.
-    """
-
     complete_duration: timedelta | None = None
     """
-    Time of the whole request without the mode, the construction of the answers
-    included.
+    Time of the whole request, the construction of the answers included.
     """
 
     number_of_units_after_conditioning: int | None = None
@@ -448,4 +432,48 @@ class AnsweredRequest(ExperimentResult):
     number_of_answers: int = 0
     """
     Number of answers, zero if the circuit gives the request no probability.
+    """
+
+
+@dataclass(kw_only=True)
+class ModeCheck(ExperimentResult):
+    """
+    Whether a learned circuit has an exact mode and how long it takes to find out.
+    """
+
+    configuration: BenchmarkConfiguration
+    """
+    The setting of the check.
+    """
+
+    has_tractable_mode: bool
+    """
+    Whether the circuit has an exact mode.
+    """
+
+    mode_check_duration: timedelta
+    """
+    Time of the check.
+    """
+
+
+@dataclass(kw_only=True)
+class RequestMode(ExperimentResult):
+    """
+    How long the exact mode of a learned circuit takes under one request of an agent.
+    """
+
+    configuration: BenchmarkConfiguration
+    """
+    The setting the mode was computed in.
+    """
+
+    position: int
+    """
+    The position of the request, see :attr:`AnsweredRequest.position`.
+    """
+
+    mode_duration: timedelta
+    """
+    Time to compute the mode of the conditioned and truncated circuit.
     """

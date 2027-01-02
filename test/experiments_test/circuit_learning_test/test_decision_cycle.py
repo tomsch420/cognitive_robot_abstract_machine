@@ -27,6 +27,8 @@ from experiments.circuit_learning.rows import (
     AnsweredRequest,
     BenchmarkConfiguration,
     DecisionCycleCircuit,
+    ModeCheck,
+    RequestMode,
 )
 from experiments.circuit_learning.settings import ComputationSetting
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
@@ -214,7 +216,6 @@ def test_every_step_a_request_needs_is_measured(
                 dataset_class=measurement.dataset_class, columns=columns
             ),
             position=0,
-            has_tractable_mode=True,
         )
         for columns in (["a", "c"], ["c"])
     ]
@@ -237,40 +238,76 @@ def test_a_request_without_probability_ends_at_the_step_that_finds_out(
     [interval] = request.intervals
     interval.lower, interval.upper = 1000.0, 1001.0
 
-    result = measurement.answered_request(
-        request=request, position=0, has_tractable_mode=True
-    )
+    result = measurement.answered_request(request=request, position=0)
 
     assert result.truncation_duration is not None
     assert result.sampling_duration is None
     assert result.number_of_answers == 0
 
 
-def test_the_circuit_is_measured_before_its_requests(
+def test_the_mode_is_measured_after_every_request(
     measurement: DecisionCycleMeasurement,
 ) -> None:
     """
-    The measurement gives one row for the circuit and then one per request.
+    The measurement gives one row for the circuit, one per request, one for the mode
+    check of the deterministic circuit, and the mode under every answered request.
     """
-    [circuit, *requests] = measurement.run()
+    rows = list(measurement.run())
+    number = measurement.number_of_requests
+    [circuit, requests, check, modes] = [
+        rows[0],
+        rows[1 : number + 1],
+        rows[number + 1],
+        rows[number + 2 :],
+    ]
 
-    assert type(circuit) is DecisionCycleCircuit
-    assert circuit.has_tractable_mode
     assert circuit.number_of_units == measurement.circuit.number_of_nodes
-    assert [request.position for request in requests] == list(
-        range(measurement.number_of_requests)
+    assert [type(row) for row in requests] == [AnsweredRequest] * number
+    assert [request.position for request in requests] == list(range(number))
+    assert type(check) is ModeCheck
+    assert check.has_tractable_mode
+    assert all(type(mode) is RequestMode for mode in modes)
+    assert [mode.position for mode in modes] == [
+        request.position for request in requests if request.number_of_answers
+    ]
+
+
+def test_a_failing_mode_check_leaves_the_answered_requests(
+    measurement: DecisionCycleMeasurement, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Every request is given before the mode check fails for lack of memory.
+    """
+
+    def has_tractable_mode(circuit: LayeredProbabilisticCircuit) -> bool:
+        """
+        :raises MemoryError: Always.
+        """
+        raise MemoryError()
+
+    monkeypatch.setattr(
+        LayeredProbabilisticCircuit, "has_tractable_mode", has_tractable_mode
     )
+    rows = []
+    with pytest.raises(MemoryError):
+        for row in measurement.run():
+            rows.append(type(row))
+
+    assert rows == [
+        DecisionCycleCircuit,
+        *[AnsweredRequest] * measurement.number_of_requests,
+    ]
 
 
 def test_no_request_starts_after_the_time_is_spent(
     measurement: DecisionCycleMeasurement,
 ) -> None:
     """
-    Without time for the requests, only the circuit is measured.
+    Without time for the requests, only the circuit and its mode check are measured.
     """
     measurement.maximum_duration = timedelta(seconds=-1)
 
-    assert [type(row) for row in measurement.run()] == [DecisionCycleCircuit]
+    assert [type(row) for row in measurement.run()] == [DecisionCycleCircuit, ModeCheck]
 
 
 def test_the_measured_rows_are_stored(
@@ -280,9 +317,11 @@ def test_the_measured_rows_are_stored(
     The rows read from the database equal the measured ones.
     """
     database = BenchmarkDatabase(path=tmp_path / "results.sqlite")
-    [circuit, *requests] = measurement.run()
+    rows = list(measurement.run())
 
-    database.store(records=[circuit, *requests])
+    database.store(records=rows)
 
-    assert database.stored(record_type=DecisionCycleCircuit) == [circuit]
-    assert database.stored(record_type=AnsweredRequest) == requests
+    for row_type in (DecisionCycleCircuit, AnsweredRequest, ModeCheck, RequestMode):
+        assert database.stored(record_type=row_type) == [
+            row for row in rows if type(row) is row_type
+        ]

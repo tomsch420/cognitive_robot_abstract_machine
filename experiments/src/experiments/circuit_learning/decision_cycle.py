@@ -22,6 +22,8 @@ from experiments.circuit_learning.rows import (
     AnsweredRequest,
     BenchmarkConfiguration,
     DecisionCycleCircuit,
+    ModeCheck,
+    RequestMode,
 )
 from experiments.experiment_definitions import ExperimentResult
 from krrood.entity_query_language.factories import a, and_
@@ -350,7 +352,8 @@ class DecisionCycleMeasurement(DependsOnSeedSequence):
 
     maximum_duration: timedelta = timedelta(minutes=10)
     """
-    The time after which no further request is answered.
+    The time after which no further request is answered, and after which no further mode
+    is computed.
     """
 
     seed_sequence: ComparableSeedSequence = field(
@@ -388,8 +391,9 @@ class DecisionCycleMeasurement(DependsOnSeedSequence):
 
     def run(self) -> Iterator[ExperimentResult]:
         """
-        :return: The measurement of the circuit, then that of every request as soon as
-            it is answered.
+        :return: The circuit, every answered request, the check whether the mode is
+            exact, then the mode under every answered request if it is, each as soon as
+            it is measured.
 
         .. note:: From then on, garbage collection ignores the objects that exist when
             the requests start, so that it does not interrupt a timed step.
@@ -401,28 +405,62 @@ class DecisionCycleMeasurement(DependsOnSeedSequence):
         )
         gc.collect()
         gc.freeze()
-        mode_check = TimedValue.from_call(call=self.model.has_tractable_mode)
         yield DecisionCycleCircuit(
+            configuration=self.configuration, number_of_units=self.model.number_of_nodes
+        )
+        answered: dict[int, InstanceRequest] = {}
+        for position, request in self.within_time(requests=dict(enumerate(requests))):
+            result = self.answered_request(request=request, position=position)
+            if result.number_of_answers:
+                answered[position] = request
+            yield result
+        mode_check = TimedValue.from_call(call=self.model.has_tractable_mode)
+        yield ModeCheck(
             configuration=self.configuration,
-            number_of_units=self.model.number_of_nodes,
             has_tractable_mode=mode_check.value,
             mode_check_duration=mode_check.duration,
         )
+        if not mode_check.value:
+            return
+        for position, request in self.within_time(requests=answered):
+            yield self.request_mode(request=request, position=position)
+
+    def within_time(
+        self, *, requests: dict[int, InstanceRequest]
+    ) -> Iterator[tuple[int, InstanceRequest]]:
+        """
+        :param requests: Requests by their positions.
+        :return: The positions and requests, until :attr:`maximum_duration` after
+            the first one is asked for.
+        """
         start = time.monotonic()
-        for position, request in enumerate(requests):
+        for position, request in requests.items():
             if time.monotonic() - start > self.maximum_duration.total_seconds():
                 return
-            yield self.answered_request(
-                request=request, position=position, has_tractable_mode=mode_check.value
-            )
+            yield position, request
+
+    def request_mode(self, *, request: InstanceRequest, position: int) -> RequestMode:
+        """
+        :param request: A request that the circuit gives a probability.
+        :param position: Its position among the requests.
+        :return: The time of the mode under the request.
+        """
+        model = UnderspecifiedParameters(
+            statement=request.to_match(), field_generation=self.backend
+        ).resolve_conditioned_and_truncated_model(model=self.model)
+        mode = TimedValue.from_call(call=model.log_mode_unchecked)
+        return RequestMode(
+            configuration=self.configuration,
+            position=position,
+            mode_duration=mode.duration,
+        )
 
     def answered_request(
-        self, *, request: InstanceRequest, position: int, has_tractable_mode: bool
+        self, *, request: InstanceRequest, position: int
     ) -> AnsweredRequest:
         """
         :param request: The request.
         :param position: Its position among the requests.
-        :param has_tractable_mode: Whether the mode of the circuit is tractable.
         :return: The time of every step, up to the one that leaves no answer.
         """
         translation = TimedValue.from_call(
@@ -465,10 +503,6 @@ class DecisionCycleMeasurement(DependsOnSeedSequence):
         result.likelihood_duration = TimedValue.from_call(
             call=lambda: model.log_likelihood(events=samples.value)
         ).duration
-        if has_tractable_mode:
-            result.mode_duration = TimedValue.from_call(
-                call=model.log_mode_unchecked
-            ).duration
         answers = TimedValue.from_call(
             call=lambda: list(request.to_match().evaluate(backend=self.backend))
         )
