@@ -346,3 +346,40 @@ def test_a_paused_benchmark_ends_its_running_runs_and_continues_later(
     assert {
         record.run.key: record.status for record in runner.database.run_records()
     } == {run.key: RunStatus.FINISHED for run in runs}
+
+
+# %% decision cycle
+
+
+def test_the_decision_cycle_runs_once_per_method_when_it_is_asked_for(
+    prepared_cache: Path,
+):
+    """
+    Measuring the decision cycle adds one run on the host for every method and leaves
+    the other runs as they are.
+    """
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    runs = runner.runs()
+    runner.measures_decision_cycle = True
+
+    runs_with_cycle = runner.runs()
+
+    cycles = [run for run in runs_with_cycle if run.kind is RunKind.DECISION_CYCLE]
+    assert [run for run in runs_with_cycle if run not in cycles] == runs
+    assert sorted(run.method for run in cycles) == sorted({run.method for run in runs})
+    assert {run.setting for run in cycles} == {ComputationSetting.host()}
+
+
+def test_a_decision_cycle_waits_for_the_search(prepared_cache: Path):
+    """
+    The requests are answered by the chosen circuit, so they wait for every
+    configuration.
+    """
+    runner = runner_without_graphics_processor(cache=prepared_cache)
+    runner.measures_decision_cycle = True
+    cycle = next(run for run in runner.runs() if run.kind is RunKind.DECISION_CYCLE)
+
+    assert runner.readiness(run=cycle) is RunStatus.FINISHED
+    for run in runner.search_runs(dataset=cycle.dataset, method=cycle.method):
+        runner.finished[run.key] = RunStatus.FINISHED
+    assert runner.readiness(run=cycle) is None

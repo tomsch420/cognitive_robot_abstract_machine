@@ -31,7 +31,12 @@ from krrood_compute_resources.torch_memory import TorchDeviceMemory
 from krrood.adapters.json_serializer import from_json, to_json
 
 from experiments.circuit_learning.database import BenchmarkDatabase
-from experiments.circuit_learning.datasets import DatasetName, PreparedDatasets
+from experiments.circuit_learning.datasets import (
+    BenchmarkDataset,
+    DatasetName,
+    PreparedDatasets,
+)
+from experiments.circuit_learning.decision_cycle import DecisionCycleMeasurement
 from experiments.circuit_learning.exceptions import (
     NoShareForRunError,
     SearchExtendedError,
@@ -160,21 +165,8 @@ class RunExecution:
         dataset = PreparedDatasets(cache_directory=self.cache_directory).load(
             name=self.run.dataset
         )
-        if self.run.kind is RunKind.QUERIES:
-            chosen = self.database.chosen_result(run=self.run)
-            measurement = QueryMeasurement(
-                dataset=dataset,
-                configuration=BenchmarkConfiguration.from_setting(
-                    learning_method=self.run.method,
-                    dataset=self.run.dataset,
-                    setting=self.run.setting,
-                    seed_sequence=chosen.configuration.seed_sequence,
-                ),
-                setting=self.run.setting,
-                circuit=self.database.trained_circuit(training_run=chosen.run),
-                context=self.context,
-            )
-            for row in measurement.run():
+        if not self.run.kind.trains_circuit:
+            for row in self.stored_circuit_measurement(dataset=dataset).run():
                 self.database.store(records=[row])
             return
         inputs = RunInputs(
@@ -193,6 +185,33 @@ class RunExecution:
                     run=self.run, circuit=measured.circuit.to_namespace(namespace=np)
                 ),
             ]
+        )
+
+    def stored_circuit_measurement(
+        self, *, dataset: BenchmarkDataset
+    ) -> QueryMeasurement | DecisionCycleMeasurement:
+        """
+        :param dataset: The dataset of the run.
+        :return: The measurement of the circuit of the chosen configuration.
+        """
+        chosen = self.database.chosen_result(run=self.run)
+        configuration = BenchmarkConfiguration.from_setting(
+            learning_method=self.run.method,
+            dataset=self.run.dataset,
+            setting=self.run.setting,
+            seed_sequence=chosen.configuration.seed_sequence,
+        )
+        circuit = self.database.trained_circuit(training_run=chosen.run)
+        if self.run.kind is RunKind.DECISION_CYCLE:
+            return DecisionCycleMeasurement(
+                dataset=dataset, configuration=configuration, circuit=circuit
+            )
+        return QueryMeasurement(
+            dataset=dataset,
+            configuration=configuration,
+            setting=self.run.setting,
+            circuit=circuit,
+            context=self.context,
         )
 
     @functools.cached_property
@@ -315,6 +334,11 @@ class BenchmarkRunner:
     Whether only the trainings in each method's first setting and their queries run.
     """
 
+    measures_decision_cycle: bool = False
+    """
+    Whether the chosen circuits also answer the requests of an agent, on the host.
+    """
+
     finished: dict[str, RunStatus] = field(default_factory=dict)
     """
     The status of every run that ended, by its key.
@@ -403,6 +427,16 @@ class BenchmarkRunner:
                     )
                     for setting in self.query_settings()
                 )
+                if self.measures_decision_cycle:
+                    queries.append(
+                        BenchmarkRun(
+                            kind=RunKind.DECISION_CYCLE,
+                            dataset=name,
+                            method=method_name,
+                            setting=ComputationSetting.host(),
+                            seed=self.protocol.seeds[0],
+                        )
+                    )
                 rest.extend(
                     BenchmarkRun(
                         kind=RunKind.TRAINING,
@@ -586,9 +620,9 @@ class BenchmarkRunner:
             limits=limits,
             start=time.perf_counter(),
             timeout=(
-                limits.query_duration
-                if run.kind is RunKind.QUERIES
-                else limits.training_timeout
+                limits.training_timeout
+                if run.kind.trains_circuit
+                else limits.query_duration
             ),
         )
 
@@ -775,6 +809,7 @@ def main() -> None:
         default=list(default_protocol.missing_fractions),
     )
     parser.add_argument("--first-settings-only", action="store_true")
+    parser.add_argument("--decision-cycle", action="store_true")
     parser.add_argument("--run")
     parser.add_argument(
         "--memory-budget-bytes", type=int, default=default_limits.memory_budget_bytes
@@ -809,6 +844,7 @@ def main() -> None:
             missing_fractions=tuple(arguments.missing_fractions),
         ),
         first_settings_only=arguments.first_settings_only,
+        measures_decision_cycle=arguments.decision_cycle,
     )
     if Command(arguments.command) is Command.PAUSE:
         runner.pause_request.touch()

@@ -41,6 +41,19 @@ class RunKind(StrEnum):
     The queries of the circuit the search learned with the chosen configuration.
     """
 
+    DECISION_CYCLE = "decision_cycle"
+    """
+    The requests of an agent, answered with the circuit the search learned with the
+    chosen configuration.
+    """
+
+    @property
+    def trains_circuit(self) -> bool:
+        """
+        :return: Whether such a run learns a circuit instead of measuring a stored one.
+        """
+        return self in (RunKind.SEARCH, RunKind.TRAINING)
+
 
 # %% runs
 
@@ -78,8 +91,8 @@ class BenchmarkRun:
 
     configuration: int | None = None
     """
-    The position of the configuration among those of the method, ``None`` for the
-    chosen one.
+    The position of the configuration among those of the method, ``None`` for the chosen
+    one.
     """
 
     missing_fraction: float = 0.0

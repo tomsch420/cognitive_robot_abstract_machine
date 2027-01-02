@@ -349,3 +349,131 @@ class TruncationSpeedResult(ExperimentResult):
     """
     Time to build the truncated circuit, over the events of this size.
     """
+
+
+# %% decision cycle
+
+
+@dataclass(kw_only=True)
+class DecisionCycleCircuit(ExperimentResult):
+    """
+    The learned circuit that answers the requests of an agent.
+    """
+
+    configuration: BenchmarkConfiguration
+    """
+    The setting the requests are answered in.
+    """
+
+    number_of_units: int
+    """
+    Number of units of the learned circuit.
+    """
+
+
+@dataclass(kw_only=True)
+class AnsweredRequest(ExperimentResult):
+    """
+    How long a learned circuit takes for every step of one request of an agent.
+
+    A step that the request does not need or reach is ``None``.
+    """
+
+    configuration: BenchmarkConfiguration
+    """
+    The setting the request was answered in.
+    """
+
+    position: int
+    """
+    The position among the requests, which every circuit of a dataset shares.
+    """
+
+    translation_duration: timedelta
+    """
+    Time to translate the request into conditions on random variables.
+    """
+
+    conditioning_duration: timedelta | None = None
+    """
+    Time to condition on the given values.
+    """
+
+    truncation_duration: timedelta | None = None
+    """
+    Time to truncate to the given intervals.
+    """
+
+    sampling_duration: timedelta | None = None
+    """
+    Time to draw the answers.
+    """
+
+    likelihood_duration: timedelta | None = None
+    """
+    Time to compute the likelihood of the drawn answers.
+    """
+
+    complete_duration: timedelta | None = None
+    """
+    Time of the whole request, the construction of the answers included.
+    """
+
+    number_of_units_after_conditioning: int | None = None
+    """
+    Number of units of the conditioned circuit.
+    """
+
+    number_of_units_after_truncation: int | None = None
+    """
+    Number of units of the truncated circuit.
+    """
+
+    number_of_answers: int = 0
+    """
+    Number of answers, zero if the circuit gives the request no probability.
+    """
+
+
+@dataclass(kw_only=True)
+class ModeCheck(ExperimentResult):
+    """
+    Whether a learned circuit has an exact mode and how long it takes to find out.
+    """
+
+    configuration: BenchmarkConfiguration
+    """
+    The setting of the check.
+    """
+
+    has_tractable_mode: bool
+    """
+    Whether the circuit has an exact mode.
+    """
+
+    mode_check_duration: timedelta
+    """
+    Time of the check.
+    """
+
+
+@dataclass(kw_only=True)
+class RequestMode(ExperimentResult):
+    """
+    How long the exact mode of a learned circuit takes under one request of an agent.
+    """
+
+    configuration: BenchmarkConfiguration
+    """
+    The setting the mode was computed in.
+    """
+
+    position: int
+    """
+    The position of the request, see :attr:`AnsweredRequest.position`.
+    """
+
+    mode_duration: timedelta
+    """
+    Time to compute the mode of the conditioned and truncated circuit.
+    """
