@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -21,6 +21,7 @@ from experiments.robocasa_atomic_tasks.from_above import (
 )
 from experiments.robocasa_atomic_tasks.sink_actions import BackOffAction
 from experiments.robocasa_atomic_tasks.skills import (
+    MoveTheToolInAStraightLineAction,
     PlacesFingertips,
     RaiseTheToolAsFarAsPossibleAction,
     ReachThroughFreeSpaceAction,
@@ -62,9 +63,79 @@ class PushDownAction(PlacesFingertips, HandlesAnObjectFromAbove):
     metres.
     """
 
+    distance_slid_in: float = 0.0
+    """
+    How far before the waiting point, against the approach, the fingertips go first to
+    be slid straight in from there, in metres, such as below a handle.
+    """
+
     def create_steps(self) -> list[StatechartNode]:
-        above = PlacesFingertips(
+        above_the_point = PlacesFingertips(
             point=self.point + np.array([0.0, 0.0, self.height_above_the_point]),
+            approach=self.approach,
+            arm=self.arm,
+            hand_turn=self.hand_turn,
+        )
+        sliding_in = Deferred(
+            name="slide in above the part",
+            task=MoveTheToolInAStraightLineAction(
+                arm=self.arm,
+                target_pose=above_the_point.fingertips_goal(0.0),
+                cruise_linear_velocity=self.lowering_speed,
+                hold_base=False,
+            ),
+        )
+        return [
+            self.open_the_gripper(width=0.0),
+            Deferred(
+                name="reach above the part",
+                task=ReachThroughFreeSpaceAction(
+                    goal=above_the_point.fingertips_goal(self.distance_slid_in),
+                    arm=self.arm,
+                    clearance=self.path_clearance,
+                    surroundings_buffer=self.surroundings_buffer,
+                    surroundings_touch_tolerance=self.surroundings_touch_tolerance,
+                    room_below_obstacles=self.room_for_the_arm,
+                ),
+            ),
+            *([sliding_in] if self.distance_slid_in > 0.0 else []),
+            Deferred(
+                name="push the part down",
+                task=RaiseTheToolAsFarAsPossibleAction(
+                    arm=self.arm,
+                    height=-(self.height_above_the_point + self.distance),
+                    linear_velocity=self.lowering_speed,
+                    hold_base=True,
+                ),
+            ),
+        ]
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class PushAcrossAction(PlacesFingertips, HandlesAnObjectFromAbove):
+    """
+    Closes the gripper, brings the fingertips to a point beside a part and moves them in
+    a straight line across it, pushing the part over; the fingertips stay there.
+    """
+
+    displacement: np.ndarray
+    """
+    How far the fingertips move from the point, in metres, in the world's root frame.
+    """
+
+    pushing_speed: float = 0.05
+    """
+    How fast they move, in m/s.
+    """
+
+    path_clearance: float = 0.02
+    """
+    How far the way to the point keeps the tool frame from everything else, in metres.
+    """
+
+    def create_steps(self) -> list[StatechartNode]:
+        across = PlacesFingertips(
+            point=self.point + self.displacement,
             approach=self.approach,
             arm=self.arm,
             hand_turn=self.hand_turn,
@@ -72,9 +143,9 @@ class PushDownAction(PlacesFingertips, HandlesAnObjectFromAbove):
         return [
             self.open_the_gripper(width=0.0),
             Deferred(
-                name="reach above the part",
+                name="reach beside the part",
                 task=ReachThroughFreeSpaceAction(
-                    goal=above,
+                    goal=self.fingertips_goal(0.0),
                     arm=self.arm,
                     clearance=self.path_clearance,
                     surroundings_buffer=self.surroundings_buffer,
@@ -83,12 +154,11 @@ class PushDownAction(PlacesFingertips, HandlesAnObjectFromAbove):
                 ),
             ),
             Deferred(
-                name="push the part down",
-                task=RaiseTheToolAsFarAsPossibleAction(
+                name="push the part over",
+                task=MoveTheToolInAStraightLineAction(
                     arm=self.arm,
-                    height=-(self.height_above_the_point + self.distance),
-                    linear_velocity=self.lowering_speed,
-                    hold_base=True,
+                    target_pose=across,
+                    cruise_linear_velocity=self.pushing_speed,
                 ),
             ),
         ]
@@ -138,6 +208,28 @@ class PushDown:
     metres.
     """
 
+    beside_the_center: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    """
+    How far from the middle of the part the fingertips are set on it, in metres, in the
+    world's root frame, such as away from something standing beside it.
+    """
+
+    level_direction: np.ndarray | None = None
+    """
+    The level direction, of unit length, the leaning hand points to, in the world's root
+    frame; ``None`` for the one the robot faces the kitchen in.
+    """
+
+    height_above_the_part: float = 0.04
+    """
+    See :attr:`PushDownAction.height_above_the_point`.
+    """
+
+    distance_slid_in: float = 0.0
+    """
+    See :attr:`PushDownAction.distance_slid_in`.
+    """
+
     maximum_number_of_attempts: int = 6
     """
     How often the part is pushed before giving up.
@@ -163,6 +255,11 @@ class PushDown:
     How far the base backs off after every attempt, in metres.
     """
 
+    _position_at_first: float = field(init=False, repr=False)
+    """
+    The position of the joint before anything pushed it.
+    """
+
     @property
     def joint(self) -> ActiveConnection1DOF:
         """
@@ -170,21 +267,37 @@ class PushDown:
         """
         return self.episode.joints.connection(self.joint_name)
 
+    def __post_init__(self):
+        self._position_at_first = self.joint.position
+
+    @property
+    def is_down(self) -> bool:
+        """
+        Whether the joint went :attr:`goal_share` of the way from where it was at first
+        to the goal.
+        """
+        way = abs(self.goal_position - self._position_at_first)
+        return (
+            abs(self.joint.position - self._position_at_first) >= self.goal_share * way
+        )
+
     def perform(self) -> None:
         """
-        Push the part down, let RoboCasa's fixtures take notice, and withdraw.
+        Push the part down unless it is down already, let RoboCasa's fixtures take
+        notice, and withdraw.
 
         :raises PartNotPushedDown: If the joint did not get there in any attempt.
         """
-        start = self.joint.position
-        needed = self.goal_share * abs(self.goal_position - start)
+        if self.is_down:
+            self.episode.judge.update_fixture_states()
+            return
         for attempt in range(self.maximum_number_of_attempts):
             self.push_once(attempt=attempt)
-            pushed = abs(self.joint.position - start)
-            logger.info("%s was pushed by %.4f", self.joint_name, pushed)
+            is_down = self.is_down
+            logger.info("%s is at %.4f", self.joint_name, self.joint.position)
             self.episode.judge.update_fixture_states()
             self.withdraw()
-            if pushed >= needed:
+            if is_down:
                 return
         raise PartNotPushedDown(
             joint_name=self.joint_name,
@@ -208,18 +321,22 @@ class PushDown:
         )
         height = float(box.upper[2] - box.lower[2])
         point[2] = box.upper[2]
+        point = point + self.beside_the_center
         tilt = self.tilts[attempt % len(self.tilts)]
         travel_left = abs(self.goal_position - self.joint.position)
+        level = forward if self.level_direction is None else self.level_direction
         stands = episode.stands.stands_facing(point)
         steps = [
             lambda: PushDownAction(
                 arm=episode.arm,
                 point=point,
-                approach=math.sin(tilt) * forward
+                approach=math.sin(tilt) * level
                 - math.cos(tilt) * np.array([0.0, 0.0, 1.0]),
                 hand_turn=self.hand_turn,
                 distance=height + travel_left + self.overshoot,
                 room_for_the_arm=0.1,
+                height_above_the_point=self.height_above_the_part,
+                distance_slid_in=self.distance_slid_in,
             )
         ]
         if stands:

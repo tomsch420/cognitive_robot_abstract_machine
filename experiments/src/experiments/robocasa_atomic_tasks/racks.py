@@ -44,7 +44,7 @@ class SlideRackTask(DoorShareTask, ABC):
     wrist stays clear of the open door below the rack.
     """
 
-    attempts: int = 3
+    attempts: int = 5
     """
     How often the robot takes hold of the rack at most, starting over
     where a pull failed.

@@ -170,11 +170,14 @@ class FixtureJoints:
         part = connection.child
         if not part.has_collision():
             part = next(
-                body
-                for body in self.world.compute_descendent_child_kinematic_structure_entities(
-                    kinematic_structure_entity=part
-                )
-                if isinstance(body, Body) and body.has_collision()
+                (
+                    body
+                    for body in self.world.compute_descendent_child_kinematic_structure_entities(
+                        kinematic_structure_entity=part
+                    )
+                    if isinstance(body, Body) and body.has_collision()
+                ),
+                part,
             )
         handle = next(
             (

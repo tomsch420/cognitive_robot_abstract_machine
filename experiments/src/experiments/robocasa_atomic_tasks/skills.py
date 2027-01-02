@@ -16,6 +16,7 @@ import math
 from abc import ABC
 from dataclasses import dataclass, field
 from datetime import timedelta
+from enum import StrEnum
 
 import krrood.symbolic_math.symbolic_math as sm
 import numpy as np
@@ -222,11 +223,56 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
     room the hand and the arm above it need where they come from above.
     """
 
+    sufficient_distance: float | None = None
+    """
+    How close to the goal the tool frame is close enough once :attr:`settling_time`
+    passed there, in metres; ``None`` where only the goal itself will do.
+    """
+
+    sufficient_angle: float = 0.1
+    """
+    How far the tool frame may be turned from the goal to be close enough, in radians,
+    where :attr:`sufficient_distance` is given.
+    """
+
+    settling_time: timedelta = timedelta(seconds=4)
+    """
+    How long the tool frame may take for the last stretch within
+    :attr:`sufficient_distance`.
+    """
+
     def tool_goal(self) -> Pose3Dimensional:
         """
         :return: The pose the tool frame is led to.
         """
         return self.goal
+
+    def steps_onto_the_goal(self, *, goal: Pose3Dimensional) -> list[StatechartNode]:
+        """
+        :param goal: The pose the tool frame is led to.
+        :return: The steps leading the tool frame straight to the goal, which settle for
+            :attr:`sufficient_distance` if that is given.
+        """
+        onto_the_goal = self.tool_center_point_goal(target=goal, arm=self.arm)
+        if self.sufficient_distance is None:
+            return [onto_the_goal]
+        near_the_goal = self.tool_center_point_goal(target=goal, arm=self.arm)
+        near_the_goal.position_threshold = self.sufficient_distance
+        near_the_goal.orientation_threshold = self.sufficient_angle
+        return [
+            near_the_goal,
+            Parallel(
+                name="settle on the goal",
+                nodes=[
+                    onto_the_goal,
+                    CountSimulationTimeSeconds(
+                        name="settled long enough",
+                        seconds=self.settling_time.total_seconds(),
+                    ),
+                ],
+                minimum_success=1,
+            ),
+        ]
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
@@ -267,9 +313,9 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
             clearance=self.clearance,
             room_below_obstacles=self.room_below_obstacles,
         ).path(world_T_start[:3, 3], world_T_goal[:3, 3])
-        onto_the_goal = self.tool_center_point_goal(target=goal, arm=self.arm)
+        onto_the_goal = self.steps_onto_the_goal(goal=goal)
         if path is None or len(path) <= 2:
-            return [onto_the_goal]
+            return onto_the_goal
         lengths = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
         turning = Slerp(
             [0.0, 1.0],
@@ -291,7 +337,7 @@ class ReachThroughFreeSpaceAction(MovesToolCenterPoint, SequentialAction):
                 arm=self.arm,
                 position_threshold=self.waypoint_threshold,
             ),
-            onto_the_goal,
+            *onto_the_goal,
         ]
 
 
@@ -1636,10 +1682,18 @@ class BodyContacts:
     The world the bodies are looked up in by their names.
     """
 
-    def touch(self, bodies: list[Body], others: list[Body]) -> bool:
+    def touch(
+        self,
+        *,
+        bodies: list[Body],
+        others: list[Body],
+        highest_contact: float = math.inf,
+    ) -> bool:
         """
         :param bodies: Bodies of one group.
         :param others: Bodies of the other group.
+        :param highest_contact: How high a contact in MuJoCo may lie at most to count,
+            in metres.
         :return: Whether one of ``bodies`` touches one of ``others``.
         """
         bodies = [self.world.get_body_by_name(name=body.name) for body in bodies]
@@ -1654,7 +1708,48 @@ class BodyContacts:
         )
         if synchronizer is None:
             return self.touch_in_the_world(bodies, others)
+        if math.isfinite(highest_contact):
+            return self.touch_low_in_the_physics(
+                synchronizer=synchronizer,
+                bodies=bodies,
+                others=others,
+                highest_contact=highest_contact,
+            )
         return self.touch_in_the_physics(synchronizer, bodies, others)
+
+    @staticmethod
+    def touch_low_in_the_physics(
+        *,
+        synchronizer: MujocoSynchronizer,
+        bodies: list[Body],
+        others: list[Body],
+        highest_contact: float,
+    ) -> bool:
+        """
+        :param synchronizer: The synchronization with the MuJoCo model.
+        :param bodies: Bodies of the world.
+        :param others: Other bodies of the world.
+        :param highest_contact: How high a contact may lie at most to count, in metres.
+        :return: Whether MuJoCo reports such a contact between one of ``bodies`` and one
+            of ``others``.
+        """
+        element_names = synchronizer.element_names
+        own_names = {element_names.element_name(entity=body) for body in bodies}
+        other_names = {element_names.element_name(entity=other) for other in others}
+        contact_points = synchronizer.simulator.get_contact_points(
+            body_names=[*own_names, *other_names], including_children=False
+        ).result
+        return any(
+            point[ContactPointKey.POSITION][2] <= highest_contact
+            and (
+                (first in own_names and second in other_names)
+                or (second in own_names and first in other_names)
+            )
+            for point in contact_points
+            for first, second in [
+                (point[ContactPointKey.FIRST_BODY], point[ContactPointKey.SECOND_BODY])
+            ]
+        )
 
     @staticmethod
     def touch_in_the_physics(
@@ -1696,6 +1791,27 @@ class BodyContacts:
         )
 
 
+class ContactPointKey(StrEnum):
+    """
+    The keys a contact point of the MuJoCo simulator is described by.
+    """
+
+    FIRST_BODY = "linkNameA"
+    """
+    The name of one body.
+    """
+
+    SECOND_BODY = "linkNameB"
+    """
+    The name of the other body.
+    """
+
+    POSITION = "positionOnA"
+    """
+    Where the first body is touched, in the world's root frame.
+    """
+
+
 @dataclass(eq=False, repr=False, kw_only=True)
 class BodiesTouch(EndedByOwner, StatechartNode):
     """
@@ -1714,8 +1830,17 @@ class BodiesTouch(EndedByOwner, StatechartNode):
     The bodies of the other group.
     """
 
+    highest_contact: float = math.inf
+    """
+    See :meth:`BodyContacts.touch`.
+    """
+
     def on_tick(self) -> ObservationStateValue:
-        if BodyContacts(world=self.context.world).touch(self.bodies, self.others):
+        if BodyContacts(world=self.context.world).touch(
+            bodies=self.bodies,
+            others=self.others,
+            highest_contact=self.highest_contact,
+        ):
             return ObservationStateValue.TRUE
         return ObservationStateValue.FALSE
 
@@ -1928,7 +2053,7 @@ class LowerTheToolUntilTouchingAction(MovesTheToolVertically, SequentialAction):
         """
         contacts = BodyContacts(world=self.world)
         if any(
-            contacts.touch(observer.bodies, observer.others)
+            contacts.touch(bodies=observer.bodies, others=observer.others)
             for observer in self.create_touch_observers()
         ):
             return
@@ -1957,6 +2082,17 @@ class LowerTheHandOntoAnObjectAction(LowerTheToolUntilTouchingAction):
     The bodies the object may lie on.
     """
 
+    surface_height: float = math.inf
+    """
+    How high the object lies, in metres: a hand brushing something higher up, such as
+    the rim of a tray, goes on until it is held up.
+    """
+
+    surface_tolerance: float = 0.01
+    """
+    How far above :attr:`surface_height` the surface may still be touched, in metres.
+    """
+
     def create_touch_observers(self) -> list[BodiesTouch]:
         return [
             *super().create_touch_observers(),
@@ -1964,6 +2100,7 @@ class LowerTheHandOntoAnObjectAction(LowerTheToolUntilTouchingAction):
                 name="hand down",
                 bodies=[*self.fingers, *self.bodies],
                 others=self.surfaces,
+                highest_contact=self.surface_height + self.surface_tolerance,
             ),
         ]
 

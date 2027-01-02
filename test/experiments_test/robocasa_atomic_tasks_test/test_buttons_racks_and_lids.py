@@ -15,12 +15,15 @@ from experiments.robocasa_atomic_tasks.blender import (
     TurnOnBlender,
 )
 from experiments.robocasa_atomic_tasks.coffee import StartCoffeeMachine
-from experiments.robocasa_atomic_tasks.electric_kettle import TurnOnElectricKettle
+from experiments.robocasa_atomic_tasks.electric_kettle import (
+    CloseElectricKettleLid,
+    OpenElectricKettleLid,
+    TurnOnElectricKettle,
+)
 from experiments.robocasa_atomic_tasks.microwave import (
     TurnOffMicrowave,
     TurnOnMicrowave,
 )
-from experiments.robocasa_atomic_tasks.oven import SlideOvenRack
 from experiments.robocasa_atomic_tasks.pick_place import (
     PickPlaceCabinetToCounter,
     PickPlaceCounterToMicrowave,
@@ -43,7 +46,8 @@ from experiments.robocasa_atomic_tasks.toaster_oven import SlideToasterOvenRack
         TurnOnBlender,
         TurnOnToaster,
         TurnOnElectricKettle,
-        SlideOvenRack,
+        OpenElectricKettleLid,
+        CloseElectricKettleLid,
         SlideToasterOvenRack,
         OpenBlenderLid,
         CloseBlenderLid,

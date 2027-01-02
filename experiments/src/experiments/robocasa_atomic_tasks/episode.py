@@ -219,6 +219,19 @@ class RoboCasaEpisode:
     given up on in a physical simulation.
     """
 
+    self_moving_joints: list[str] = field(default_factory=list, kw_only=True)
+    """
+    The names of the joints RoboCasa's own fixtures move as time passes, such as that of
+    a lid that springs open once its button was pressed.
+    """
+
+    fixture_update_interval: timedelta = field(
+        default=timedelta(seconds=0.05), kw_only=True
+    )
+    """
+    How much simulated time passes between two moves of :attr:`self_moving_joints`.
+    """
+
     leaves_the_environment_to_the_physics: bool = True
     """
     Whether the kitchen's joints are left to the physics while a plan runs in a physical
@@ -734,12 +747,40 @@ class RoboCasaEpisode:
     def let_physics_run(self, duration: timedelta = timedelta(seconds=1)) -> None:
         """
         Let the physical simulation run on with the robot holding still, for what it let
-        go of to come to rest; nothing happens in a kinematic simulation.
+        go of to come to rest and the fixtures to move :attr:`self_moving_joints`;
+        nothing happens in a kinematic simulation.
 
         :param duration: How much simulated time passes.
         """
-        if self.physically_simulated:
+        if not self.physically_simulated:
+            return
+        if not self.self_moving_joints:
             self.simulation.step_simulation(duration=duration)
+            return
+        for _ in range(math.ceil(duration / self.fixture_update_interval)):
+            self.simulation.step_simulation(duration=self.fixture_update_interval)
+            self.let_fixtures_move_their_joints(elapsed=self.fixture_update_interval)
+
+    def let_fixtures_move_their_joints(self, *, elapsed: timedelta) -> None:
+        """
+        Have RoboCasa's fixtures notice that time passed and take over where they moved
+        :attr:`self_moving_joints` meanwhile.
+
+        :param elapsed: How much time passed.
+        """
+        data = self.environment.sim.data
+        data.time += elapsed.total_seconds()
+        self.judge.update_fixture_states()
+        element_names = self.simulation.synchronizer.element_names
+        for name in self.self_moving_joints:
+            joint = self.joints.connection(name)
+            position = self.joints.world_position_of(
+                name, float(data.get_joint_qpos(name))
+            )
+            self.simulation.simulator.set_joint_value(
+                joint_name=element_names.element_name(entity=joint), value=position
+            )
+            joint.position = position
 
     def limit_finger_force(self, *, force: float) -> None:
         """

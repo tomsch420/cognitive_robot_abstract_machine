@@ -5,6 +5,7 @@ handle with one finger and turns the spout with the side of the gripper.
 
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -30,6 +31,8 @@ from krrood.entity_query_language.factories import evaluate_condition, variable
 from semantic_digital_twin.reasoning.predicates import InsideOf
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 from semantic_digital_twin.world_description.world_entity import Body
+
+logger = logging.getLogger(__name__)
 
 # %% the actions at the sink of an episode
 
@@ -184,6 +187,23 @@ class SinkTask(JointGoalTask, ABC):
     :meth:`JointGoalTask.buffer_zones_scaled_towards_the_part_moved`.
     """
 
+    touch_tolerance: float = 0.005
+    """
+    Differs from :attr:`~experiments.robocasa_atomic_tasks.tasks.RoboCasaAtomicTask.
+    touch_tolerance` in letting the arm brush the spout it works beside.
+    """
+
+    maximum_number_of_attempts: int = 3
+    """
+    How often the action is performed before giving up.
+    """
+
+    sufficient_share: float = 0.9
+    """
+    Which share of its way to the goal the joint has to have gone for the task to be
+    done although the hand could not withdraw as planned.
+    """
+
     @abstractmethod
     def create_action(self, *, sink: SinkActions, goal: JointGoal) -> StatechartNode:
         """
@@ -203,14 +223,34 @@ class SinkTask(JointGoalTask, ABC):
         return sink.perform(action=action)
 
     def solve(self, episode: RoboCasaEpisode) -> None:
+        """
+        Perform the action, freeing the robot and performing it again as long as it
+        fails before the joint is near its goal.
+        """
         sink = SinkActions(episode=episode)
         [goal] = self.joint_goals(episode)
+        joint = episode.joints.connection(goal.joint_name)
+        way = abs(goal.world_position - joint.position)
         with self.buffer_zones_scaled_towards_the_part_moved(
             episode=episode, goal=goal
         ):
-            self.perform(
-                sink=sink, action=self.create_action(sink=sink, goal=goal)
-            ).raise_if_failed()
+            for attempt in range(self.maximum_number_of_attempts):
+                outcome = self.perform(
+                    sink=sink, action=self.create_action(sink=sink, goal=goal)
+                )
+                if outcome.succeeded:
+                    return
+                logger.warning(
+                    "Attempt %d at %s failed: %s",
+                    attempt + 1,
+                    goal.joint_name,
+                    outcome.failure,
+                )
+                episode.get_clear()
+                way_left = abs(goal.world_position - joint.position)
+                if way_left <= (1.0 - self.sufficient_share) * way:
+                    return
+        outcome.raise_if_failed()
 
 
 # %% the faucet's handle

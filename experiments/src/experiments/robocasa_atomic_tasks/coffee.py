@@ -12,24 +12,30 @@ import numpy as np
 
 from experiments.robocasa_atomic_tasks.button_pressing import LearnedPresses
 from experiments.robocasa_atomic_tasks.episode import RoboCasaEpisode
+from experiments.robocasa_atomic_tasks.from_above import Destination
+from experiments.robocasa_atomic_tasks.geometry import CoordinateBounds
 from experiments.robocasa_atomic_tasks.pick_place import (
     OntoCounterFromAbove,
     UnderACeiling,
 )
 from experiments.robocasa_atomic_tasks.robocasa_names import FixturePartSuffix
-from experiments.robocasa_atomic_tasks.tasks import PickAndPlaceTask, PressTask
+from experiments.robocasa_atomic_tasks.tasks import PressTask
 
 # %% the mug
 
 
-@dataclass
-class CoffeeSetupMug(PickAndPlaceTask):
+@dataclass(kw_only=True)
+class CoffeeSetupMug(UnderACeiling):
     """
-    Take the mug from the counter and put it under the coffee machine's spout, carried
-    in barely above the drip tray, since the machine's head overhangs it.
+    Take the mug from the counter and put it under the coffee machine's spout, the hand
+    leaning back from under the machine's head.
     """
 
-    retreat_distance: float = 0.02
+    distance_from_the_middle: float = 0.028
+    """
+    How far the mug may end up from the middle of the drip tray along each horizontal
+    axis, in metres, which keeps it within the 4 cm RoboCasa allows.
+    """
 
     def spots(self, episode: RoboCasaEpisode) -> list[np.ndarray]:
         environment = episode.environment
@@ -40,6 +46,15 @@ class CoffeeSetupMug(PickAndPlaceTask):
             f"{machine.naming_prefix}{FixturePartSuffix.COFFEE_RECEPTACLE_SITE}"
         )
         return [np.array(data.site_xpos[site], dtype=float)]
+
+    def destination(self, episode: RoboCasaEpisode) -> Destination:
+        [spot] = self.spots(episode)
+        room = np.array([self.distance_from_the_middle] * 2 + [0.0])
+        return Destination(
+            bodies=episode.fixtures.bodies_of(episode.environment.coffee_machine),
+            spots=[spot],
+            bounds=CoordinateBounds(lower=spot - room, upper=spot + room),
+        )
 
 
 @dataclass(kw_only=True)

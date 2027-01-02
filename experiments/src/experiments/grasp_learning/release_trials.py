@@ -303,7 +303,7 @@ class ReleasePerformer:
             failed_stage = ReleaseStage.OPENING
         episode.let_physics_run(timedelta(seconds=parameters.settling_duration))
         separation = gripper.fingertips.separation
-        touched_after_opening = contacts.touch(fingers, [self.held])
+        touched_after_opening = contacts.touch(bodies=fingers, others=[self.held])
         world_P_object = self.held.global_pose.to_np()[:3, 3]
         retreat = MoveTheToolInAStraightLineAction(
             arm=episode.arm,
@@ -325,7 +325,7 @@ class ReleasePerformer:
                 fingers_touched_the_object_after_opening=touched_after_opening,
                 object_carried_along=float(carried_along),
                 fingers_touched_the_object_at_the_end=contacts.touch(
-                    fingers, [self.held]
+                    bodies=fingers, others=[self.held]
                 ),
                 accomplished=episode.judge.pass_judgement().accomplished,
             ),

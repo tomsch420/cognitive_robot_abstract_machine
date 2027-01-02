@@ -200,6 +200,8 @@ class RoboCasaAtomicTask(ABC):
                 video.stop()
         finally:
             judgement = episode.judge.pass_judgement()
+            if not judgement.accomplished:
+                logger.info("RoboCasa judged the objects %s", judgement.judged_objects)
             if recorder is not None:
                 self.recorded_run = StoredTaskRun(
                     task=self.robocasa_task_name,
@@ -495,11 +497,19 @@ class PushTask(RoboCasaAtomicTask, ABC):
         if not episode.physically_simulated:
             episode.push(goal.joint_name, goal.world_position)
             return
-        PushDown(
+        self.pushing_down(episode, goal=goal).perform()
+
+    def pushing_down(self, episode: RoboCasaEpisode, *, goal: JointGoal) -> PushDown:
+        """
+        :param episode: The physically simulated episode the task is performed in.
+        :param goal: The joint pushed and the position it is pushed to.
+        :return: How the part is pushed.
+        """
+        return PushDown(
             episode=episode,
             joint_name=goal.joint_name,
             goal_position=goal.world_position,
-        ).perform()
+        )
 
 
 @dataclass

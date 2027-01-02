@@ -92,6 +92,11 @@ class FixtureJointRole(StrEnum):
     The lid of an electric kettle.
     """
 
+    LID_BUTTON = "lid_button"
+    """
+    The button of an electric kettle that springs its lid open.
+    """
+
     HEAD = "head"
     """
     The head of a stand mixer.

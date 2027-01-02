@@ -5,6 +5,7 @@ destination open to above, the arm kept clear of what hangs over the way.
 
 from __future__ import annotations
 
+import itertools
 import logging
 import math
 from dataclasses import dataclass, field
@@ -24,6 +25,7 @@ from experiments.robocasa_atomic_tasks.exceptions import (
     NotAtItsDestination,
 )
 from experiments.robocasa_atomic_tasks.geometry import BodyBounds
+from experiments.robocasa_atomic_tasks.grasps import MeasuredGrasp
 from experiments.robocasa_atomic_tasks.sink_actions import BackOffAction
 from experiments.robocasa_atomic_tasks.skills import (
     BodyContacts,
@@ -91,6 +93,12 @@ class HandlesAnObjectFromAbove(OperatesGripper, SequentialAction):
     in metres.
     """
 
+    finger_velocity: float = 0.01
+    """
+    How fast each finger opens at most, in m/s, no faster than the limited force moves
+    it, so that it stops where it is sent instead of running on.
+    """
+
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
         :return: The distance the robot keeps from everything else, and an allowance for
@@ -121,6 +129,7 @@ class HandlesAnObjectFromAbove(OperatesGripper, SequentialAction):
         return MoveGripper(
             two_finger_gripper=gripper,
             width=min(width, gripper.separation_when_open),
+            max_joint_velocity=self.finger_velocity,
             tolerate_finger_stall=True,
         )
 
@@ -149,6 +158,11 @@ class TakeFromStraightAboveAction(HasGraspApproach, HandlesAnObjectFromAbove):
     surfaces: list[Body]
     """
     The bodies the object may lie on.
+    """
+
+    surface_height: float
+    """
+    How high the object lies, in metres.
     """
 
     approach_clearance: float = 0.02
@@ -194,6 +208,12 @@ class TakeFromStraightAboveAction(HasGraspApproach, HandlesAnObjectFromAbove):
     How fast the object is lifted, in m/s, slow enough to stay between the fingers.
     """
 
+    sufficient_distance: float = 0.05
+    """
+    How close to its waiting pose above the object the tool frame has to come, in
+    metres, where the arm cannot get there entirely.
+    """
+
     path_clearance: float = 0.03
     """
     How far the way to above the object keeps the tool frame from everything else, in
@@ -218,6 +238,7 @@ class TakeFromStraightAboveAction(HasGraspApproach, HandlesAnObjectFromAbove):
                     arm=self.arm,
                     clearance=self.path_clearance,
                     room_below_obstacles=self.room_for_the_arm,
+                    sufficient_distance=self.sufficient_distance,
                 ),
             ),
             Deferred(
@@ -228,6 +249,7 @@ class TakeFromStraightAboveAction(HasGraspApproach, HandlesAnObjectFromAbove):
                     others=[self.grasp.graspable.root],
                     fingers=list(fingers),
                     surfaces=self.surfaces,
+                    surface_height=self.surface_height,
                     distance=self.lowering_distance,
                 ),
             ),
@@ -245,7 +267,7 @@ class TakeFromStraightAboveAction(HasGraspApproach, HandlesAnObjectFromAbove):
             ),
             Deferred(
                 name="lift the object",
-                task=RaiseTheToolAction(
+                task=RaiseTheToolAsFarAsPossibleAction(
                     arm=self.arm,
                     height=self.lift_height,
                     linear_velocity=self.lift_velocity,
@@ -557,6 +579,13 @@ class MoveFromAbove:
     radians, starting over after the last.
     """
 
+    accepted_squareness: tuple[float, ...] = (0.85, 0.6)
+    """
+    How squarely the fingers have to meet the sides of the object, see
+    :attr:`NarrowPlace.squareness`, each tried only where the one before leaves no
+    grasp at any of :attr:`tilts`.
+    """
+
     finger_force: float = 20.0
     """
     How hard each finger presses at most from now on, in newtons: enough for what lies
@@ -602,6 +631,13 @@ class MoveFromAbove:
     metres; infinite before that.
     """
 
+    _surfaces_before_taking: list[Body] = field(
+        default_factory=list, init=False, repr=False
+    )
+    """
+    The bodies the object may have lain on when it was last about to be taken.
+    """
+
     def perform(self) -> None:
         """
         Move the object to its destination.
@@ -617,6 +653,8 @@ class MoveFromAbove:
                 self.take_the_object(attempt=attempt)
             if self.object_is_held:
                 self.set_the_object_down(attempt=attempt)
+            else:
+                logger.warning("%s is not held", self.graspable.root.name)
             if self.object_is_at_its_destination:
                 return
             logger.warning(
@@ -634,9 +672,16 @@ class MoveFromAbove:
         """
         Whether the object hangs in the gripper, off what it lay on.
         """
-        underside = self.episode.bounds.of_branch(self.graspable.root).lower[2]
-        return self.episode.holds(self.graspable, reach=self.holding_reach) and bool(
-            underside > self._underside_before_taking + self.least_rise
+        held = self.graspable.root
+        if not self._surfaces_before_taking or not self.episode.holds(
+            self.graspable, reach=self.holding_reach
+        ):
+            return False
+        underside = self.episode.bounds.of_branch(held).lower[2]
+        if underside > self._underside_before_taking + self.least_rise:
+            return True
+        return not BodyContacts(world=self.episode.world).touch(
+            bodies=[held], others=self._surfaces_before_taking
         )
 
     @property
@@ -653,7 +698,7 @@ class MoveFromAbove:
                 object_bounds=self.episode.bounds.of_branch(moved)
             )
             and BodyContacts(world=self.episode.world).touch(
-                [moved], destination.bodies
+                bodies=[moved], others=destination.bodies
             )
         )
 
@@ -668,17 +713,7 @@ class MoveFromAbove:
         """
         episode = self.episode
         held = self.graspable.root
-        tilt = self.tilts[attempt % len(self.tilts)]
-        grasps = episode.grasps.from_straight_above_where_narrow(
-            graspable=self.graspable,
-            opening=episode.arm.end_effector.separation_when_open,
-            finger_length=(
-                self.finger_reach if self.knob_height is None else self.knob_height
-            ),
-            tilt=tilt,
-        )
-        if not grasps:
-            raise NoGraspFromStraightAbove(object_name=held.name.name)
+        tilt, grasps = self.tilt_and_grasps(attempt=attempt)
         measured = grasps[attempt // len(self.tilts) % len(grasps)]
         self._underside_before_taking = episode.bounds.of_branch(held).lower[2]
         episode.get_clear()
@@ -690,14 +725,18 @@ class MoveFromAbove:
             besides=held,
             margin=episode.handling_margin,
         )
+        self._surfaces_before_taking = list(surfaces)
+        surface_height = self._underside_before_taking
         if self.knob_height is not None:
             surfaces.append(held)
+            surface_height = episode.bounds.of_branch(held).upper[2] - self.knob_height
         steps: list[Callable[[], StatechartNode]] = [
             lambda: TakeFromStraightAboveAction(
                 arm=episode.arm,
                 grasp=measured.grasp,
                 object_width=measured.object_width,
                 surfaces=surfaces,
+                surface_height=float(surface_height),
                 room_for_the_arm=self.room_for_the_arm(tilt=tilt),
             )
         ]
@@ -709,6 +748,34 @@ class MoveFromAbove:
             return
         logger.warning("Taking the object failed: %s", outcome.failure)
         self.withdraw()
+
+    def tilt_and_grasps(self, *, attempt: int) -> tuple[float, list[MeasuredGrasp]]:
+        """
+        :param attempt: How often the object was tried before, which chooses the first
+            of :attr:`tilts` to look for a grasp at.
+        :return: How far the hand leans back, in radians, and the grasps leaning that
+            far; the first lean at which the object fits between the fingers.
+        :raises NoGraspFromStraightAbove: If the object fits between the fingers at none
+            of :attr:`tilts`.
+        """
+        episode = self.episode
+        first = attempt % len(self.tilts)
+        finger_length = (
+            self.finger_reach if self.knob_height is None else self.knob_height
+        )
+        for squareness, tilt in itertools.product(
+            self.accepted_squareness, self.tilts[first:] + self.tilts[:first]
+        ):
+            grasps = episode.grasps.from_straight_above_where_narrow(
+                graspable=self.graspable,
+                opening=episode.arm.end_effector.separation_when_open,
+                finger_length=finger_length,
+                least_squareness=squareness,
+                tilt=tilt,
+            )
+            if grasps:
+                return tilt, grasps
+        raise NoGraspFromStraightAbove(object_name=self.graspable.root.name.name)
 
     def set_the_object_down(self, *, attempt: int) -> None:
         """
