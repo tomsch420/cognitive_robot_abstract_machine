@@ -1578,6 +1578,12 @@ class MujocoJoint(UniqueSimulatorProperty):
     The stiffness of the joint.
     """
 
+    spring_reference: float = 0.0
+    """
+    The position the joint's spring of stiffness :attr:`stiffness` pulls it towards,
+    which may lie outside the joint's range for a pretensioned spring.
+    """
+
     actuator_force_range: list[float] = field(default_factory=lambda: [0.0, 0.0])
     """
     Range for clamping total actuator forces acting on this joint. 
@@ -2122,6 +2128,7 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
                 if mujoco.mj_version() < 3007000
                 else mujoco_joint.stiffness
             )
+            joint_props["springref"] = mujoco_joint.spring_reference
             joint_props["actfrcrange"] = mujoco_joint.actuator_force_range
 
         joint_spec = builder.body_spec_of(entity=self.connection.child).add_joint(

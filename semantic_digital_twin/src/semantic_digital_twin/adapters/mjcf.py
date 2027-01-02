@@ -742,6 +742,7 @@ class MJCFParser(WorldModelParser):
                             if mujoco.mj_version() < 3007000
                             else mujoco_joint.stiffness.tolist()
                         ),
+                        spring_reference=float(mujoco_joint.springref),
                         actuator_force_range=mujoco_joint.actfrcrange.tolist(),
                     )
                 )

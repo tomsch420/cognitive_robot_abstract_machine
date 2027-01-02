@@ -664,3 +664,28 @@ def test_the_simulation_places_a_mesh_where_the_world_does(tmp_path, compiled_be
     assert compiled_mesh_vertex_bounds(builder.spec.compile()) == pytest.approx(
         world_mesh_vertex_bounds(turned_mesh_of(world)), abs=1e-6
     )
+
+
+# %% pretensioned springs
+
+
+def test_a_pretensioned_spring_rests_where_the_scene_says(tmp_path):
+    """
+    The simulation built from the world pulls a joint towards the position the original
+    scene has its spring rest at.
+    """
+    scene = os.path.join(DATASET_DIR, "pretensioned_spring_scene.xml")
+    joint_name = "lever_joint"
+    original = mujoco.MjModel.from_xml_path(scene)
+    builder = MujocoBuilder()
+
+    builder.build_world(
+        world=MJCFParser(file_path=scene).create_world(),
+        file_path=str(tmp_path / "scene.xml"),
+    )
+    built = builder.spec.compile()
+
+    assert (
+        built.qpos_spring[built.joint(joint_name).qposadr]
+        == original.qpos_spring[original.joint(joint_name).qposadr]
+    )
